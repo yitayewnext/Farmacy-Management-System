@@ -1,0 +1,68 @@
+<aside class="sidebar">
+  <span class="sidebar__top-left" aria-hidden="true"></span>
+  <span class="sidebar__top-blob" aria-hidden="true">
+    <span class="sidebar__top-blob-shape"></span>
+    <span class="sidebar__top-blob-dot"></span>
+  </span>
+
+  <app-brand />
+
+  <nav class="sidebar__nav">
+    <a
+      routerLink="/home"
+      routerLinkActive="sidebar__link--active"
+      class="sidebar__link"
+    >
+      <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5H5a2 2 0 0 1-2-2v-8.5Z" />
+        <path class="sidebar__icon-cutout" d="M9 21v-7h6v7" />
+      </svg>
+      Home
+    </a>
+    <a
+      routerLink="/analytics"
+      routerLinkActive="sidebar__link--active"
+      class="sidebar__link"
+    >
+      <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z" />
+        <path class="sidebar__icon-baseline" d="M2 22h20" />
+      </svg>
+      Analytics
+    </a>
+    <a
+      routerLink="/reports"
+      routerLinkActive="sidebar__link--active"
+      class="sidebar__link"
+    >
+      <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V9h5.5" />
+        <path class="sidebar__icon-cutout" d="M13 3.5V9h5.5Z" />
+        <path class="sidebar__icon-lines" d="M8 13h8M8 16h8" />
+      </svg>
+      Reports
+    </a>
+    <a
+      routerLink="/setting"
+      routerLinkActive="sidebar__link--active"
+      class="sidebar__link"
+    >
+      <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M19.14 12.94a7.5 7.5 0 0 0 0-1.88l2.03-1.58-2-3.46-2.39.96a7.5 7.5 0 0 0-1.63-.94L14.79 3h-4l-.36 2.54a7.5 7.5 0 0 0-1.63.94l-2.39-.96-2 3.46 2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58 2 3.46 2.39-.96a7.5 7.5 0 0 0 1.63-.94l.36 2.54h4l.36-2.54a7.5 7.5 0 0 0 1.63-.94l2.39.96 2-3.46-2.03-1.58Z" />
+        <circle class="sidebar__icon-cutout" cx="12" cy="12" r="3" />
+      </svg>
+      Setting
+    </a>
+  </nav>
+
+  <button type="button" class="sidebar__user" aria-label="User profile">
+    <img [src]="user.avatar" [alt]="user.name" />
+    <span class="sidebar__user-details">
+      <span class="sidebar__user-row">
+        <strong>{{ user.name }}</strong>
+        <svg lucideChevronDown [size]="13" class="sidebar__user-chevron"></svg>
+      </span>
+      <small>{{ user.role }}</small>
+    </span>
+  </button>
+</aside>

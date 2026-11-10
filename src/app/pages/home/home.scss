@@ -1,0 +1,224 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.page__intro h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #141414;
+}
+
+.page__intro span {
+  color: #f89e24;
+}
+
+.page__intro p {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: #8e8e93;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.stats app-stat-card {
+  width: 100%;
+}
+
+.panel {
+  padding: 16px 20px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.panel__head h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: #141414;
+}
+
+.range-filter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.range {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 24px 0 8px;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center;
+  color: #444444;
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.range-filter__dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.range-filter__dates input {
+  height: 28px;
+  min-height: 28px;
+  width: 120px;
+  padding: 0 8px;
+  border: 1px solid #bdbdbd;
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.range-error {
+  margin: -4px 0 8px auto;
+  color: var(--danger);
+  font-size: 11.5px;
+}
+
+.view-all {
+  color: #d98a1e;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin-top: 8px;
+}
+
+table .orders__customer {
+  width: 30%;
+}
+
+table .orders__product {
+  width: 28%;
+}
+
+table .orders__amount {
+  width: 22%;
+}
+
+table .orders__status {
+  width: 20%;
+}
+
+th,
+td {
+  padding: 8px 14px;
+  text-align: left;
+}
+
+thead tr {
+  background: #f6f6f6;
+}
+
+thead th {
+  color: #777777;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+thead th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+thead th:last-child {
+  border-radius: 0 8px 8px 0;
+  text-align: right;
+}
+
+th:last-child,
+td:last-child {
+  text-align: right;
+}
+
+td {
+  padding: 11px 14px;
+  font-size: 12px;
+}
+
+td:first-child {
+  color: #141414;
+  font-weight: 500;
+}
+
+td:nth-child(2) {
+  color: #555555;
+}
+
+td:nth-child(3) {
+  color: #141414;
+  font-weight: 500;
+}
+
+tbody tr + tr td {
+  border-top: 0;
+}
+
+@media (max-width: 980px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .panel__head {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .range-filter {
+    flex-wrap: wrap;
+  }
+
+  .range-filter__dates {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .range-filter__dates input {
+    width: 118px;
+  }
+
+  table .orders__customer,
+  table .orders__product {
+    width: 26%;
+  }
+
+  table .orders__amount {
+    width: 20%;
+  }
+
+  table .orders__status {
+    width: 28%;
+  }
+}

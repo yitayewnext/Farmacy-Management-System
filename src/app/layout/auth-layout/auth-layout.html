@@ -1,0 +1,85 @@
+<div class="auth-page">
+  <div class="auth-card">
+    <!-- LEFT SIDEBAR -->
+    <aside class="auth-sidebar">
+      
+      <!-- Top Left Dot (Clean Circle Inset from Corner) -->
+      <div class="blob-top-left"></div>
+      
+      <!-- Top Right Organic Shape + Satellite Sub-dot -->
+      <div class="blob-top-right-group">
+        <div class="blob-top-right"></div>
+        <div class="blob-top-right-sub"></div>
+      </div>
+
+      <!-- Center-Right Dot (Positioned below subtitle on right edge) -->
+      <div class="blob-mid-right"></div>
+
+      <!-- Mid-Left Bean Blob + Satellite Sub-dot (Seamless vector matching UI design) -->
+      <svg
+        class="blob-mid-left-group"
+        viewBox="0 0 90 120"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <!-- Organic Bean Flush Against Left Card Border -->
+        <path
+          d="M 0,18 C 0,4 10,0 28,0 C 50,0 86,22 86,62 C 86,80 80,94 55,96 C 30,98 0,94 0,84 Z"
+          fill="#f89e24"
+        />
+        <!-- Satellite Sub-dot Nestled Seamlessly at Bottom-Right (No gap) -->
+        <circle cx="61.5" cy="101.5" r="16.5" fill="#f89e24" />
+      </svg>
+
+      <!-- Layered Sand Dune Waves at Bottom (Inner peach dune rising high, enveloping footer text) -->
+      <svg
+        class="bottom-waves"
+        viewBox="0 0 380 300"
+        preserveAspectRatio="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <!-- Rear / Back Wave: Warm Tan/Peach Dune Cresting at the Top-Right -->
+        <path
+          d="M 0,300 L 10,300 C 75,230 200,105 380,85 L 380,300 Z"
+          fill="#fbcb95"
+        />
+        <!-- Front / Inner Wave: Soft Peach Dune Rising High to Deeply Envelop Footer Text -->
+        <path
+          d="M 0,300 L 20,300 C 80,250 210,155 380,140 L 380,300 Z"
+          fill="#fed5a3"
+        />
+      </svg>
+
+      <!-- Sidebar Content -->
+      <div class="sidebar-inner">
+        <!-- Top: Logo -->
+        <div class="sidebar-top">
+          <app-brand></app-brand>
+        </div>
+
+        <!-- Middle: Headline & Subtitle -->
+        <div class="headline">
+          <h2>
+            Get Started<br />
+            With Your<br />
+            <span class="highlight">{{ highlight }}</span>
+          </h2>
+          <p class="subtitle">{{ subtitle }}</p>
+        </div>
+
+        <!-- Bottom: Footer Text nestled deeply inside the inner circle dune -->
+        <div class="sidebar-footer">
+          <span class="footer-label">{{ footerText }}</span>
+          <a [routerLink]="footerLink" class="footer-link">{{ footerLinkText }}</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT FORM CONTENT -->
+    <main class="auth-content">
+      <ng-content></ng-content>
+    </main>
+  </div>
+</div>

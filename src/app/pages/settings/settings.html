@@ -1,0 +1,55 @@
+<section class="page">
+  <header class="page__intro">
+    <h1>Setting</h1>
+    <p>Manage your account and preferences.</p>
+  </header>
+
+  <article class="profile">
+    <img [src]="user.avatar" [alt]="user.name" />
+    <div>
+      <h2>{{ user.name }}</h2>
+      <p>{{ user.email }}</p>
+      <button type="button">Edit Profile</button>
+    </div>
+  </article>
+
+  <article class="list">
+    <button type="button" class="row">
+      <span class="icon"><svg lucideUser [size]="18"></svg></span>
+      <span>
+        <strong>Account Setting</strong>
+        <small>Update your personal information</small>
+      </span>
+      <svg lucideChevronRight [size]="18"></svg>
+    </button>
+    <button type="button" class="row">
+      <span class="icon"><svg lucideBell [size]="18"></svg></span>
+      <span>
+        <strong>Notification Setting</strong>
+        <small>Manage your notifications</small>
+      </span>
+      <svg lucideChevronRight [size]="18"></svg>
+    </button>
+    <button type="button" class="row">
+      <span class="icon"><svg lucideShield [size]="18"></svg></span>
+      <span>
+        <strong>Privacy & Security</strong>
+        <small>Control your data and security</small>
+      </span>
+      <svg lucideChevronRight [size]="18"></svg>
+    </button>
+    <button type="button" class="row">
+      <span class="icon"><svg lucideCircleHelp [size]="18"></svg></span>
+      <span>
+        <strong>Help & Support</strong>
+        <small>Get help or contact us</small>
+      </span>
+      <svg lucideChevronRight [size]="18"></svg>
+    </button>
+  </article>
+
+  <button type="button" class="logout" (click)="logout()">
+    <span class="icon icon--logout"><svg lucideLogOut [size]="18"></svg></span>
+    Log Out
+  </button>
+</section>

@@ -1,0 +1,50 @@
+<header class="topbar">
+    <div class="topbar__left">
+      <button
+        type="button"
+        class="topbar__menu-button"
+        aria-label="Toggle sidebar"
+        (click)="toggleMenu()"
+      >
+        <i data-lucide="menu"></i>
+      </button>
+  
+      <div class="topbar__heading">
+        <div class="topbar__breadcrumb">{{ breadcrumb }}</div>
+        <h1>{{ pageTitle }}</h1>
+      </div>
+    </div>
+  
+    <div class="topbar__actions">
+      <div class="topbar__search">
+        <i data-lucide="search"></i>
+        <input
+          type="search"
+          placeholder="Search anything..."
+          [value]="searchValue"
+          (input)="onSearch($event)"
+        />
+        <span class="topbar__shortcut">⌘ K</span>
+      </div>
+  
+      <button
+        type="button"
+        class="topbar__icon-button"
+        aria-label="Notifications"
+      >
+        <i data-lucide="bell"></i>
+        <span class="topbar__notification-dot"></span>
+      </button>
+  
+      <div class="topbar__divider"></div>
+  
+      <button type="button" class="topbar__user">
+        <div class="topbar__avatar">YA</div>
+        <div class="topbar__user-info">
+          <strong>Yitayew Ahmed</strong>
+          <span>Administrator</span>
+        </div>
+        <i data-lucide="chevron-down"></i>
+      </button>
+    </div>
+  </header>

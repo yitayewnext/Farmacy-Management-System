@@ -1,0 +1,16 @@
+<span
+  class="badge"
+  [class.badge--success]="variant === 'success'"
+  [class.badge--danger]="variant === 'danger'"
+  [class.badge--warning]="variant === 'warning'"
+  [class.badge--info]="variant === 'info'"
+  [class.badge--neutral]="variant === 'neutral'"
+  [class.badge--primary]="variant === 'primary'"
+  [class.badge--sm]="size === 'sm'"
+  [class.badge--md]="size === 'md'"
+>
+  @if (dot) {
+    <span class="badge__dot"></span>
+  }
+  <ng-content></ng-content>
+</span>

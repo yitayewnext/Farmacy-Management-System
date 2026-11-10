@@ -1,0 +1,15 @@
+
+<button
+  [type]="type"
+  [disabled]="disabled || loading"
+  [class]="'btn btn--' + variant + ' btn--' + size"
+  [class.btn--full]="fullWidth"
+  [attr.aria-busy]="loading"
+>
+  @if (loading) {
+    <span class="btn__spinner"></span>
+    <span>{{ loadingText }}</span>
+  } @else {
+    <ng-content></ng-content>
+  }
+</button>
