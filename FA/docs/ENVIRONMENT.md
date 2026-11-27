@@ -8,7 +8,7 @@ section separators (`Jwt__SigningKey`).
 
 | Key | Default (`appsettings.json`) | Notes |
 | --- | --- | --- |
-| `ConnectionStrings:Default` | LocalDB `FFS` | Required; startup fails if missing |
+| `ConnectionStrings:Default` | LocalDB `AddisPharma` (overridden in Development) | Required; startup fails if missing |
 | `Jwt:Issuer` | `FFS.Api` | Must match between issue and validation |
 | `Jwt:Audience` | `FFS.UI` | |
 | `Jwt:SigningKey` | empty | Required, minimum 32 characters; supply as a secret |
@@ -60,8 +60,9 @@ For multiple origins, use `Cors__AllowedOrigins__0`, `__1`, and so on.
   for a compromised key.
 - Production database access is **read-only** for this project's tooling. Any write operation
   (migration, cleanup, smoke test) requires explicit per-session authorization and a backup.
-- The development connection string uses Windows authentication against LocalDB; production
-  should use a least-privilege SQL login, not `sa`/`db_owner`.
+- The current `appsettings.Development.json` connection string uses Windows authentication
+  against the local `DESKTOP-DKU7BFC` SQL Server and the `DAFTechPME` database. Update it for
+  your machine as needed; production should use a least-privilege SQL login, not `sa`/`db_owner`.
 
 ## Reverse proxy and TLS
 

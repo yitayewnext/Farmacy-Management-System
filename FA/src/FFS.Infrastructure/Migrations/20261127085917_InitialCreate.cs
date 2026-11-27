@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -27,10 +27,16 @@ namespace FFS.Infrastructure.Migrations
                 name: "dispensing");
 
             migrationBuilder.EnsureSchema(
+                name: "finance");
+
+            migrationBuilder.EnsureSchema(
                 name: "storage");
 
             migrationBuilder.EnsureSchema(
                 name: "procurement");
+
+            migrationBuilder.EnsureSchema(
+                name: "identity");
 
             migrationBuilder.EnsureSchema(
                 name: "branch");
@@ -92,7 +98,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "DayCloses",
-                schema: "billing",
+                schema: "finance",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -247,7 +253,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "RegistrationRequests",
-                schema: "core",
+                schema: "identity",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -273,7 +279,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "RolePermissionOverrides",
-                schema: "core",
+                schema: "identity",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -359,7 +365,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Expenses",
-                schema: "billing",
+                schema: "finance",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -472,7 +478,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Users",
-                schema: "core",
+                schema: "identity",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -665,6 +671,7 @@ namespace FFS.Infrastructure.Migrations
                     Strength = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
                     Category = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
                     Schedule = table.Column<string>(type: "nvarchar(10)", maxLength: 10, nullable: false),
+                    ControlledSchedule = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
                     Sku = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     Barcode = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
                     ReorderMin = table.Column<int>(type: "int", nullable: false),
@@ -727,7 +734,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "SupplierPayments",
-                schema: "billing",
+                schema: "finance",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -773,7 +780,7 @@ namespace FFS.Infrastructure.Migrations
                     table.ForeignKey(
                         name: "FK_NotificationReads_Users_UserId",
                         column: x => x.UserId,
-                        principalSchema: "core",
+                        principalSchema: "identity",
                         principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
@@ -781,7 +788,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "RefreshTokens",
-                schema: "core",
+                schema: "identity",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -800,7 +807,7 @@ namespace FFS.Infrastructure.Migrations
                     table.ForeignKey(
                         name: "FK_RefreshTokens_Users_UserId",
                         column: x => x.UserId,
-                        principalSchema: "core",
+                        principalSchema: "identity",
                         principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
@@ -843,7 +850,7 @@ namespace FFS.Infrastructure.Migrations
                     table.ForeignKey(
                         name: "FK_Shifts_Users_StaffId",
                         column: x => x.StaffId,
-                        principalSchema: "core",
+                        principalSchema: "identity",
                         principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
@@ -851,7 +858,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateTable(
                 name: "TwoFactorRecoveryCodes",
-                schema: "core",
+                schema: "identity",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -865,7 +872,7 @@ namespace FFS.Infrastructure.Migrations
                     table.ForeignKey(
                         name: "FK_TwoFactorRecoveryCodes_Users_UserId",
                         column: x => x.UserId,
-                        principalSchema: "core",
+                        principalSchema: "identity",
                         principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
@@ -899,7 +906,7 @@ namespace FFS.Infrastructure.Migrations
                     table.ForeignKey(
                         name: "FK_UserPreferences_Users_UserId",
                         column: x => x.UserId,
-                        principalSchema: "core",
+                        principalSchema: "identity",
                         principalTable: "Users",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
@@ -2045,14 +2052,14 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_DayCloses_BusinessDate",
-                schema: "billing",
+                schema: "finance",
                 table: "DayCloses",
                 column: "BusinessDate",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_DayCloses_Number",
-                schema: "billing",
+                schema: "finance",
                 table: "DayCloses",
                 column: "Number",
                 unique: true);
@@ -2160,13 +2167,13 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_Expenses_BranchId_Date",
-                schema: "billing",
+                schema: "finance",
                 table: "Expenses",
                 columns: new[] { "BranchId", "Date" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Expenses_Number",
-                schema: "billing",
+                schema: "finance",
                 table: "Expenses",
                 column: "Number",
                 unique: true);
@@ -2538,32 +2545,32 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_RefreshTokens_ExpiresAt",
-                schema: "core",
+                schema: "identity",
                 table: "RefreshTokens",
                 column: "ExpiresAt");
 
             migrationBuilder.CreateIndex(
                 name: "IX_RefreshTokens_TokenHash",
-                schema: "core",
+                schema: "identity",
                 table: "RefreshTokens",
                 column: "TokenHash",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RefreshTokens_UserId",
-                schema: "core",
+                schema: "identity",
                 table: "RefreshTokens",
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_RegistrationRequests_Email",
-                schema: "core",
+                schema: "identity",
                 table: "RegistrationRequests",
                 column: "Email");
 
             migrationBuilder.CreateIndex(
                 name: "IX_RegistrationRequests_Status",
-                schema: "core",
+                schema: "identity",
                 table: "RegistrationRequests",
                 column: "Status");
 
@@ -2594,7 +2601,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_RolePermissionOverrides_RoleCode_PermissionCode",
-                schema: "core",
+                schema: "identity",
                 table: "RolePermissionOverrides",
                 columns: new[] { "RoleCode", "PermissionCode" },
                 unique: true);
@@ -2701,14 +2708,14 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_SupplierPayments_Number",
-                schema: "billing",
+                schema: "finance",
                 table: "SupplierPayments",
                 column: "Number",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_SupplierPayments_SupplierId_PaidAt",
-                schema: "billing",
+                schema: "finance",
                 table: "SupplierPayments",
                 columns: new[] { "SupplierId", "PaidAt" });
 
@@ -2727,7 +2734,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_TwoFactorRecoveryCodes_UserId",
-                schema: "core",
+                schema: "identity",
                 table: "TwoFactorRecoveryCodes",
                 column: "UserId");
 
@@ -2740,27 +2747,27 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_BranchId",
-                schema: "core",
+                schema: "identity",
                 table: "Users",
                 column: "BranchId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_Code",
-                schema: "core",
+                schema: "identity",
                 table: "Users",
                 column: "Code",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_Email",
-                schema: "core",
+                schema: "identity",
                 table: "Users",
                 column: "Email",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Users_RoleCode",
-                schema: "core",
+                schema: "identity",
                 table: "Users",
                 column: "RoleCode");
         }
@@ -2782,7 +2789,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "DayCloses",
-                schema: "billing");
+                schema: "finance");
 
             migrationBuilder.DropTable(
                 name: "DispenseLines",
@@ -2798,7 +2805,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "Expenses",
-                schema: "billing");
+                schema: "finance");
 
             migrationBuilder.DropTable(
                 name: "GoodsReceiptLines",
@@ -2846,11 +2853,11 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "RefreshTokens",
-                schema: "core");
+                schema: "identity");
 
             migrationBuilder.DropTable(
                 name: "RegistrationRequests",
-                schema: "core");
+                schema: "identity");
 
             migrationBuilder.DropTable(
                 name: "RequisitionLines",
@@ -2858,7 +2865,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "RolePermissionOverrides",
-                schema: "core");
+                schema: "identity");
 
             migrationBuilder.DropTable(
                 name: "Settings",
@@ -2882,11 +2889,11 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "SupplierPayments",
-                schema: "billing");
+                schema: "finance");
 
             migrationBuilder.DropTable(
                 name: "TwoFactorRecoveryCodes",
-                schema: "core");
+                schema: "identity");
 
             migrationBuilder.DropTable(
                 name: "UserPreferences",
@@ -2918,7 +2925,7 @@ namespace FFS.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "Users",
-                schema: "core");
+                schema: "identity");
 
             migrationBuilder.DropTable(
                 name: "Prescriptions",

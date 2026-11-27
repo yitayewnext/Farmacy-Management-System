@@ -27,12 +27,15 @@ Server=(localdb)\MSSQLLocalDB;Database=AddisPharma;Trusted_Connection=True;Trust
 
 | Migration | Contents |
 | --- | --- |
-| `20261125091754_InitialCreate` | Core, inventory, branch, procurement, dispensing, billing, audit and storage schemas |
-| `20261125102717_PlatformSchemaAndControlledSchedule` | Platform tables (files, audit/logins, notifications, registration, overrides, sequences) and controlled-substance scheduling |
+| `20261127085917_InitialCreate` | Complete initial schema from the current EF Core model |
 
-Snapshot: `src/FFS.Infrastructure/Persistence/Migrations/FFSDbContextModelSnapshot.cs`.
+Snapshot: `src/FFS.Infrastructure/Migrations/FFSDbContextModelSnapshot.cs`.
 
 ## Local development
+
+EF commands use the design-time factory, which does not read the API's appsettings files.
+Set `ADDISPHARMA_CONNECTION` to the intended development database connection string before
+running them. If unset, commands target LocalDB `AddisPharma`.
 
 Create or update the local database:
 
@@ -67,7 +70,7 @@ seed step; run the first-time bootstrap from the UI or the `.http` collection.
 dotnet ef migrations add <DescriptiveName> \
   --project src/FFS.Infrastructure \
   --startup-project src/FFS.Infrastructure \
-  --output-dir Persistence/Migrations
+  --output-dir Migrations
 ```
 
 4. Review the generated `Up`/`Down` carefully. EF can misread renames as drop+add; fix by hand
