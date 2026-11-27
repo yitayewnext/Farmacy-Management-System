@@ -1,0 +1,72 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.inv-table th:last-child,
+.inv-table td:last-child {
+  text-align: right;
+}
+
+.inv-table tbody tr:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.inv-price-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.inv-price-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-price-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-price-edit input {
+  width: 92px;
+  padding: 5px 8px;
+  border: 1px solid #e5d9c3;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+}
+
+.inv-price-edit input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.inv-price-edit__currency {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inv-price-error {
+  display: block;
+  margin-top: 6px;
+  color: #b42318;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.inv-price-notice {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #f0f7ee;
+  color: #2f6b3a;
+  font-size: 12px;
+  font-weight: 600;
+}

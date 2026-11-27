@@ -1,0 +1,353 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Shift status">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'all'"
+        [attr.aria-pressed]="filter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (status of statusFilters; track status) {
+        @if (counts()[status] > 0 || filter() === status) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="filter() === status"
+            [attr.aria-pressed]="filter() === status"
+            (click)="setFilter(status)"
+          >
+            {{ status }} <span class="inv-chip__count">{{ counts()[status] }}</span>
+          </button>
+        }
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search shifts"
+        placeholder="Shift, cashier, branch…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} shifts</span>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Cash drawer &amp; shift log</p>
+        <p class="inv-panel__meta">
+          Expected cash is the float plus cash sales minus payouts. Close the drawer to post the
+          variance.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ store.openShifts().length }} open now</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable shift-table">
+          <thead>
+            <tr>
+              <th scope="col">Shift</th>
+              <th scope="col">Cashier</th>
+              <th scope="col" class="shift-num">Sales</th>
+              <th scope="col" class="shift-num">Expected cash</th>
+              <th scope="col" class="shift-num">Counted</th>
+              <th scope="col" class="shift-num">Variance</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (shift of rows(); track shift.id) {
+              <tr tabindex="0" (click)="view(shift)" (keydown.enter)="view(shift)">
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ shift.number }}</strong>
+                    <small>
+                      {{ formatStamp(shift.openedAt) }} · opened {{ formatTime(shift.openedAt) }}
+                    </small>
+                    <app-badge size="sm" variant="neutral">{{ shift.branch }}</app-badge>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ staffName(shift) }}</strong>
+                    <small>{{ staffCode(shift) }}</small>
+                  </div>
+                </td>
+                <td class="shift-num">
+                  <div class="inv-med shift-end">
+                    <strong>{{ formatMoney(store.shiftSales(shift)) }}</strong>
+                    <small>
+                      {{ formatMoney(shift.cashSales) }} cash ·
+                      {{ formatMoney(shift.cardSales) }} card
+                    </small>
+                  </div>
+                </td>
+                <td class="shift-num">
+                  <div class="inv-med shift-end">
+                    <strong>{{ formatMoney(store.shiftExpected(shift)) }}</strong>
+                    <small>float {{ formatMoney(shift.openingFloat) }}</small>
+                  </div>
+                </td>
+                <td class="shift-num">
+                  <div class="inv-med shift-end">
+                    @if (shift.countedCash !== null) {
+                      <strong>{{ formatMoney(shift.countedCash) }}</strong>
+                      <small>{{ formatStamp(shift.closedAt ?? shift.openedAt) }}</small>
+                    } @else {
+                      <strong class="inv-muted">—</strong>
+                      <small>pending close</small>
+                    }
+                  </div>
+                </td>
+                <td class="shift-num">
+                  <div class="inv-med shift-end">
+                    @if (shift.closedAt) {
+                      <strong
+                        [class.shift-loss]="store.shiftVariance(shift) < 0"
+                        [class.shift-gain]="store.shiftVariance(shift) > 0"
+                      >
+                        {{ signedMoney(store.shiftVariance(shift)) }}
+                      </strong>
+                    } @else {
+                      <strong class="inv-muted">—</strong>
+                    }
+                    <app-badge size="sm" [variant]="store.shiftTone(store.shiftStatus(shift))">
+                      {{ store.shiftStatus(shift) }}
+                    </app-badge>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideWallet [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No shifts match</strong>
+        <span>Clear the search or status filter to see the full shift log.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selectedShift"
+  eyebrow="Cash drawer"
+  [title]="selectedShift?.number ?? 'Shift'"
+  [subtitle]="
+    selectedShift
+      ? staffName(selectedShift) +
+        ' · ' +
+        selectedShift.branch +
+        ' · ' +
+        formatStamp(selectedShift.openedAt)
+      : ''
+  "
+  size="md"
+  (closed)="close()"
+>
+  @if (selectedShift; as shift) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideWallet [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ formatMoney(store.shiftSales(shift)) }}</h3>
+        <p>
+          {{ staffName(shift) }} · opened {{ formatTime(shift.openedAt) }}
+          @if (shift.closedAt) {
+            · closed {{ formatTime(shift.closedAt) }}
+          }
+        </p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.shiftTone(store.shiftStatus(shift))">
+            {{ store.shiftStatus(shift) }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">{{ shift.branch }}</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Shift</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Cashier</dt>
+          <dd>
+            {{ staffName(shift) }}
+            <app-badge size="sm" variant="neutral">{{ staffCode(shift) }}</app-badge>
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Opened</dt>
+          <dd>{{ formatStamp(shift.openedAt) }} · {{ formatTime(shift.openedAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Closed</dt>
+          <dd>
+            @if (shift.closedAt) {
+              {{ formatStamp(shift.closedAt) }} · {{ formatTime(shift.closedAt) }}
+            } @else {
+              Still open
+            }
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Opening float</dt>
+          <dd>{{ formatMoney(shift.openingFloat) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Sales mix</h3></div>
+      <dl class="shift-ledger">
+        <div>
+          <dt><svg lucideCoins [size]="12" [strokeWidth]="2.2" aria-hidden="true"></svg>Cash</dt>
+          <dd>{{ formatMoney(shift.cashSales) }}</dd>
+        </div>
+        <div>
+          <dt>Card</dt>
+          <dd>{{ formatMoney(shift.cardSales) }}</dd>
+        </div>
+        <div>
+          <dt>Mobile money</dt>
+          <dd>{{ formatMoney(shift.mobileSales) }}</dd>
+        </div>
+        <div class="shift-ledger__total">
+          <dt>Total sales</dt>
+          <dd>{{ formatMoney(store.shiftSales(shift)) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Drawer reconciliation</h3>
+        @if (!shift.closedAt) {
+          <span class="inv-muted">Expected {{ formatMoney(expected) }}</span>
+        }
+      </div>
+      <dl class="shift-ledger">
+        <div>
+          <dt>Opening float</dt>
+          <dd>{{ formatMoney(shift.openingFloat) }}</dd>
+        </div>
+        <div>
+          <dt>Cash sales</dt>
+          <dd>+ {{ formatMoney(shift.cashSales) }}</dd>
+        </div>
+        <div>
+          <dt>Cash payouts</dt>
+          <dd>− {{ formatMoney(shift.payouts) }}</dd>
+        </div>
+        <div class="shift-ledger__total">
+          <dt>Expected cash</dt>
+          <dd>{{ formatMoney(store.shiftExpected(shift)) }}</dd>
+        </div>
+        <div>
+          <dt>Counted cash</dt>
+          <dd>
+            @if (shift.countedCash !== null) {
+              {{ formatMoney(shift.countedCash) }}
+            } @else {
+              Not counted yet
+            }
+          </dd>
+        </div>
+        @if (shift.closedAt) {
+          <div class="shift-ledger__total">
+            <dt>Variance</dt>
+            <dd
+              [class.shift-loss]="selectedVariance < 0"
+              [class.shift-gain]="selectedVariance > 0"
+            >
+              {{ signedMoney(selectedVariance) }}
+            </dd>
+          </div>
+        }
+      </dl>
+
+      @if (!shift.closedAt) {
+        <p class="shift-warn">
+          <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+          Drawer is open — count the cash, then close it to post the variance to the shift log.
+        </p>
+
+        <form (ngSubmit)="reconcile()" novalidate>
+          <div class="inv-form-grid">
+            <div class="inv-field">
+              <label for="shift-counted">Counted cash</label>
+              <input
+                id="shift-counted"
+                name="counted"
+                type="number"
+                min="0"
+                step="1"
+                [(ngModel)]="counted"
+                (ngModelChange)="onCounted($event)"
+              />
+              <p class="inv-field__hint">
+                Expected {{ formatMoney(expected) }} · live variance
+                {{ signedMoney(liveVariance) }}
+              </p>
+            </div>
+            <div class="inv-field">
+              <label for="shift-note">Variance note</label>
+              <input
+                id="shift-note"
+                name="note"
+                placeholder="Receipt stubs, payouts, escalation…"
+                [(ngModel)]="note"
+              />
+              <p class="inv-field__hint">Saved on the shift for the audit trail.</p>
+            </div>
+          </div>
+
+          @if (toleranceBreach) {
+            <p class="shift-warn shift-warn--danger">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              {{ signedMoney(liveVariance) }} is outside the {{ formatMoney(20) }} tolerance — add a
+              note before closing.
+            </p>
+          }
+          @if (reconcileError) {
+            <p class="shift-warn shift-warn--danger" role="alert">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              Enter the cash counted in the drawer before closing.
+            </p>
+          }
+
+          <div class="inv-drawer-actions">
+            <app-button size="md" type="submit">Close &amp; reconcile drawer</app-button>
+          </div>
+        </form>
+      } @else if (shift.note) {
+        <p class="inv-muted shift-note">{{ shift.note }}</p>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>

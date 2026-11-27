@@ -1,0 +1,98 @@
+<section class="page">
+  <header class="page__intro">
+    <h1>Analytics</h1>
+    <p>Revenue, margin and product mix from the sales ledger.</p>
+  </header>
+
+  <div class="stats">
+    @for (stat of stats(); track stat.label) {
+      <app-stat-card
+        [label]="stat.label"
+        [value]="stat.value"
+        [change]="stat.change"
+        [tone]="stat.tone"
+      />
+    }
+  </div>
+
+  <article class="panel">
+    <h2>Daily revenue · last 7 days</h2>
+    <apx-chart
+      [series]="series"
+      [chart]="chart"
+      [plotOptions]="plotOptions"
+      [dataLabels]="dataLabels"
+      [colors]="colors"
+      [grid]="grid"
+      [xaxis]="xaxis"
+      [yaxis]="yaxis"
+      [tooltip]="tooltip"
+      [legend]="{ show: false }"
+    />
+  </article>
+
+  <div class="split">
+    <article class="panel">
+      <h2>Revenue by category</h2>
+      <div class="traffic">
+        <apx-chart
+          [series]="donutSeries()"
+          [chart]="donutChart"
+          [labels]="donutLabels()"
+          [colors]="donutColors()"
+          [legend]="donutLegend"
+          [plotOptions]="donutPlot"
+          [stroke]="donutStroke"
+          [fill]="donutFill"
+          [dataLabels]="dataLabels"
+        />
+        <ul>
+          @for (item of categoryRows(); track item.label) {
+            <li>
+              <i [style.background]="item.color"></i>
+              <span>{{ item.label }}</span>
+              <b>{{ item.percent }}%</b>
+            </li>
+          }
+        </ul>
+      </div>
+    </article>
+
+    <article class="panel">
+      <h2>Top medicines</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Medicine</th>
+            <th>Units</th>
+            <th>Revenue</th>
+            <th>Trend</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (product of topMedicines(); track product.id) {
+            <tr>
+              <td>
+                <a
+                  class="medicine-link"
+                  [routerLink]="['/inventory/catalog']"
+                  [queryParams]="{ medicine: product.id, focus: 1 }"
+                >
+                  <strong>{{ product.name }}</strong>
+                  <small>{{ product.detail }}</small>
+                </a>
+              </td>
+              <td>{{ product.units }}</td>
+              <td>{{ product.revenue }}</td>
+              <td [class]="'growth growth--' + product.growthTone">{{ product.growth }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="empty">No sales in the last 30 days.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </article>
+  </div>
+</section>

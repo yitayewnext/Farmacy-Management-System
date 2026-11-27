@@ -1,0 +1,387 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar zc-toolbar">
+    <label class="zc-date">
+      <svg lucideCalendar [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="date"
+        aria-label="Business date"
+        [value]="date()"
+        max="{{ store.todayKey() }}"
+        (change)="setDate($any($event.target).value)"
+      />
+    </label>
+
+    <div class="inv-chips" role="group" aria-label="Quick dates">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="date() === store.todayKey()"
+        (click)="goToday()"
+      >
+        Today
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="date() === yesterday()"
+        (click)="goYesterday()"
+      >
+        Yesterday
+      </button>
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+
+    <app-button size="sm" variant="outline" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+    <app-button size="sm" variant="outline" (click)="printZReport()">
+      <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      Print Z-report
+    </app-button>
+
+    @if (isClosed()) {
+      <app-badge variant="success" size="sm" [dot]="true">
+        Closed {{ timeOf(close()!.closedAt) }} · {{ close()!.closedBy }}
+      </app-badge>
+      <app-button size="sm" variant="outline" (click)="toggleReopen()">
+        <svg lucideRotateCcw [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+        Reopen day
+      </app-button>
+    } @else {
+      <app-badge variant="warning" size="sm" [dot]="true">Open · live figures</app-badge>
+      <app-button size="sm" (click)="closeDay()">
+        <svg lucideLockKeyhole [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+        Close day
+      </app-button>
+    }
+  </div>
+
+  <article class="inv-panel zc-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">
+          Z-report · {{ formatDate(date()) }}
+          <span class="zc-znumber">{{ close()?.zNumber ?? 'Not yet closed' }}</span>
+        </p>
+        <p class="inv-panel__meta">
+          Sales, refunds, insurance claims and cash drawer reconciled for the business day.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        {{ view().invoiceCount }} invoices · {{ view().shiftCount }} shifts ·
+        {{ view().openShiftCount }} open
+      </span>
+    </div>
+
+    <div class="zc-stats">
+      <div class="zc-stat">
+        <span class="zc-stat__label">Net sales</span>
+        <strong class="zc-stat__value">{{ formatMoney(view().salesTotal) }}</strong>
+        <span class="zc-stat__hint">{{ view().invoiceCount }} invoices issued</span>
+      </div>
+      <div class="zc-stat">
+        <span class="zc-stat__label">Collected</span>
+        <strong class="zc-stat__value">{{ formatMoney(view().collectedTotal) }}</strong>
+        <span class="zc-stat__hint">
+          {{ formatMoney(view().collectedCash) }} cash · {{ formatMoney(view().collectedCard) }} card
+        </span>
+      </div>
+      <div class="zc-stat">
+        <span class="zc-stat__label">Refunds</span>
+        <strong class="zc-stat__value">{{ formatMoney(view().refundsTotal) }}</strong>
+        <span class="zc-stat__hint">
+          {{ view().refundCount }} returns · {{ formatMoney(view().refundsCash) }} cash
+        </span>
+      </div>
+      <div class="zc-stat" [class.zc-stat--alert]="!store.withinTolerance(view().drawerVariance)">
+        <span class="zc-stat__label">Drawer variance</span>
+        <strong class="zc-stat__value">{{ formatMoney(view().drawerVariance) }}</strong>
+        <span class="zc-stat__hint">
+          Counted {{ formatMoney(view().drawerCounted) }} of
+          {{ formatMoney(view().drawerExpected) }}
+        </span>
+      </div>
+    </div>
+
+    <div class="zc-grid">
+      <section class="zc-block">
+        <div class="inv-section__head">
+          <h3>Receipts by method</h3>
+          <span class="inv-panel__meta">{{ view().collectedTotal > 0 ? 'Billing ledger' : 'No receipts' }}</span>
+        </div>
+        <ul class="zc-lines">
+          <li><span>Cash</span><strong>{{ formatMoney(view().collectedCash) }}</strong></li>
+          <li><span>Card</span><strong>{{ formatMoney(view().collectedCard) }}</strong></li>
+          <li><span>Mobile money</span><strong>{{ formatMoney(view().collectedMobile) }}</strong></li>
+          <li><span>Bank transfer</span><strong>{{ formatMoney(view().collectedBank) }}</strong></li>
+          <li>
+            <span>Insurance settlement</span>
+            <strong>{{ formatMoney(view().collectedInsurance) }}</strong>
+          </li>
+        </ul>
+      </section>
+
+      <section class="zc-block">
+        <div class="inv-section__head">
+          <h3>Insurance claims filed</h3>
+          <span class="inv-panel__meta">{{ view().claimsCount }} claims</span>
+        </div>
+        <ul class="zc-lines">
+          <li><span>Claimed value</span><strong>{{ formatMoney(view().claimsClaimed) }}</strong></li>
+          <li><span>Approved value</span><strong>{{ formatMoney(view().claimsApproved) }}</strong></li>
+          <li>
+            <span>Still in review</span>
+            <strong>{{ formatMoney(view().claimsClaimed - view().claimsApproved) }}</strong>
+          </li>
+        </ul>
+        <p class="zc-note">Claims are filed per invoice; settlement lands in the insurance ledger.</p>
+      </section>
+
+      <section class="zc-block">
+        <div class="inv-section__head">
+          <h3>Expenses</h3>
+          <a routerLink="/billing/expenses" class="inv-link-btn">Open ledger</a>
+        </div>
+        <ul class="zc-lines">
+          <li><span>Recorded</span><strong>{{ formatMoney(view().expensesTotal) }}</strong></li>
+          <li><span>Paid in cash</span><strong>{{ formatMoney(view().expensesCash) }}</strong></li>
+          <li><span>Entries</span><strong>{{ view().expenseCount }}</strong></li>
+        </ul>
+      </section>
+
+      <section class="zc-block">
+        <div class="inv-section__head">
+          <h3>Supplier payouts</h3>
+          <a routerLink="/billing/payables" class="inv-link-btn">Open payables</a>
+        </div>
+        <ul class="zc-lines">
+          <li>
+            <span>Paid to suppliers</span>
+            <strong>{{ formatMoney(view().supplierPaymentsTotal) }}</strong>
+          </li>
+          <li><span>Payments</span><strong>{{ view().supplierPaymentCount }}</strong></li>
+          <li><span>Net cash movement</span><strong>{{ formatMoney(view().netCash) }}</strong></li>
+        </ul>
+      </section>
+    </div>
+  </article>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Drawer reconciliation</p>
+        <p class="inv-panel__meta">
+          Expected cash = opening float + cash sales − payouts. Variance tolerance is Br 20.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        Cash {{ formatMoney(view().drawerCashSales) }} · expected
+        {{ formatMoney(view().drawerExpected) }}
+      </span>
+    </div>
+
+    @if (drawers().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table zc-table">
+          <thead>
+            <tr>
+              <th scope="col">Shift</th>
+              <th scope="col">Staff</th>
+              <th scope="col" class="zc-num">Opening</th>
+              <th scope="col" class="zc-num">Cash sales</th>
+              <th scope="col" class="zc-num">Payouts</th>
+              <th scope="col" class="zc-num">Expected</th>
+              <th scope="col" class="zc-num">Counted</th>
+              <th scope="col" class="zc-num">Variance</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of drawers(); track line.shiftId) {
+              <tr>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ line.branch }}</strong>
+                    <small class="inv-mono">{{ line.number }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ line.staff }}</strong>
+                    <small>{{ timeOf(line.openedAt) }}</small>
+                  </div>
+                </td>
+                <td class="zc-num">{{ formatMoney(line.openingFloat) }}</td>
+                <td class="zc-num">{{ formatMoney(line.cashSales) }}</td>
+                <td class="zc-num">{{ formatMoney(line.payouts) }}</td>
+                <td class="zc-num">{{ formatMoney(line.expected) }}</td>
+                <td class="zc-num">
+                  {{ line.counted === null ? '—' : formatMoney(line.counted) }}
+                </td>
+                <td class="zc-num">
+                  {{ line.variance === null ? '—' : formatMoney(line.variance) }}
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="store.drawerTone(line.status)">
+                    {{ line.status }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No cash shifts were opened or closed on this date.</p>
+    }
+
+    <div class="zc-reconcile">
+      @if (isClosed()) {
+        <div class="zc-reconcile__summary">
+          <span class="zc-reconcile__label">Counted at close</span>
+          <strong>{{ formatMoney(view().drawerCounted) }}</strong>
+          <app-badge
+            size="sm"
+            [variant]="varianceTone(view().drawerVariance)"
+          >
+            {{ formatMoney(view().drawerVariance) }}
+          </app-badge>
+        </div>
+      } @else {
+        <label class="zc-count">
+          <span>Counted cash at close</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            aria-label="Counted cash at close"
+            [value]="effectiveCounted()"
+            (input)="setCounted($any($event.target).value)"
+          />
+        </label>
+        <div class="zc-reconcile__summary">
+          <span class="zc-reconcile__label">Variance</span>
+          <strong>{{ formatMoney(variance()) }}</strong>
+          <app-badge size="sm" [variant]="balanced() ? 'success' : varianceTone(variance())">
+            {{ balanced() ? 'Within tolerance' : 'Needs review' }}
+          </app-badge>
+        </div>
+      }
+
+      @if (!isClosed()) {
+        <label class="zc-notes">
+          <span>Close note</span>
+          <input
+            type="text"
+            placeholder="Handover, short/over explanation…"
+            aria-label="Close note"
+            [value]="notes()"
+            (input)="setNotes($any($event.target).value)"
+          />
+        </label>
+      }
+    </div>
+  </article>
+
+  @if (isClosed()) {
+    <article class="inv-panel zc-closed">
+      <div class="zc-closed__body">
+        <span class="zc-closed__icon">
+          <svg lucideLockKeyhole [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+        </span>
+        <div>
+          <p class="inv-panel__title">Day closed · {{ close()!.zNumber }}</p>
+          <p class="inv-panel__meta">
+            Closed by {{ close()!.closedBy }} at {{ timeOf(close()!.closedAt) }} ·
+            {{ view().invoiceCount }} invoices, {{ view().expenseCount }} expenses,
+            {{ view().supplierPaymentCount }} supplier payments.
+          </p>
+          @if (close()!.notes) {
+            <p class="zc-closed__note">{{ close()!.notes }}</p>
+          }
+        </div>
+      </div>
+
+      @if (reopenOpen()) {
+        <div class="zc-reopen">
+          <label class="zc-notes">
+            <span>Reason for reopening</span>
+            <input
+              type="text"
+              placeholder="Correction, late receipt, recount…"
+              aria-label="Reason for reopening"
+              [value]="reopenReason()"
+              (input)="setReopenReason($any($event.target).value)"
+            />
+          </label>
+          <div class="zc-reopen__actions">
+            <app-button size="sm" variant="outline" (click)="reopen()">Confirm reopen</app-button>
+            <app-button size="sm" variant="secondary" (click)="toggleReopen()">Cancel</app-button>
+          </div>
+        </div>
+      }
+    </article>
+  }
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Close history</p>
+        <p class="inv-panel__meta">Each Z-report is sealed with the closing operator and variance.</p>
+      </div>
+      <span class="inv-panel__meta">{{ recent().length }} closes</span>
+    </div>
+
+    @if (recent().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable zc-table">
+          <thead>
+            <tr>
+              <th scope="col">Business date</th>
+              <th scope="col">Z number</th>
+              <th scope="col">Closed by</th>
+              <th scope="col" class="zc-num">Sales</th>
+              <th scope="col" class="zc-num">Variance</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (close of recent(); track close.id) {
+              <tr tabindex="0" (click)="openClose(close)" (keydown.enter)="openClose(close)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatDate(close.date) }}</strong>
+                    <small>{{ timeOf(close.closedAt) }}</small>
+                  </div>
+                </td>
+                <td class="inv-mono">{{ close.zNumber }}</td>
+                <td>{{ close.closedBy }}</td>
+                <td class="zc-num">{{ formatMoney(close.snapshot.salesTotal) }}</td>
+                <td class="zc-num">{{ formatMoney(close.snapshot.drawerVariance) }}</td>
+                <td>
+                  @if (close.reopenedAt) {
+                    <app-badge size="sm" variant="warning">Reopened</app-badge>
+                  } @else {
+                    <app-badge size="sm" variant="success">Closed</app-badge>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No business day has been closed yet.</p>
+    }
+  </article>
+</section>

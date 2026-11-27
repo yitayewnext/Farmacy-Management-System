@@ -1,0 +1,285 @@
+<section class="inv-page">
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Movement period">
+      @for (option of periods; track option.days) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="period() === option.days"
+          [attr.aria-pressed]="period() === option.days"
+          (click)="setPeriod(option.days)"
+        >
+          {{ option.label }}
+        </button>
+      }
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="period() === 'custom'"
+        [attr.aria-pressed]="period() === 'custom'"
+        (click)="setPeriod('custom')"
+      >
+        Custom
+      </button>
+    </div>
+
+    @if (period() === 'custom') {
+      <label class="mov-date">
+        <span>From</span>
+        <input
+          type="date"
+          aria-label="From date"
+          [value]="customFrom()"
+          [max]="customTo()"
+          (change)="setCustomFrom($any($event.target).value)"
+        />
+      </label>
+      <span class="mov-date__sep">to</span>
+      <label class="mov-date">
+        <span>To</span>
+        <input
+          type="date"
+          aria-label="To date"
+          [value]="customTo()"
+          [min]="customFrom()"
+          (change)="setCustomTo($any($event.target).value)"
+        />
+      </label>
+    }
+
+    <span class="inv-toolbar__spacer"></span>
+    <app-button variant="outline" size="sm" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+  </div>
+
+  @if (rangeError()) {
+    <p class="mov-range-error" role="alert">
+      Start date must be on or before the end date.
+    </p>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Movement band">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'all'"
+        [attr.aria-pressed]="filter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (band of bands; track band) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="filter() === band"
+          [attr.aria-pressed]="filter() === band"
+          [attr.title]="bandHint[band]"
+          (click)="setFilter(band)"
+        >
+          {{ bandLabel[band] }} <span class="inv-chip__count">{{ counts()[band] }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search medicines"
+        placeholder="Medicine, category, supplier…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ windowLabel() }} · issued invoices</span>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Fast-moving &amp; dead stock</p>
+        <p class="inv-panel__meta">
+          Cover is stock on hand divided by daily sales. Dead stock has no sales in the window.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        {{ rows().length }} items · {{ formatMoney(capital()) }} capital tied
+      </span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable mov-table">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col">Class</th>
+              <th scope="col">Units sold</th>
+              <th scope="col">Velocity</th>
+              <th scope="col" class="mov-num">Cover</th>
+              <th scope="col" class="mov-num">On hand</th>
+              <th scope="col" class="mov-num">Capital tied</th>
+              <th scope="col">Band</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.medicine.id) {
+              <tr tabindex="0" (click)="view(row)" (keydown.enter)="view(row)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine.brand }}</strong>
+                    <small>{{ row.medicine.generic }} · {{ row.medicine.strength }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine.category }}</strong>
+                    <small>{{ row.medicine.schedule }} · {{ row.medicine.supplier }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.units }}</strong>
+                    <small>invoiced units</small>
+                  </div>
+                </td>
+                <td class="mov-velocity">
+                  <div class="inv-meter mov-meter">
+                    <span
+                      class="inv-meter__fill mov-fill mov-fill--{{ row.band }}"
+                      [style.width.%]="meterWidth(row)"
+                    ></span>
+                  </div>
+                  <small>{{ velocityLabel(row) }}</small>
+                </td>
+                <td class="mov-num">
+                  <div class="inv-med mov-end">
+                    <strong>{{ coverLabel(row) }}</strong>
+                    <small>{{ row.units === 0 ? 'No sales' : 'of stock' }}</small>
+                  </div>
+                </td>
+                <td class="mov-num">{{ row.medicine.onHand }}</td>
+                <td class="mov-num">{{ formatMoney(row.capital) }}</td>
+                <td>
+                  <app-badge size="sm" [variant]="bandTone(row.band)">
+                    {{ bandLabel[row.band] }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No medicines match this filter.</p>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  [title]="selected()?.medicine?.brand ?? 'Medicine'"
+  [subtitle]="drawerSubtitle"
+  eyebrow="Stock movement"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as row) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon mov-icon">
+        <svg lucidePill [size]="20" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ row.medicine.brand }}</h3>
+        <p>{{ row.medicine.sku }} · {{ row.medicine.supplier }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="bandTone(row.band)">
+            {{ bandLabel[row.band] }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">{{ row.medicine.schedule }}</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Stock position</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact"><dt>On hand</dt><dd>{{ row.medicine.onHand }} units</dd></div>
+        <div class="inv-fact"><dt>Reorder point</dt><dd>{{ row.medicine.reorderMin }}</dd></div>
+        <div class="inv-fact"><dt>Units sold · {{ windowLabel() }}</dt><dd>{{ row.units }}</dd></div>
+        <div class="inv-fact"><dt>Velocity</dt><dd>{{ velocityLabel(row) }}</dd></div>
+        <div class="inv-fact"><dt>Days of cover</dt><dd>{{ coverLabel(row) }}</dd></div>
+        <div class="inv-fact"><dt>Capital tied</dt><dd>{{ formatMoney(row.capital) }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Unit economics</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact"><dt>Retail price</dt><dd>{{ formatPrice(row.medicine.unitPrice) }}</dd></div>
+        <div class="inv-fact"><dt>Cost price</dt><dd>{{ formatPrice(row.medicine.costPrice) }}</dd></div>
+        <div class="inv-fact"><dt>Margin / unit</dt><dd>{{ formatPrice(marginPerUnit(row)) }}</dd></div>
+        <div class="inv-fact"><dt>Margin</dt><dd>{{ marginPct(row) }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Batches</h3>
+        <span class="inv-muted">{{ selectedBatches().length }} on file</span>
+      </div>
+      @if (selectedBatches().length > 0) {
+        <ul class="mov-list">
+          @for (batch of selectedBatches(); track batch.id) {
+            <li class="mov-list__row">
+              <div>
+                <strong class="inv-mono">{{ batch.batchNo }}</strong>
+                <small>{{ batch.location }}</small>
+              </div>
+              <div class="mov-list__end">
+                <strong>{{ batch.qty }} units</strong>
+                <small>expires {{ formatDate(batch.expiry) }}</small>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="inv-muted">No batches on file.</p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Recent sales</h3>
+        <span class="inv-muted">{{ windowLabel() }}</span>
+      </div>
+      @if (selectedSales().length > 0) {
+        <ul class="mov-list">
+          @for (sale of selectedSales(); track sale.reference + sale.at + sale.medicineId) {
+            <li class="mov-list__row">
+              <div>
+                <strong class="inv-mono">{{ sale.reference }}</strong>
+                <small>{{ formatStamp(sale.at) }} · {{ sale.qty }} × {{ formatPrice(sale.unitPrice) }}</small>
+              </div>
+              <div class="mov-list__end">
+                <strong>{{ formatMoney(saleAmount(sale)) }}</strong>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="inv-muted">No sales recorded in this window.</p>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="secondary" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>

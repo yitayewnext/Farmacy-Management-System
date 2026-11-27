@@ -1,0 +1,369 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-segmented" role="group" aria-label="Return status">
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'all'"
+        [attr.aria-pressed]="statusFilter() === 'all'"
+        (click)="setStatusFilter('all')"
+      >
+        All · {{ store.returns().length }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'pending'"
+        [attr.aria-pressed]="statusFilter() === 'pending'"
+        (click)="setStatusFilter('pending')"
+      >
+        Credit pending · {{ pendingCount() }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'credited'"
+        [attr.aria-pressed]="statusFilter() === 'credited'"
+        (click)="setStatusFilter('credited')"
+      >
+        Credited · {{ creditedCount() }}
+      </button>
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search purchase returns"
+        placeholder="Return, supplier, batch or credit note…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">
+      {{ formatMoney(store.pendingCredit()) }} credit pending
+    </span>
+    <app-button size="sm" variant="outline" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+    <app-button size="sm" (click)="openNew()">
+      <svg lucideUndo2 [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Log return
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Supplier returns</p>
+        <p class="inv-panel__meta">
+          Damaged, wrong or short-expiry stock sent back for credit.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} returns</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Return</th>
+              <th scope="col">Supplier</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Qty</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Credit value</th>
+              <th scope="col">Credit note</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="inv-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of rows(); track item.id) {
+              <tr
+                tabindex="0"
+                (click)="view(item)"
+                (keydown.enter)="view(item)"
+              >
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ item.number }}</strong>
+                    <small>{{ formatDate(item.createdAt) }}</small>
+                  </div>
+                </td>
+                <td>{{ supplierName(item) }}</td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ medicineName(item) }}</strong>
+                    <small class="inv-mono">{{ item.batchNo }}</small>
+                  </div>
+                </td>
+                <td><strong>−{{ item.qty }}</strong></td>
+                <td>
+                  <span class="inv-reason" [class]="'inv-reason inv-reason--' + reasonVariant(item.reason)">
+                    {{ item.reason }}
+                  </span>
+                </td>
+                <td>{{ formatMoney(store.returnTotal(item)) }}</td>
+                <td><span class="inv-mono">{{ item.creditNote }}</span></td>
+                <td>
+                  <app-badge
+                    size="sm"
+                    [dot]="true"
+                    [variant]="item.status === 'credited' ? 'success' : 'warning'"
+                  >
+                    {{ statusLabel(item) }}
+                  </app-badge>
+                </td>
+                <td>
+                  <div class="inv-cell-actions">
+                    @if (item.status === 'pending') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); markCredited(item)"
+                      >
+                        Mark credited
+                      </button>
+                    }
+                    <button type="button" class="inv-link-btn" (click)="$event.stopPropagation(); view(item)">
+                      View
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideRotateCcw [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No returns match</strong>
+        <span>Change the status filter or search term.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Supplier return"
+  [title]="selected()?.number ?? 'Return'"
+  [subtitle]="selected() ? supplierName(selected()!) : ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as item) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideRotateCcw [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ item.number }}</h3>
+        <p>{{ medicineName(item) }} · {{ item.batchNo }}</p>
+        <div class="inv-tagrow">
+          <app-badge
+            size="sm"
+            [dot]="true"
+            [variant]="item.status === 'credited' ? 'success' : 'warning'"
+          >
+            {{ statusLabel(item) }}
+          </app-badge>
+          <span class="inv-reason" [class]="'inv-reason inv-reason--' + reasonVariant(item.reason)">
+            {{ item.reason }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Return details</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Logged</dt>
+          <dd>{{ formatDate(item.createdAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Supplier</dt>
+          <dd>{{ supplierName(item) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Quantity returned</dt>
+          <dd>−{{ item.qty }} units</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Unit value</dt>
+          <dd>{{ formatPrice(item.unitValue) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Credit note</dt>
+          <dd class="inv-mono">{{ item.creditNote }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Credit value</dt>
+          <dd>{{ formatMoney(store.returnTotal(item)) }}</dd>
+        </div>
+      </dl>
+      @if (item.note) {
+        <p class="proc-note">{{ item.note }}</p>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      @if (item.status === 'pending') {
+        <app-button size="md" (click)="markCredited(item)">Mark credited</app-button>
+      }
+      <app-button size="md" variant="outline" (click)="printCreditNote(item)">
+        <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+        Print credit note
+      </app-button>
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  eyebrow="Supplier return"
+  title="Log purchase return"
+  subtitle="Send damaged or short-expiry stock back and claim supplier credit."
+  size="md"
+  (closed)="closeNew()"
+>
+  <form (ngSubmit)="saveReturn()" novalidate>
+    @if (newSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Select a supplier and batch, then enter a quantity up to the batch
+          stock still on hand.
+        </span>
+      </div>
+    }
+
+    <div class="inv-field">
+      <label for="ret-supplier">
+        Supplier<span class="inv-field__required">*</span>
+      </label>
+      <select
+        id="ret-supplier"
+        name="supplier"
+        [ngModel]="draft.supplierId"
+        (ngModelChange)="setSupplier($event)"
+      >
+        <option value="">Select a supplier…</option>
+        @for (supplier of store.suppliers(); track supplier.id) {
+          <option [value]="supplier.id">{{ supplier.name }} · {{ supplier.terms }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="inv-field">
+      <label for="ret-batch">
+        Batch<span class="inv-field__required">*</span>
+      </label>
+      <select
+        id="ret-batch"
+        name="batch"
+        [disabled]="!draft.supplierId"
+        [(ngModel)]="draft.batchId"
+      >
+        <option value="">
+          {{ draft.supplierId ? 'Select a batch…' : 'Choose a supplier first' }}
+        </option>
+        @for (batch of supplierBatches; track batch.id) {
+          <option [value]="batch.id">{{ batchLabel(batch) }}</option>
+        }
+      </select>
+      @if (draft.supplierId && supplierBatches.length === 0) {
+        <p class="inv-field__hint">This supplier has no stock on hand to return.</p>
+      }
+    </div>
+
+    <div class="inv-field">
+      <label id="ret-reason-label">Reason</label>
+      <div class="inv-chips" role="group" aria-labelledby="ret-reason-label">
+        @for (reason of reasons; track reason) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="draft.reason === reason"
+            [attr.aria-pressed]="draft.reason === reason"
+            (click)="setReason(reason)"
+          >
+            {{ reason }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="ret-qty">
+          Quantity<span class="inv-field__required">*</span>
+        </label>
+        <input
+          id="ret-qty"
+          name="qty"
+          type="number"
+          min="1"
+          step="1"
+          [max]="maxQty || null"
+          [(ngModel)]="draft.qty"
+        />
+        @if (selectedBatch) {
+          <p class="inv-field__hint">{{ maxQty }} units available in this batch.</p>
+        }
+      </div>
+      <div class="inv-field">
+        <label for="ret-credit">Credit note</label>
+        <input
+          id="ret-credit"
+          name="creditNote"
+          placeholder="Auto-generated if blank"
+          [(ngModel)]="draft.creditNote"
+        />
+      </div>
+    </div>
+
+    <div class="inv-field">
+      <label for="ret-note">Note</label>
+      <textarea
+        id="ret-note"
+        name="note"
+        placeholder="Condition of goods, driver name, photos taken…"
+        [(ngModel)]="draft.note"
+      ></textarea>
+    </div>
+
+    @if (draftValue > 0) {
+      <p class="proc-total">
+        Expected credit
+        <strong>{{ formatMoney(draftValue) }}</strong>
+      </p>
+    }
+
+    <p class="inv-field__hint">
+      Logging a return removes the units from the batch and stock on hand immediately.
+    </p>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">Log return</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeNew()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

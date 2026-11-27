@@ -1,0 +1,62 @@
+<div class="field" [class.field--full]="fullWidth">
+  @if (label) {
+    <label class="field__label" [class.inv-sr-only]="labelHidden" [for]="inputId">
+      {{ label }}
+      @if (required) {
+        <span class="field__required">*</span>
+      }
+    </label>
+  }
+
+  <div
+    class="field__control"
+    [class.field__control--error]="!!error"
+    [class.field__control--disabled]="disabled"
+    [class.field__control--pill]="shape === 'pill'"
+    [class.field__control--md]="shape === 'md'"
+  >
+    @if (hasPrefix) {
+      <span class="field__icon">
+        <ng-content></ng-content>
+      </span>
+    }
+
+    <input
+      class="field__input"
+      [id]="inputId"
+      [name]="name"
+      [type]="effectiveType"
+      [placeholder]="placeholder"
+      [value]="value"
+      [required]="required"
+      [disabled]="disabled"
+      [readOnly]="readonly"
+      [autocomplete]="autocomplete"
+      [attr.aria-invalid]="!!error"
+      [attr.aria-describedby]="descriptionId"
+      (input)="onInput($event)"
+    />
+
+    @if (type === 'password') {
+      <button
+        class="field__password-toggle"
+        type="button"
+        [attr.aria-pressed]="passwordVisible"
+        (click)="togglePasswordVisibility()"
+      >
+        {{ passwordVisible ? 'Hide' : 'Show' }}
+      </button>
+    }
+
+  </div>
+
+  @if (error) {
+    <p class="field__message field__message--error" [id]="inputId + '-error'">
+      {{ error }}
+    </p>
+  } @else if (hint) {
+    <p class="field__message" [id]="inputId + '-hint'">
+      {{ hint }}
+    </p>
+  }
+</div>

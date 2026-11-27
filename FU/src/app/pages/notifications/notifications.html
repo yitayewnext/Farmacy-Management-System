@@ -1,0 +1,120 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Workspace inbox</p>
+      <h1>Notification center</h1>
+      <p class="inv-sub">
+        Low stock, expiry, insurance claims and branch requisitions in one inbox. Alert types
+        follow your notification settings.
+      </p>
+    </div>
+    <app-button
+      size="sm"
+      variant="outline"
+      [disabled]="store.unreadCount() === 0"
+      (click)="markAllRead()"
+    >
+      Mark all read
+    </app-button>
+  </header>
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Filter notifications">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'all'"
+        [attr.aria-pressed]="filter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ count('all') }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'unread'"
+        [attr.aria-pressed]="filter() === 'unread'"
+        (click)="setFilter('unread')"
+      >
+        Unread <span class="inv-chip__count">{{ count('unread') }}</span>
+      </button>
+      @for (kind of kinds; track kind) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="filter() === kind"
+          [attr.aria-pressed]="filter() === kind"
+          (click)="setFilter(kind)"
+        >
+          {{ labels[kind] }} <span class="inv-chip__count">{{ count(kind) }}</span>
+        </button>
+      }
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">
+      {{ store.unreadCount() }} unread of {{ store.total() }} alerts
+    </span>
+  </div>
+
+  @if (rows().length > 0) {
+    <article class="inv-panel">
+      <ul class="notif-list">
+        @for (item of rows(); track item.id) {
+          <li class="notif-row" [class.notif-row--unread]="!store.isRead(item.id)">
+            <span
+              class="notif-row__icon"
+              [class.notif-row__icon--danger]="item.severity === 'danger'"
+              [class.notif-row__icon--warning]="item.severity === 'warning'"
+              [class.notif-row__icon--info]="item.severity === 'info'"
+            >
+              @switch (item.kind) {
+                @case ('low-stock') {
+                  <svg lucidePackageSearch [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+                }
+                @case ('expiry') {
+                  <svg lucideCalendarClock [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+                }
+                @case ('claim') {
+                  <svg lucideFileScan [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+                }
+                @case ('requisition') {
+                  <svg lucideClipboardList [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+                }
+              }
+            </span>
+
+            <div class="notif-row__body">
+              <div class="notif-row__head">
+                <strong>{{ item.title }}</strong>
+                <app-badge size="sm" [variant]="item.severity">{{ labels[item.kind] }}</app-badge>
+                @if (!store.isRead(item.id)) {
+                  <span class="notif-row__dot" aria-label="Unread"></span>
+                }
+              </div>
+              <p class="notif-row__detail">{{ item.detail }}</p>
+              <p class="notif-row__meta">{{ item.meta }}</p>
+            </div>
+
+            <div class="notif-row__actions">
+              @if (!store.isRead(item.id)) {
+                <button type="button" class="inv-link-btn" (click)="store.markRead(item.id)">
+                  Mark read
+                </button>
+              }
+              <a class="notif-row__open" [routerLink]="item.route" (click)="store.markRead(item.id)">
+                Open
+              </a>
+            </div>
+          </li>
+        }
+      </ul>
+    </article>
+  } @else {
+    <div class="inv-empty">
+      <svg lucideBell [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+      <strong>{{ emptyTitle() }}</strong>
+      <span>{{ emptyHint() }}</span>
+    </div>
+  }
+</section>

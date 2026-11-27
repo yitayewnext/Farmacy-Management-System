@@ -1,0 +1,143 @@
+:host {
+  display: block;
+}
+
+.mar-segments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.mar-seg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+}
+
+.mar-seg__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mar-seg__label {
+  color: #2c2a26;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mar-seg__value {
+  color: #141414;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.mar-seg__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: #8a8172;
+  font-size: 11.5px;
+}
+
+.mar-table {
+  min-width: 880px;
+}
+
+.mar-num {
+  text-align: right;
+}
+
+.mar-percent {
+  width: 160px;
+}
+
+.mar-meter {
+  width: 100%;
+  height: 5px;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  background: #f3ece0;
+  overflow: hidden;
+}
+
+.mar-meter .inv-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f5a30a, #e07c00);
+}
+
+.mar-percent small {
+  color: #8a8172;
+  font-size: 11px;
+}
+
+.mar-icon {
+  background: #fff0d9;
+  color: #b45309;
+}
+
+.mar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mar-list__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid #f1e9db;
+  border-radius: 10px;
+  background: #fffdf9;
+}
+
+.mar-list__row > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mar-list__row strong {
+  color: #2c2a26;
+  font-size: 12.5px;
+}
+
+.mar-list__row small {
+  color: #8a8172;
+  font-size: 11px;
+}
+
+.mar-list__figures {
+  display: flex;
+  gap: 18px;
+  text-align: right;
+}
+
+.mar-list__end {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.mar-list__unit strong {
+  color: #6b655c;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .mar-segments {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

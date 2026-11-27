@@ -1,0 +1,34 @@
+:host {
+  display: block;
+}
+
+.inv-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.inv-form-grid .inv-form-error {
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.inv-drawer-actions app-button {
+  flex: 0 0 auto;
+}
+
+.inv-drawer-actions .inv-field__hint {
+  flex: 1 1 100%;
+  margin-top: 2px;
+}
+
+.inv-scan-result {
+  margin-top: 18px;
+}
+
+@media (max-width: 720px) {
+  .inv-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

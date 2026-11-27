@@ -1,0 +1,10 @@
+<a
+  class="shell__bell"
+  routerLink="/notifications"
+  [attr.aria-label]="'Notification center, ' + unreadCount() + ' unread'"
+>
+  <svg lucideBell [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+  @if (unreadCount() > 0) {
+    <span class="shell__bell-count" aria-hidden="true">{{ unreadLabel() }}</span>
+  }
+</a>

@@ -1,0 +1,214 @@
+:host {
+  display: block;
+  width: 100%;
+
+  // Local theme fallback tokens matching the mockups
+  --color-primary: #f89e24;
+  --color-primary-hover: #e68d17;
+  --color-primary-ink: #7a4a00;
+  --color-primary-contrast: #3b2a00;
+  --color-heading: #1e1e1e;
+  --color-subtext: #888888;
+  --color-border: #dcdcdc;
+}
+
+.login {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 610px;
+  margin: 0 auto;
+  box-sizing: border-box;
+
+  &__header {
+    text-align: center;
+    margin-bottom: 2rem;
+
+    h1 {
+      margin: 0;
+      font-size: 2.25rem;
+      font-weight: 800;
+      color: var(--color-heading);
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+    }
+
+    p {
+      margin: 0.5rem 0 0;
+      color: var(--color-subtext);
+      font-size: 0.95rem;
+      font-weight: 400;
+    }
+  }
+
+  // Spacing between form input components
+  app-input {
+    margin-bottom: 1.1rem;
+    display: block;
+
+    .input-icon {
+      color: #111111;
+      opacity: 1;
+      display: inline-block;
+      vertical-align: middle;
+    }
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0.1rem 0 1.25rem;
+  }
+
+  // Rounded Solid Orange Checkbox
+  .check {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--color-heading);
+    cursor: pointer;
+    user-select: none;
+
+    input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+
+      &:checked + .checkmark {
+        background-color: var(--color-primary-ink);
+        border-color: var(--color-primary-ink);
+
+        &::after {
+          opacity: 1;
+        }
+      }
+    }
+
+    .checkmark {
+      position: relative;
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: #ffffff;
+      border: 1.5px solid #a1610c;
+      transition: all 0.15s ease;
+      box-sizing: border-box;
+      flex-shrink: 0;
+
+      &::after {
+        content: '';
+        position: absolute;
+        left: 6px;
+        top: 2px;
+        width: 5px;
+        height: 10px;
+        border: solid #ffffff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+    }
+
+    &__text {
+      line-height: 1;
+    }
+  }
+
+  &__forgot {
+    color: var(--color-primary-ink);
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: opacity 0.15s ease;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__btn-submit {
+    ::ng-deep button {
+      background-color: var(--color-primary) !important;
+      border-color: var(--color-primary) !important;
+      color: var(--color-primary-contrast) !important;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      height: 52px;
+
+      &:hover {
+        background-color: var(--color-primary-hover) !important;
+      }
+    }
+  }
+
+  &__error {
+    margin: 0 0 0.9rem;
+    padding: 10px 14px;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  &__info {
+    margin: 0 0 1.1rem;
+    padding: 10px 14px;
+    border: 1px solid #f3d9ac;
+    border-radius: 10px;
+    background: #fff7e8;
+    color: #7a4d09;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  &__hint {
+    margin: -0.2rem 0 1rem;
+    color: var(--color-subtext);
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  &__back {
+    margin-top: 1.1rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-primary-ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__back:hover {
+    text-decoration: underline;
+  }
+
+  &__signup {
+    margin: 1.6rem 0 0;
+    text-align: center;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--color-heading);
+
+    a {
+      margin-left: 0.35rem;
+      color: var(--color-primary-ink);
+      text-decoration: none;
+      font-weight: 700;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}

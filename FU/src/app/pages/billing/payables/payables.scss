@@ -1,0 +1,142 @@
+:host {
+  display: block;
+}
+
+.pp-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.pp-stat {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #f1e9db;
+  border-radius: 11px;
+  background: #fffdf8;
+}
+
+.pp-stat--danger {
+  border-color: #f3c7c2;
+  background: #fef7f6;
+}
+
+.pp-stat__label {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pp-stat__value {
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-stat__hint {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.pp-table {
+  min-width: 960px;
+}
+
+.pp-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pp-balance {
+  font-weight: 700;
+}
+
+.pp-icon {
+  background: #eef2fd;
+  color: #2f4f9e;
+}
+
+.pp-receipts,
+.pp-payments {
+  display: grid;
+  gap: 8px;
+}
+
+.pp-receipt,
+.pp-payment {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid #f1e9db;
+  border-radius: 10px;
+  background: #fffdf8;
+}
+
+.pp-receipt__main,
+.pp-payment__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.pp-receipt__main small,
+.pp-payment__main small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.pp-receipt__amounts {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-receipt__amounts small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.pp-muted {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.pp-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #fdecea;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pp-settled {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f2f8f0;
+  color: #2f6b3a;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .pp-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

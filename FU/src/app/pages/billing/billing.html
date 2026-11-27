@@ -1,0 +1,110 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Finance &amp; payer desk</p>
+      <h1>Billing, insurance &amp; accounts</h1>
+      <p class="inv-sub">
+        Counter invoices, TPA policies and claims, plus credit accounts and refill reminders.
+      </p>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--success">
+        <svg lucideReceipt [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Billed this week</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.weekBilled()) }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.weekInvoices().length }} invoices ·
+          {{ formatMoney(store.weekCollected()) }} collected
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.overdueInvoices().length > 0"
+      >
+        <svg lucideWallet [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Customer outstanding</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.customerOutstanding()) }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.overdueInvoices().length > 0"
+        >
+          {{ store.overdueInvoices().length }} overdue invoices
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--info">
+        <svg lucideShieldCheck [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Insurance receivable</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.insuranceReceivable()) }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.openClaims().length }} open ·
+          {{ store.unsettledClaims().length }} awaiting payment
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--danger]="store.accountsNearLimit().length > 0"
+      >
+        <svg lucideCreditCard [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Credit exposure</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.creditExposure()) }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.accountsNearLimit().length }} near limit ·
+          {{ store.refillsDue().length }} refills due
+        </p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Billing sections">
+    <a routerLink="invoices" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Invoices
+      <span class="inv-tab__count">{{ store.invoices().length }}</span>
+    </a>
+    <a routerLink="insurance" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Insurance
+      <span class="inv-tab__count">{{ store.policies().length }}</span>
+    </a>
+    <a routerLink="claims" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Claims
+      <span class="inv-tab__count">{{ store.claims().length }}</span>
+    </a>
+    <a routerLink="accounts" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Accounts
+      <span class="inv-tab__count">{{ store.accounts().length }}</span>
+    </a>
+    <a routerLink="close" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Daily close
+      <span class="inv-tab__count">{{ close.closes().length }}</span>
+    </a>
+    <a routerLink="expenses" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Expenses
+      <span class="inv-tab__count">{{ close.expenses().length }}</span>
+    </a>
+    <a routerLink="payables" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Payables
+      <span class="inv-tab__count">{{ close.supplierLedger().length }}</span>
+    </a>
+  </nav>
+
+  <router-outlet />
+</section>

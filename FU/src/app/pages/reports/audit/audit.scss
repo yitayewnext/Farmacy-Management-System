@@ -1,0 +1,56 @@
+:host {
+  display: block;
+}
+
+.aud-table {
+  min-width: 980px;
+}
+
+.aud-table .inv-med {
+  min-width: 0;
+}
+
+.aud-table th,
+.aud-table td {
+  padding-inline: 10px;
+}
+
+.aud-detail {
+  display: block;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aud-icon {
+  background: #eef2fd;
+  color: #2f4f9e;
+}
+
+.aud-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed #eadfcb;
+  border-radius: 10px;
+  background: #fffdf9;
+  color: #4a453d;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.aud-seal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding-top: 4px;
+  color: #8a8172;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .aud-table {
+    min-width: 980px;
+  }
+}

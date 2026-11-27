@@ -1,0 +1,353 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search patients"
+        placeholder="Patient name, code, phone, allergy or condition…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} patients on file</span>
+    <app-button size="sm" (click)="openNew()">
+      <svg lucideUserPlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      New patient
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Patient directory</p>
+        <p class="inv-panel__meta">
+          Allergy flags and dispensed history travel with every prescription.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} records</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Patient</th>
+              <th scope="col">Contact</th>
+              <th scope="col">Clinical flags</th>
+              <th scope="col">Dispensing</th>
+              <th scope="col"><span class="inv-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (patient of rows(); track patient.id) {
+              <tr tabindex="0" (click)="view(patient)" (keydown.enter)="view(patient)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ patient.name }}</strong>
+                    <small class="inv-mono">{{ patient.code }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ patient.phone }}</strong>
+                    <small>{{ patient.age }} years · {{ patient.sex }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="pat-flags">
+                    @for (allergy of patient.allergies; track allergy) {
+                      <span class="pat-flag pat-flag--danger">{{ allergy }}</span>
+                    }
+                    @for (condition of patient.conditions; track condition) {
+                      <span class="pat-flag">{{ condition }}</span>
+                    }
+                    @if (patient.allergies.length === 0 && patient.conditions.length === 0) {
+                      <span class="inv-muted">No recorded flags</span>
+                    }
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>
+                      @if (activeCount(patient) > 0) {
+                        {{ activeCount(patient) }} open prescription{{
+                          activeCount(patient) === 1 ? '' : 's'
+                        }}
+                      } @else {
+                        No open prescriptions
+                      }
+                    </strong>
+                    <small>Last: {{ lastDispensed(patient) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-cell-actions">
+                    <button
+                      type="button"
+                      class="inv-link-btn"
+                      (click)="$event.stopPropagation(); startPrescription(patient)"
+                    >
+                      New Rx
+                    </button>
+                    <button
+                      type="button"
+                      class="inv-link-btn"
+                      (click)="$event.stopPropagation(); view(patient)"
+                    >
+                      View
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideUsers [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No patients match</strong>
+        <span>Clear the search or register a new patient.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Patient record"
+  [title]="selected()?.name ?? 'Patient'"
+  [subtitle]="selected() ? 'Dispensing history, allergies and active prescriptions' : ''"
+  size="lg"
+  (closed)="close()"
+>
+  @if (selected(); as patient) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideUsers [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ patient.name }}</h3>
+        <p>{{ patient.code }} · {{ patient.age }} years · {{ patient.sex }} · {{ patient.phone }}</p>
+        <div class="inv-tagrow">
+          @for (allergy of patient.allergies; track allergy) {
+            <app-badge size="sm" variant="danger">{{ allergy }} allergy</app-badge>
+          }
+          @for (condition of patient.conditions; track condition) {
+            <app-badge size="sm" variant="neutral">{{ condition }}</app-badge>
+          }
+          @if (patient.allergies.length === 0 && patient.conditions.length === 0) {
+            <app-badge size="sm" variant="success">No flags</app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Safety profile</h3>
+        <span class="inv-muted">
+          Checked against every new prescription
+        </span>
+      </div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Allergies</dt>
+          <dd>{{ patient.allergies.length > 0 ? patient.allergies.join(', ') : 'None recorded' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Conditions</dt>
+          <dd>
+            {{ patient.conditions.length > 0 ? patient.conditions.join(', ') : 'None recorded' }}
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Lifetime dispensed</dt>
+          <dd>{{ historyFor(patient).length }} visits · {{ formatMoney(totalSpent(patient)) }}</dd>
+        </div>
+      </dl>
+      @if (patient.notes) {
+        <p class="pat-note">{{ patient.notes }}</p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Open prescriptions</h3>
+        <span class="inv-muted">{{ activeCount(patient) }} awaiting action</span>
+      </div>
+      @if (activePrescriptions(patient).length > 0) {
+        <div class="pat-active">
+          @for (rx of activePrescriptions(patient); track rx.id) {
+            <a
+              class="pat-active__item"
+              [routerLink]="['/dispensing/prescriptions']"
+              [queryParams]="{ rx: rx.id }"
+            >
+              <span class="pat-active__body">
+                <strong class="inv-mono">{{ rx.number }}</strong>
+                <small>
+                  {{ formatDate(rx.issuedAt) }} ·
+                  {{ store.doctorById(rx.doctorId)?.name }} · {{ store.rxUnits(rx) }} units
+                </small>
+              </span>
+              <app-badge size="sm" [variant]="store.statusVariant(rx.status)">
+                {{ store.statusLabel(rx.status) }}
+              </app-badge>
+              <svg lucideChevronRight [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+            </a>
+          }
+        </div>
+      } @else {
+        <p class="inv-muted">No open prescriptions for this patient.</p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Dispensing history</h3>
+        <span class="inv-muted">{{ historyFor(patient).length }} releases</span>
+      </div>
+      @if (historyFor(patient).length > 0) {
+        <ol class="pat-history">
+          @for (record of historyFor(patient); track record.id) {
+            <li class="pat-history__item">
+              <div class="pat-history__head">
+                <strong class="inv-mono">{{ record.number }}</strong>
+                <span>{{ formatStamp(record.dispensedAt) }}</span>
+              </div>
+              <p class="pat-history__lines">{{ historySummary(record) }}</p>
+              <p class="pat-history__meta">
+                <span>{{ record.pharmacist }}</span>
+                <span>{{ formatMoney(record.total) }}{{ record.tax > 0 ? ' incl. VAT' : '' }}</span>
+                <span>Receipt {{ record.receiptNumber }}</span>
+                <span>{{ record.lines.length }} batch line{{ record.lines.length === 1 ? '' : 's' }}</span>
+              </p>
+            </li>
+          }
+        </ol>
+      } @else {
+        <div class="inv-empty">
+          <svg lucideHistory [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+          <strong>No dispensing yet</strong>
+          <span>Releases appear here once a prescription is dispensed.</span>
+        </div>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" (click)="startPrescription(patient)">
+        <svg lucideClipboardPlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+        New prescription
+      </app-button>
+      <app-button size="md" variant="outline" (click)="openEdit(patient)">
+        Edit details
+      </app-button>
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  [eyebrow]="editing ? 'Patient record' : 'Patient intake'"
+  [title]="editing ? 'Edit patient' : 'Register patient'"
+  [subtitle]="
+    editing
+      ? 'Correct the demographics and safety profile; the patient code and history stay the same.'
+      : 'Allergies and conditions become safety checks on every prescription.'
+  "
+  size="md"
+  (closed)="closeNew()"
+>
+  <form (ngSubmit)="savePatient()" novalidate>
+    @if (newSubmitted) {
+      <div class="inv-form-error" role="alert">
+        <span>Enter the patient name, a valid age and a contact phone number.</span>
+      </div>
+    }
+    @if (editing) {
+      <p class="inv-field__hint">
+        Changes apply to future prescriptions immediately. Dispensed history and the patient code
+        are preserved.
+      </p>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field inv-field--full">
+        <label for="pat-name">Full name<span class="inv-field__required">*</span></label>
+        <input id="pat-name" name="name" placeholder="Patient full name" [(ngModel)]="draft.name" />
+      </div>
+      <div class="inv-field">
+        <label for="pat-age">Age<span class="inv-field__required">*</span></label>
+        <input id="pat-age" name="age" type="number" min="0" max="120" [(ngModel)]="draft.age" />
+      </div>
+      <div class="inv-field">
+        <label for="pat-phone">Phone<span class="inv-field__required">*</span></label>
+        <input
+          id="pat-phone"
+          name="phone"
+          placeholder="+251 …"
+          [(ngModel)]="draft.phone"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="pat-sex">Sex</label>
+        <select id="pat-sex" name="sex" [(ngModel)]="draft.sex">
+          <option value="Female">Female</option>
+          <option value="Male">Male</option>
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="pat-allergies">Allergies</label>
+        <input
+          id="pat-allergies"
+          name="allergies"
+          placeholder="Penicillin, NSAIDs"
+          [(ngModel)]="draft.allergies"
+        />
+        <p class="inv-field__hint">Comma separated.</p>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="pat-conditions">Conditions</label>
+        <input
+          id="pat-conditions"
+          name="conditions"
+          placeholder="Hypertension, asthma"
+          [(ngModel)]="draft.conditions"
+        />
+        <p class="inv-field__hint">Comma separated.</p>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="pat-notes">Notes</label>
+        <input
+          id="pat-notes"
+          name="notes"
+          placeholder="Guardian contact, pregnancy, renal impairment…"
+          [(ngModel)]="draft.notes"
+        />
+      </div>
+    </div>
+
+    <p class="pat-note">
+      Allergy names are matched against dispensed medicines — record Penicillin, NSAIDs or
+      Sulfa exactly as the patient reports them.
+    </p>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">{{ editing ? 'Save changes' : 'Register patient' }}</app-button>
+      <app-button size="md" variant="outline" (click)="closeNew()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

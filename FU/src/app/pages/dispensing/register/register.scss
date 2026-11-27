@@ -1,0 +1,151 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.reg-policy {
+  display: flex;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid #fbd5d5;
+  border-radius: var(--radius-md);
+  background: #fef7f7;
+}
+
+.reg-policy__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.reg-policy__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reg-policy__body strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #991b1b;
+}
+
+.reg-policy__body p {
+  color: #b45309;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.inv-table .inv-med {
+  min-width: 0;
+}
+
+.reg-medicine {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reg-medicine strong {
+  font-size: 12.5px;
+}
+
+.reg-medicine__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reg-medicine__meta small {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.reg-move {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+}
+
+.reg-move strong {
+  color: #15803d;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reg-move--out strong {
+  color: #b91c1c;
+}
+
+.reg-move small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.reg-balance {
+  font-size: 12.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.reg-detail-icon {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.reg-note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px dashed #e6ddcf;
+  border-radius: 11px;
+  background: #fffdf8;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reg-detail-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 9px 11px;
+  border: 1px solid #f7e0b0;
+  border-radius: 11px;
+  background: #fffaf0;
+  color: #92400e;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.reg-detail-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.reg-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid #f0e7d8;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.reg-link:hover {
+  border-color: var(--primary);
+  color: var(--text-primary);
+}

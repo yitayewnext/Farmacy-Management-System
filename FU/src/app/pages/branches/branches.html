@@ -1,0 +1,89 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Multi-location network</p>
+      <h1>Branch network</h1>
+      <p class="inv-sub">
+        Central warehouse and local branches, with stock transfers and requisition control.
+      </p>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--info">
+        <svg lucideBuilding2 [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Branches online</p>
+        <p class="inv-kpi__value">{{ store.activeBranchCount() }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.openingSoonCount() }} opening soon · {{ store.branchList().length }} total
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.inTransitCount() > 0"
+      >
+        <svg lucideTruck [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Transfers in transit</p>
+        <p class="inv-kpi__value">{{ store.inTransitCount() }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.pendingTransferCount() }} waiting for approval
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--danger]="store.urgentRequisitionCount() > 0"
+      >
+        <svg lucideClipboardList [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Open requisitions</p>
+        <p class="inv-kpi__value">{{ store.openRequisitionCount() }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.urgentRequisitionCount() > 0"
+        >
+          {{ store.urgentRequisitionCount() }} urgent from branches
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--success">
+        <svg lucideNetwork [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Network stock value</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.networkValue()) }}</p>
+        <p class="inv-kpi__hint">{{ formatMoney(store.branchValue()) }} held at branches</p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Branch network sections">
+    <a routerLink="locations" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Locations
+      <span class="inv-tab__count">{{ store.branches().length }}</span>
+    </a>
+    <a routerLink="transfers" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Stock transfers
+      <span class="inv-tab__count">{{ store.transfers().length }}</span>
+    </a>
+    <a routerLink="requisitions" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Requisitions
+      <span class="inv-tab__count">{{ store.openRequisitionCount() }}</span>
+    </a>
+  </nav>
+
+  <router-outlet />
+</section>

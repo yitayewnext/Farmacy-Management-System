@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FFS.Api/FFS.Api.csproj" />
+    <Project Path="src/FFS.Implementation/FFS.Implementation.csproj" />
+    <Project Path="src/FFS.Infrastructure/FFS.Infrastructure.csproj" />
+    <Project Path="src/FFS.Shared/FFS.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FFS.Api.IntegrationTests/FFS.Api.IntegrationTests.csproj" />
+    <Project Path="tests/FFS.UnitTests/FFS.UnitTests.csproj" />
+  </Folder>
+</Solution>

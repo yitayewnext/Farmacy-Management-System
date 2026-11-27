@@ -1,0 +1,269 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Claim status">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="statusFilter() === 'all'"
+        [attr.aria-pressed]="statusFilter() === 'all'"
+        (click)="setStatusFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (filter of claimFilters; track filter) {
+        @if (counts()[filter] > 0 || statusFilter() === filter) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="statusFilter() === filter"
+            [attr.aria-pressed]="statusFilter() === filter"
+            (click)="setStatusFilter(filter)"
+          >
+            {{ filter }} <span class="inv-chip__count">{{ counts()[filter] }}</span>
+          </button>
+        }
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search claims"
+        placeholder="Claim, invoice, customer, payer…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} claims</span>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Claims tracker</p>
+        <p class="inv-panel__meta">
+          Follow each payer claim from draft through review, approval and settlement.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} records</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable clm-table">
+          <thead>
+            <tr>
+              <th scope="col">Claim</th>
+              <th scope="col">Payer</th>
+              <th scope="col">Customer · invoice</th>
+              <th scope="col" class="clm-num">Claimed</th>
+              <th scope="col" class="clm-num">Approved</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (claim of rows(); track claim.id) {
+              <tr tabindex="0" (click)="view(claim)" (keydown.enter)="view(claim)">
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ claim.number }}</strong>
+                    <small>{{ formatStamp(claim.createdAt) }}</small>
+                  </div>
+                </td>
+                <td>{{ payerName(claim) }}</td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ customerName(claim) }}</strong>
+                    <small class="inv-mono">{{ invoiceNumber(claim) }}</small>
+                  </div>
+                </td>
+                <td class="clm-num">
+                  <div class="inv-med clm-end">
+                    <strong>{{ formatMoney(claim.claimed) }}</strong>
+                    <small>
+                      {{ claim.submittedAt ? 'submitted ' + formatStamp(claim.submittedAt) : 'Not submitted' }}
+                    </small>
+                  </div>
+                </td>
+                <td class="clm-num">
+                  <div class="inv-med clm-end">
+                    <strong>{{ claim.approved > 0 ? formatMoney(claim.approved) : '—' }}</strong>
+                    <small>
+                      @if (claim.settledAt) {
+                        settled {{ formatStamp(claim.settledAt) }}
+                      } @else if (claim.approved > 0) {
+                        awaiting payment
+                      } @else {
+                        pending
+                      }
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="store.claimTone(claim.status)">
+                    {{ claim.status }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideClipboardCheck [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No claims match</strong>
+        <span>Clear the search or status filter to see the tracker.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selectedClaim"
+  eyebrow="Insurance claim"
+  [title]="selectedClaim?.number ?? 'Claim'"
+  [subtitle]="
+    selectedClaim ? customerName(selectedClaim) + ' · ' + selectedPayerName : ''
+  "
+  size="md"
+  (closed)="close()"
+>
+  @if (selectedClaim; as claim) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideShieldCheck [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ formatMoney(claim.claimed) }}</h3>
+        <p>{{ selectedPayerName }} · {{ invoiceNumber(claim) }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.claimTone(claim.status)">
+            {{ claim.status }}
+          </app-badge>
+          @if (claim.approved > 0) {
+            <app-badge size="sm" variant="success">
+              {{ formatMoney(claim.approved) }} approved
+            </app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Claim details</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Customer</dt>
+          <dd>{{ customerName(claim) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Invoice</dt>
+          <dd>
+            <button type="button" class="inv-link-btn" (click)="openInvoice()">
+              {{ invoiceNumber(claim) }}
+            </button>
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Policy</dt>
+          <dd>{{ policyLabel(claim) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Submitted</dt>
+          <dd>{{ claim.submittedAt ? formatStamp(claim.submittedAt) : 'Not submitted yet' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Settled</dt>
+          <dd>{{ claim.settledAt ? formatStamp(claim.settledAt) : 'Awaiting payer' }}</dd>
+        </div>
+        @if (claim.note) {
+          <div class="inv-fact">
+            <dt>Note</dt>
+            <dd>{{ claim.note }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    @if (claim.status === 'Approved' || claim.status === 'Partially approved') {
+      <div class="clm-settle">
+        <div>
+          <strong>{{ formatMoney(store.claimDue(claim)) }}</strong>
+          <span>approved for settlement</span>
+        </div>
+        <app-button size="sm" (click)="settle()">Record settlement</app-button>
+      </div>
+    }
+
+    @if (canApprove) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Payer decision</h3>
+          <span class="inv-muted">Claimed {{ formatMoney(claim.claimed) }}</span>
+        </div>
+        <form (ngSubmit)="approve()" novalidate>
+          <div class="clm-decision">
+            <div class="inv-field">
+              <label for="clm-approved">Approved amount</label>
+              <input
+                id="clm-approved"
+                type="number"
+                min="1"
+                [max]="claim.claimed"
+                [ngModel]="approvalAmount"
+                (ngModelChange)="onApprovalAmount($event)"
+                [ngModelOptions]="{ standalone: true }"
+              />
+              <p class="inv-field__hint">
+                Less than {{ formatMoney(claim.claimed) }} records a partial approval.
+              </p>
+            </div>
+            <div class="clm-decision__actions">
+              @if (claim.status === 'Submitted') {
+                <app-button size="sm" variant="outline" type="button" (click)="startReview()">
+                  Mark in review
+                </app-button>
+              }
+              <app-button size="sm" type="submit">
+                <svg lucideFileText [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+                Approve claim
+              </app-button>
+              <app-button size="sm" variant="danger" type="button" (click)="reject()">
+                Reject
+              </app-button>
+            </div>
+          </div>
+          @if (approvalError) {
+            <p class="clm-warn" role="alert">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              Enter an approved amount between 1 and {{ formatMoney(claim.claimed) }}.
+            </p>
+          }
+        </form>
+      </section>
+    }
+
+    <div class="inv-drawer-actions">
+      @if (claim.status === 'Draft') {
+        <app-button size="md" (click)="submitClaim()">
+          <svg lucideSend [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+          Submit to payer
+        </app-button>
+      }
+      <app-button size="md" variant="outline" (click)="openInvoice()">View invoice</app-button>
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>

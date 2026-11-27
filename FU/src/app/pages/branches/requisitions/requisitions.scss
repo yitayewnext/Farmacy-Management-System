@@ -1,0 +1,167 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.req-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.req-search {
+  flex: 0 1 200px;
+  height: 36px;
+}
+
+.req-tools app-button {
+  flex: 0 0 auto;
+}
+
+.req-table {
+  min-width: 960px;
+}
+
+.req-table .inv-med {
+  min-width: 0;
+}
+
+.req-table td:nth-child(2) .inv-med {
+  min-width: 112px;
+}
+
+.req-table td:nth-child(7) {
+  white-space: nowrap;
+}
+
+.req-table .req-items small {
+  display: block;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.req-table th,
+.req-table td {
+  padding-inline: 10px;
+}
+
+.req-num {
+  text-align: right;
+}
+
+.req-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.req-reject {
+  color: #b91c1c;
+}
+
+.req-none {
+  color: #b8ae9e;
+}
+
+.req-transfer {
+  color: #b45309;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  white-space: nowrap;
+}
+
+.req-note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px dashed #eadfcb;
+  border-radius: 10px;
+  background: #fffdf9;
+  color: #4a453d;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.req-note--danger {
+  border-color: #f3c6c6;
+  background: #fef7f7;
+  color: #9f1c1c;
+}
+
+.req-drawer-flash {
+  margin-bottom: 12px;
+}
+
+.req-lines-table {
+  min-width: 520px;
+}
+
+.req-lines-table .inv-med {
+  min-width: 0;
+}
+
+.req-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.req-lines-field {
+  margin-top: 2px;
+}
+
+.req-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.req-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid #f1e9db;
+  border-radius: 12px;
+  background: #fffdf9;
+}
+
+.req-line .inv-field > label {
+  font-size: 11px;
+}
+
+.req-remove {
+  align-self: end;
+  padding-bottom: 10px;
+  color: #b91c1c;
+}
+
+.req-add {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .req-search {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .req-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .req-remove {
+    align-self: flex-start;
+    padding-bottom: 0;
+  }
+}

@@ -1,0 +1,20 @@
+<section class="denied">
+  <span class="denied__icon">
+    <svg lucideShieldAlert [size]="26"></svg>
+  </span>
+  <h1>Access restricted</h1>
+  <p>
+    Your role
+    <strong>{{ auth.role() }}</strong>
+    does not grant access to
+    <span class="denied__target">{{ from || 'this area' }}</span>
+    .
+  </p>
+  <p class="denied__hint">
+    Ask a Super Admin to review this role in Staff &rarr; Roles if you need it.
+  </p>
+  <a class="denied__back" routerLink="/home">
+    <svg lucideArrowLeft [size]="16"></svg>
+    Back to dashboard
+  </a>
+</section>

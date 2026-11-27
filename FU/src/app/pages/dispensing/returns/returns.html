@@ -1,0 +1,367 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="ret-policy">
+    <span class="ret-policy__icon">
+      <svg lucideShieldCheck [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+    </span>
+    <div class="ret-policy__body">
+      <strong>Return &amp; refund policy</strong>
+      <p>
+        Sealed, undamaged medicines may return to active stock. Opened, damaged, recalled or
+        controlled medicines cannot be resold — quarantine them for inspection or log destruction.
+      </p>
+    </div>
+  </div>
+
+  <div class="inv-toolbar">
+    <div class="inv-segmented" role="group" aria-label="Return disposition">
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="dispositionFilter() === 'all'"
+        [attr.aria-pressed]="dispositionFilter() === 'all'"
+        (click)="setDispositionFilter('all')"
+      >
+        All · {{ counts().all }}
+      </button>
+      @for (disposition of dispositions; track disposition) {
+        <button
+          type="button"
+          class="inv-segmented__option"
+          [class.inv-segmented__option--active]="dispositionFilter() === disposition"
+          [attr.aria-pressed]="dispositionFilter() === disposition"
+          (click)="setDispositionFilter(disposition)"
+        >
+          {{ disposition }} · {{ counts()[disposition] }}
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search returns"
+        placeholder="Return number, patient, medicine, reason…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} returns logged</span>
+    <app-button size="sm" (click)="openNew()">
+      <svg lucideUndo2 [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Log return
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Return log</p>
+        <p class="inv-panel__meta">
+          Refunds tied to the batch that was dispensed, with the final stock decision.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} records</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Return</th>
+              <th scope="col">Patient</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Refund</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Disposition</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of rows(); track item.id) {
+              <tr tabindex="0" (click)="view(item)" (keydown.enter)="view(item)">
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ item.number }}</strong>
+                    <small>{{ formatStamp(item.loggedAt) }} · {{ item.loggedBy }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ patientName(item) }}</strong>
+                    <small class="inv-mono">{{ patientCode(item) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ medicineName(item) }}</strong>
+                    <small class="inv-mono">{{ item.batchNo }} · {{ item.qty }} units</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatMoney(item.refund) }}</strong>
+                    <small>{{ item.refundMethod }}</small>
+                  </div>
+                </td>
+                <td>{{ item.reason }}</td>
+                <td>
+                  <div class="ret-disposition">
+                    <app-badge size="sm" [variant]="store.dispositionVariant(item.disposition)">
+                      {{ store.disposeLabel(item.disposition) }}
+                    </app-badge>
+                    @if (item.controlled) {
+                      <span class="ret-controlled">Controlled</span>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideUndo2 [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No returns match</strong>
+        <span>Clear the search or disposition filter to see the full log.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Return record"
+  [title]="selected()?.number ?? 'Return'"
+  [subtitle]="selected() ? patientName(selected()!) + ' · ' + formatStamp(selected()!.loggedAt) : ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as item) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideUndo2 [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ medicineName(item) }}</h3>
+        <p>{{ item.number }} · batch {{ item.batchNo }} · {{ item.qty }} units</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.dispositionVariant(item.disposition)">
+            {{ store.disposeLabel(item.disposition) }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">{{ item.refundMethod }}</app-badge>
+          @if (item.controlled) {
+            <app-badge size="sm" variant="danger">Controlled</app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Return details</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Patient</dt>
+          <dd>{{ patientName(item) }} · {{ patientCode(item) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Refund</dt>
+          <dd>{{ formatMoney(item.refund) }} · {{ item.refundMethod }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Reason</dt>
+          <dd>{{ item.reason }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Stock decision</dt>
+          <dd>{{ store.disposeLabel(item.disposition) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Logged by</dt>
+          <dd>{{ item.loggedBy }} · {{ formatStamp(item.loggedAt) }}</dd>
+        </div>
+      </dl>
+      @if (item.note) {
+        <p class="ret-note">{{ item.note }}</p>
+      }
+    </section>
+
+    <div class="ret-policy ret-policy--inline">
+      <svg lucideAlertTriangle [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      <span>
+        @if (item.disposition === 'Restock') {
+          {{ item.qty }} units returned to batch {{ item.batchNo }} and are sellable again.
+        } @else if (item.controlled) {
+          Controlled medicines never return to active stock — hold or destroy under witness.
+        } @else {
+          {{ item.qty }} units held outside sellable stock until inspection.
+        }
+      </span>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" variant="outline" (click)="openNew(item.patientId)">
+        New return for this patient
+      </app-button>
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  eyebrow="Return intake"
+  title="Log return"
+  subtitle="Match the item to the original dispensing batch and decide the stock outcome."
+  size="lg"
+  (closed)="closeNew()"
+>
+  <form (ngSubmit)="saveReturn()" novalidate>
+    @if (newSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Choose a patient and a dispensed item, keep the quantity within the available units, and
+          quarantine or destroy controlled medicines.
+        </span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="ret-patient">Patient<span class="inv-field__required">*</span></label>
+        <select
+          id="ret-patient"
+          name="patient"
+          [ngModel]="draft.patientId"
+          (ngModelChange)="onPatientChange($event)"
+        >
+          <option value="">Select a patient…</option>
+          @for (patient of store.patients(); track patient.id) {
+            <option [value]="patient.id">{{ patient.name }} · {{ patient.code }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="ret-item">Dispensed item<span class="inv-field__required">*</span></label>
+        <select
+          id="ret-item"
+          name="item"
+          [disabled]="returnables.length === 0"
+          [ngModel]="itemKey"
+          (ngModelChange)="onItemChange($event)"
+        >
+          <option value="">
+            {{ returnables.length > 0 ? 'Select dispensed item…' : 'Nothing returnable' }}
+          </option>
+          @for (item of returnables; track item.batchId) {
+            <option [value]="item.medicineId + ':' + item.batchId">{{ itemLabel(item) }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="ret-qty">Quantity<span class="inv-field__required">*</span></label>
+        <input
+          id="ret-qty"
+          name="qty"
+          type="number"
+          min="1"
+          [max]="selectedItem?.available ?? 1"
+          [ngModel]="draft.qty"
+          (ngModelChange)="onQtyChange($event)"
+        />
+        <p class="inv-field__hint">
+          {{ selectedItem?.available ?? 0 }} units available to return
+        </p>
+      </div>
+      <div class="inv-field">
+        <label for="ret-reason">Reason</label>
+        <select id="ret-reason" name="reason" [(ngModel)]="draft.reason">
+          @for (reason of reasons; track reason) {
+            <option [value]="reason">{{ reason }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Stock decision</h3>
+        <span class="inv-muted">{{ controlled ? 'Controlled medicine' : 'Standard medicine' }}</span>
+      </div>
+      <div class="inv-segmented" role="group" aria-label="Return disposition">
+        @for (disposition of dispositions; track disposition) {
+          <button
+            type="button"
+            class="inv-segmented__option"
+            [class.inv-segmented__option--active]="draft.disposition === disposition"
+            [attr.aria-pressed]="draft.disposition === disposition"
+            [disabled]="disposition === 'Restock' && controlled"
+            (click)="setDisposition(disposition)"
+          >
+            {{ store.disposeLabel(disposition) }}
+          </button>
+        }
+      </div>
+      @if (controlled) {
+        <p class="ret-lock">
+          <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+          Controlled returns cannot re-enter active inventory. Quarantine or destroy with a
+          witness and the register entry is written automatically.
+        </p>
+      } @else {
+        <p class="inv-field__hint">
+          Restocking adds the units back to their original batch; quarantine and destroy keep them
+          out of sellable stock.
+        </p>
+      }
+    </section>
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="ret-method">Refund method</label>
+        <select id="ret-method" name="refundMethod" [(ngModel)]="draft.refundMethod">
+          @for (method of refundMethods; track method) {
+            <option [value]="method">{{ method }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label>Refund total</label>
+        <p class="ret-refund">
+          <strong>{{ formatMoney(refundTotal) }}</strong>
+          <span>
+            {{ draft.qty }} units × {{ formatMoney(selectedItem?.unitPrice ?? 0) }}
+            @if (refundTax > 0) {
+              + {{ formatMoney(refundTax) }} VAT
+            }
+          </span>
+        </p>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="ret-note">Note</label>
+        <input
+          id="ret-note"
+          name="note"
+          placeholder="Packaging condition, witness, customer reference…"
+          [(ngModel)]="draft.note"
+        />
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">Log return &amp; refund</app-button>
+      <app-button size="md" variant="outline" (click)="closeNew()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

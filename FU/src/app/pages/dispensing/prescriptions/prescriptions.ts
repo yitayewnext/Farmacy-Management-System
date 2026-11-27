@@ -1,0 +1,363 @@
+import { Component, computed, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  LucideAlertTriangle,
+  LucideCheck,
+  LucideClipboardCheck,
+  LucideClipboardPlus,
+  LucideFileScan,
+  LucideFileText,
+  LucideSearch,
+  LucideShieldAlert,
+  LucideUpload,
+  LucideX
+} from '@lucide/angular';
+import { BadgeComponent } from '../../../shared/components/badge/badge';
+import { ButtonComponent } from '../../../shared/components/button/button';
+import { DrawerComponent } from '../../../shared/components/drawer/drawer';
+import {
+  InteractionWarning,
+  PHARMACISTS,
+  Prescription,
+  PrescriptionDraft,
+  PrescriptionStatus,
+  DispensingStore
+} from '../../../core/dispensing';
+import {
+  formatDate,
+  formatMoney,
+  formatPrice,
+  isoDaysFromNow
+} from '../../../core/inventory';
+
+type StatusFilter = 'all' | PrescriptionStatus;
+
+@Component({
+  selector: 'app-dispensing-prescriptions',
+  standalone: true,
+  imports: [
+    FormsModule,
+    BadgeComponent,
+    ButtonComponent,
+    DrawerComponent,
+    LucideAlertTriangle,
+    LucideCheck,
+    LucideClipboardCheck,
+    LucideClipboardPlus,
+    LucideFileScan,
+    LucideFileText,
+    LucideSearch,
+    LucideShieldAlert,
+    LucideUpload,
+    LucideX
+  ],
+  templateUrl: './prescriptions.html',
+  styleUrl: './prescriptions.scss'
+})
+export class DispensingPrescriptionsComponent {
+  readonly query = signal('');
+  readonly statusFilter = signal<StatusFilter>('all');
+  readonly selected = signal<Prescription | null>(null);
+  readonly dispenseTarget = signal<Prescription | null>(null);
+  readonly notice = signal<string | null>(null);
+
+  readonly pharmacists = PHARMACISTS;
+  readonly today = isoDaysFromNow(0);
+  readonly formatDate = formatDate;
+  readonly formatMoney = formatMoney;
+  readonly formatPrice = formatPrice;
+
+  newOpen = false;
+  newSubmitted = false;
+  draft: PrescriptionDraft;
+  dispenseSubmitted = false;
+  pharmacist = 'Yitayew A.';
+  uploadName = '';
+
+  readonly counts = computed(() => ({
+    all: this.store.prescriptions().length,
+    pending: this.store.awaitingCount(),
+    partial: this.store.partialCount(),
+    dispensed: this.store.prescriptions().filter((rx) => rx.status === 'dispensed').length,
+    cancelled: this.store.prescriptions().filter((rx) => rx.status === 'cancelled').length
+  }));
+
+  readonly rows = computed<Prescription[]>(() => {
+    const filter = this.statusFilter();
+    const query = this.query().trim().toLowerCase();
+
+    return this.store
+      .prescriptions()
+      .filter((rx) => {
+        if (filter !== 'all' && rx.status !== filter) return false;
+        if (!query) return true;
+        const patient = this.store.patientById(rx.patientId);
+        const doctor = this.store.doctorById(rx.doctorId);
+        const medicines = rx.lines
+          .map((line) => this.store.inventory.medicineById(line.medicineId))
+          .map((medicine) => `${medicine?.brand ?? ''} ${medicine?.generic ?? ''}`)
+          .join(' ');
+        return [
+          rx.number,
+          patient?.name ?? '',
+          patient?.code ?? '',
+          doctor?.name ?? '',
+          medicines,
+          rx.uploadedFile ?? ''
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(query);
+      })
+      .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+  });
+
+  constructor(
+    public store: DispensingStore,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router
+  ) {
+    this.draft = this.emptyDraft();
+
+    this.route.queryParamMap.subscribe((params) => {
+      const rxId = params.get('rx');
+      const rx = rxId ? this.store.prescriptionById(rxId) : undefined;
+      if (rx) this.selected.set(rx);
+    });
+
+    const params = this.route.snapshot.queryParamMap;
+    const dispenseId = params.get('dispense');
+    if (dispenseId) {
+      const rx = this.store.prescriptionById(dispenseId);
+      if (rx) this.openDispense(rx);
+    }
+    if (params.get('new') === '1') {
+      this.openLog(params.get('patient') ?? '');
+    }
+  }
+
+  patientName(rx: Prescription): string {
+    return this.store.patientById(rx.patientId)?.name ?? 'Unknown patient';
+  }
+
+  patientCode(rx: Prescription): string {
+    return this.store.patientById(rx.patientId)?.code ?? '—';
+  }
+
+  doctorName(rx: Prescription): string {
+    return this.store.doctorById(rx.doctorId)?.name ?? 'Unknown prescriber';
+  }
+
+  doctorClinic(rx: Prescription): string {
+    return this.store.doctorById(rx.doctorId)?.clinic ?? '';
+  }
+
+  controlledCount(rx: Prescription): number {
+    return rx.lines.filter((line) => this.store.isControlled(line.medicineId)).length;
+  }
+
+  sourceLabel(rx: Prescription): string {
+    return rx.uploadedFile ? 'Scanned' : 'Paperless';
+  }
+
+  warningsFor(rx: Prescription): InteractionWarning[] {
+    return this.store.warnings(
+      rx.patientId,
+      rx.lines.map((line) => line.medicineId),
+      rx.id
+    );
+  }
+
+  get draftWarnings(): InteractionWarning[] {
+    if (!this.draft.patientId) return [];
+    return this.store.warnings(
+      this.draft.patientId,
+      this.draft.lines.map((line) => line.medicineId).filter(Boolean)
+    );
+  }
+
+  get draftValid(): boolean {
+    if (!this.draft.patientId || !this.draft.doctorId) return false;
+    if (this.draft.lines.length === 0) return false;
+    if (!this.draft.lines.every((line) => !!line.medicineId && line.qty > 0)) return false;
+    const ids = this.draft.lines.map((line) => line.medicineId);
+    return new Set(ids).size === ids.length;
+  }
+
+  get draftTotal(): number {
+    return this.draft.lines.reduce(
+      (sum, line) =>
+        sum + line.qty * (this.store.inventory.medicineById(line.medicineId)?.unitPrice ?? 0),
+      0
+    );
+  }
+
+  get draftControlled(): number {
+    return this.draft.lines.filter(
+      (line) => line.medicineId && this.store.isControlled(line.medicineId)
+    ).length;
+  }
+
+  setQuery(value: string): void {
+    this.query.set(value);
+  }
+
+  setStatusFilter(filter: StatusFilter): void {
+    this.statusFilter.set(filter);
+  }
+
+  view(rx: Prescription): void {
+    this.selected.set(rx);
+  }
+
+  close(): void {
+    this.selected.set(null);
+  }
+
+  dismissNotice(): void {
+    this.notice.set(null);
+  }
+
+  openLog(patientId = ''): void {
+    this.draft = this.emptyDraft();
+    this.newSubmitted = false;
+    this.uploadName = '';
+    if (patientId) this.draft.patientId = patientId;
+    this.newOpen = true;
+  }
+
+  closeLog(): void {
+    this.newOpen = false;
+  }
+
+  onFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    this.uploadName = file?.name ?? '';
+    this.draft.uploadedFile = this.uploadName;
+  }
+
+  addLine(): void {
+    const used = new Set(this.draft.lines.map((line) => line.medicineId));
+    const next = this.store.inventory.medicines().find((medicine) => !used.has(medicine.id));
+    this.draft.lines.push({
+      medicineId: next?.id ?? '',
+      qty: 1,
+      instruction: ''
+    });
+  }
+
+  removeLine(index: number): void {
+    this.draft.lines.splice(index, 1);
+  }
+
+  savePrescription(): void {
+    if (!this.draftValid) {
+      this.newSubmitted = true;
+      return;
+    }
+
+    const warnings = this.draftWarnings;
+    const prescription = this.store.addPrescription(this.draft);
+    if (!prescription) return;
+
+    const patient = this.store.patientById(prescription.patientId);
+    this.newOpen = false;
+    this.newSubmitted = false;
+    this.draft = this.emptyDraft();
+    this.uploadName = '';
+    this.notice.set(
+      `${prescription.number} logged for ${patient?.name ?? 'patient'} — ${
+        prescription.lines.length
+      } medicine${prescription.lines.length === 1 ? '' : 's'}. Awaiting pharmacist review${
+        warnings.length > 0 ? ` · ${warnings.length} safety flag${warnings.length === 1 ? '' : 's'}` : ''
+      }.`
+    );
+  }
+
+  openDispense(rx: Prescription): void {
+    this.dispenseSubmitted = false;
+    this.pharmacist = 'Yitayew A.';
+    this.selected.set(null);
+    this.dispenseTarget.set(rx);
+  }
+
+  closeDispense(): void {
+    this.dispenseTarget.set(null);
+  }
+
+  dispenseWarnings(rx: Prescription): InteractionWarning[] {
+    return this.store.warnings(
+      rx.patientId,
+      rx.lines
+        .filter((line) => this.store.outstandingQty(line) > 0)
+        .map((line) => line.medicineId),
+      rx.id
+    );
+  }
+
+  allocationFor(line: { medicineId: string; qty: number; dispensedQty: number }) {
+    return this.store.planAllocation(
+      line.medicineId,
+      Math.max(line.qty - line.dispensedQty, 0)
+    );
+  }
+
+  shortagesFor(rx: Prescription) {
+    return this.store.shortages(rx);
+  }
+
+  confirmDispense(): void {
+    const rx = this.dispenseTarget();
+    if (!rx) return;
+
+    const controlled = this.controlledCount(rx);
+    const record = this.store.dispense(rx.id, this.pharmacist);
+    if (!record) {
+      this.dispenseSubmitted = true;
+      return;
+    }
+
+    const units = record.lines.reduce((sum, line) => sum + line.qty, 0);
+    const patient = this.store.patientById(record.patientId);
+    this.dispenseTarget.set(null);
+    this.dispenseSubmitted = false;
+    this.notice.set(
+      `${record.number} · receipt ${record.receiptNumber} · ${
+        rx.number
+      } dispensed for ${patient?.name ?? 'patient'} — ${units} unit${
+        units === 1 ? '' : 's'
+      } · ${formatMoney(record.total)} incl. ${formatMoney(record.tax)} VAT.${
+        controlled > 0
+          ? ` ${controlled} controlled line${controlled === 1 ? '' : 's'} written to the register.`
+          : ''
+      }`
+    );
+  }
+
+  cancelPrescription(rx: Prescription): void {
+    if (!this.store.cancelPrescription(rx.id)) return;
+    const updated = this.store.prescriptionById(rx.id);
+    if (updated) this.selected.set(updated);
+    this.notice.set(`${rx.number} cancelled — no medicines were dispensed.`);
+  }
+
+  startReturn(rx: Prescription): void {
+    this.close();
+    this.router.navigate(['/dispensing/returns'], {
+      queryParams: { new: 1, patient: rx.patientId }
+    });
+  }
+
+  private emptyDraft(): PrescriptionDraft {
+    return {
+      patientId: '',
+      doctorId: '',
+      issuedAt: isoDaysFromNow(0),
+      uploadedFile: '',
+      note: '',
+      lines: []
+    };
+  }
+}

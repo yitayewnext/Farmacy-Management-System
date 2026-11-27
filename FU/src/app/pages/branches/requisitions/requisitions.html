@@ -1,0 +1,457 @@
+<section class="inv-page">
+  @if (notice(); as note) {
+    <div
+      class="inv-flash"
+      [class.inv-flash--success]="note.tone === 'success'"
+      [class.inv-flash--danger]="note.tone === 'danger'"
+      role="status"
+    >
+      @if (note.tone === 'success') {
+        <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      } @else {
+        <svg lucideCircleAlert [size]="16" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      }
+      <span>{{ note.message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Filter requisitions by status">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'All'"
+        [attr.aria-pressed]="filter() === 'All'"
+        (click)="setFilter('All')"
+      >
+        All
+        <span class="inv-chip__count">{{ statusCounts()['All'] }}</span>
+      </button>
+      @for (status of statuses; track status) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="filter() === status"
+          [attr.aria-pressed]="filter() === status"
+          (click)="setFilter(status)"
+        >
+          {{ status }}
+          <span class="inv-chip__count">{{ statusCounts()[status] }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="req-tools">
+      <div class="inv-search req-search">
+        <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+        <input
+          type="search"
+          aria-label="Search requisitions"
+          placeholder="Request, branch or medicine…"
+          [value]="query()"
+          (input)="setQuery($any($event.target).value)"
+        />
+      </div>
+
+      <app-button size="sm" (click)="openForm()">
+        <svg lucidePlus [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
+        New requisition
+      </app-button>
+    </div>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Requisition register</p>
+        <p class="inv-panel__meta">
+          Branch stock requests reviewed at head office, then fulfilled as warehouse transfers.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} of {{ statusCounts()['All'] }}</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable req-table">
+          <thead>
+            <tr>
+              <th scope="col">Request</th>
+              <th scope="col">Branch</th>
+              <th scope="col">Contents</th>
+              <th scope="col" class="req-num">Units</th>
+              <th scope="col">Urgency</th>
+              <th scope="col">Status</th>
+              <th scope="col">Raised</th>
+              <th scope="col" aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (requisition of rows(); track requisition.id) {
+              <tr
+                tabindex="0"
+                (click)="openDetail(requisition)"
+                (keydown.enter)="openDetail(requisition)"
+              >
+                <td>
+                  <div class="inv-med req-id">
+                    <strong class="inv-mono">{{ requisition.id }}</strong>
+                    <small>{{ requisition.requestedBy }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ store.branchName(requisition.branchId) }}</strong>
+                    <small>{{ store.branchById(requisition.branchId)?.city }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med req-items">
+                    <strong>{{ store.linesSummary(requisition.lines) }}</strong>
+                    <small>{{ requisition.note }}</small>
+                  </div>
+                </td>
+                <td class="req-num">{{ store.unitsIn(requisition.lines) }}</td>
+                <td>
+                  <app-badge size="sm" [variant]="urgencyTone(requisition.urgency)">
+                    {{ requisition.urgency }}
+                  </app-badge>
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="statusTone(requisition.status)">
+                    {{ requisition.status }}
+                  </app-badge>
+                </td>
+                <td>{{ formatStamp(requisition.createdAt) }}</td>
+                <td>
+                  <div class="req-actions">
+                    @if (requisition.status === 'Pending') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); approve(requisition)"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        class="inv-link-btn req-reject"
+                        (click)="$event.stopPropagation(); reject(requisition)"
+                      >
+                        Reject
+                      </button>
+                    } @else if (requisition.status === 'Approved') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); fulfil(requisition)"
+                      >
+                        Fulfil
+                      </button>
+                      <button
+                        type="button"
+                        class="inv-link-btn req-reject"
+                        (click)="$event.stopPropagation(); reject(requisition)"
+                      >
+                        Reject
+                      </button>
+                    } @else if (requisition.fulfilledTransferId) {
+                      <a
+                        class="req-transfer inv-mono"
+                        routerLink="/branches/transfers"
+                        (click)="$event.stopPropagation()"
+                      >
+                        {{ requisition.fulfilledTransferId }}
+                      </a>
+                    } @else {
+                      <span class="req-none">—</span>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideClipboardList [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No requisitions in this view</strong>
+        <span>Change the status filter or raise a new requisition.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Requisition"
+  [title]="selected()?.id ?? 'Requisition'"
+  [subtitle]="selectedBranch"
+  (closed)="closeDetail()"
+>
+  @if (selected(); as requisition) {
+    @if (notice(); as note) {
+      <div
+        class="inv-flash req-drawer-flash"
+        [class.inv-flash--success]="note.tone === 'success'"
+        [class.inv-flash--danger]="note.tone === 'danger'"
+        role="status"
+      >
+        <span>{{ note.message }}</span>
+        <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+      </div>
+    }
+
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideClipboardList [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ store.branchName(requisition.branchId) }}</h3>
+        <p>
+          {{ store.unitsIn(requisition.lines) }} units · requested by
+          {{ requisition.requestedBy }}
+        </p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="statusTone(requisition.status)">
+            {{ requisition.status }}
+          </app-badge>
+          <app-badge size="sm" [variant]="urgencyTone(requisition.urgency)">
+            {{ requisition.urgency }}
+          </app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Request trail</h3>
+      </div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Raised on</dt>
+          <dd>{{ formatStamp(requisition.createdAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Decided by</dt>
+          <dd>{{ requisition.decidedBy ?? '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Decided on</dt>
+          <dd>{{ requisition.decidedAt ? formatStamp(requisition.decidedAt) : '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Transfer</dt>
+          <dd>{{ requisition.fulfilledTransferId ?? '—' }}</dd>
+        </div>
+        @if (requisition.reason) {
+          <div class="inv-fact">
+            <dt>Reason</dt>
+            <dd>{{ requisition.reason }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Requested medicines</h3>
+        <span class="inv-panel__meta">
+          {{ requisition.lines.length }} lines · {{ store.unitsIn(requisition.lines) }} units
+        </span>
+      </div>
+      <div class="inv-table-wrap">
+        <table class="inv-table req-lines-table">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col" class="req-num">Requested</th>
+              <th scope="col" class="req-num">Warehouse</th>
+              <th scope="col">Cover</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of requisition.lines; track line.medicineId) {
+              <tr>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ store.medicineById(line.medicineId)?.brand ?? 'Unknown item' }}</strong>
+                    <small>{{ store.medicineById(line.medicineId)?.generic }}</small>
+                  </div>
+                </td>
+                <td class="req-num">{{ line.qty }}</td>
+                <td class="req-num">{{ availableFromWarehouse(line.medicineId) }}</td>
+                <td>
+                  <app-badge
+                    size="sm"
+                    [variant]="lineCovered(line.qty, line.medicineId) ? 'success' : 'danger'"
+                  >
+                    {{ lineCovered(line.qty, line.medicineId) ? 'Available' : 'Short' }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (requisition.note) {
+      <p class="req-note">{{ requisition.note }}</p>
+    }
+
+    @if (
+      (requisition.status === 'Pending' || requisition.status === 'Approved') &&
+      shortageLines(requisition).length > 0
+    ) {
+      <p class="req-note req-note--danger">
+        Warehouse cover is short for
+        @for (shortage of shortageLines(requisition); track shortage.medicineId) {
+          {{ shortage.medicine }} ({{ shortage.available }} of {{ shortage.requested }})
+          @if (!$last) {
+            ,
+          }
+        }
+        — replenish before fulfilling.
+      </p>
+    }
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="outline" (click)="closeDetail()">Close</app-button>
+      @if (requisition.status === 'Pending') {
+        <app-button size="sm" variant="danger" (click)="reject(requisition)">Reject</app-button>
+        <app-button size="sm" (click)="approve(requisition)">Approve</app-button>
+      } @else if (requisition.status === 'Approved') {
+        <app-button size="sm" variant="danger" (click)="reject(requisition)">Reject</app-button>
+        <app-button size="sm" (click)="fulfil(requisition)">Fulfil</app-button>
+      }
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="formOpen"
+  eyebrow="Branch request"
+  title="New requisition"
+  subtitle="Ask the central warehouse to release stock for a branch."
+  size="md"
+  (closed)="closeForm()"
+>
+  <form class="req-form" (ngSubmit)="saveRequisition()" novalidate>
+    @if (submitted && formError) {
+      <div class="inv-form-error" role="alert">
+        <span>{{ formError }}</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="req-branch">Branch</label>
+        <select id="req-branch" name="branchId" [(ngModel)]="draft.branchId">
+          @for (branch of store.branchList(); track branch.id) {
+            @if (branch.state === 'active') {
+              <option [value]="branch.id">{{ branch.name }}</option>
+            }
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label id="req-urgency-label">Urgency</label>
+        <div class="inv-segmented" role="group" aria-labelledby="req-urgency-label">
+          <button
+            type="button"
+            class="inv-segmented__option"
+            [class.inv-segmented__option--active]="draft.urgency === 'Routine'"
+            [attr.aria-pressed]="draft.urgency === 'Routine'"
+            (click)="draft.urgency = 'Routine'"
+          >
+            Routine
+          </button>
+          <button
+            type="button"
+            class="inv-segmented__option"
+            [class.inv-segmented__option--active]="draft.urgency === 'Urgent'"
+            [attr.aria-pressed]="draft.urgency === 'Urgent'"
+            (click)="draft.urgency = 'Urgent'"
+          >
+            Urgent
+          </button>
+        </div>
+      </div>
+
+      <div class="inv-field inv-field--full">
+        <label for="req-note">Note for head office</label>
+        <input
+          id="req-note"
+          name="note"
+          type="text"
+          placeholder="Why this stock is needed"
+          [(ngModel)]="draft.note"
+        />
+      </div>
+    </div>
+
+    <div class="inv-field req-lines-field">
+      <label>Medicines</label>
+
+      <div class="req-lines">
+        @for (line of draft.lines; track $index) {
+          <div class="req-line">
+            <div class="inv-field">
+              <label [attr.for]="'req-med-' + $index">Medicine</label>
+              <select
+                [id]="'req-med-' + $index"
+                [ngModelOptions]="{ standalone: true }"
+                [(ngModel)]="line.medicineId"
+              >
+                @for (medicine of store.medicines(); track medicine.id) {
+                  <option [value]="medicine.id">
+                    {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
+                  </option>
+                }
+              </select>
+            </div>
+
+            <div class="inv-field">
+              <label [attr.for]="'req-qty-' + $index">Quantity</label>
+              <input
+                [id]="'req-qty-' + $index"
+                type="number"
+                min="1"
+                step="1"
+                [ngModelOptions]="{ standalone: true }"
+                [(ngModel)]="line.qty"
+              />
+              <p class="inv-field__hint">
+                {{ availableFromWarehouse(line.medicineId) }} available at the warehouse
+              </p>
+            </div>
+
+            <button
+              type="button"
+              class="inv-link-btn req-remove"
+              [disabled]="draft.lines.length === 1"
+              (click)="removeLine($index)"
+            >
+              Remove
+            </button>
+          </div>
+        }
+      </div>
+
+      <button type="button" class="inv-link-btn req-add" (click)="addLine()">
+        + Add another medicine
+      </button>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">Raise requisition</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeForm()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

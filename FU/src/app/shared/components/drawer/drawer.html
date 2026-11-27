@@ -1,0 +1,50 @@
+@if (open) {
+  <div class="drawer-root">
+    <button
+      type="button"
+      class="drawer__backdrop"
+      aria-label="Close panel"
+      tabindex="-1"
+      (click)="requestClose()"
+    ></button>
+
+    <aside
+      #panel
+      class="drawer"
+      [class.drawer--sm]="size === 'sm'"
+      [class.drawer--md]="size === 'md'"
+      [class.drawer--lg]="size === 'lg'"
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      [attr.aria-labelledby]="titleId"
+      [attr.aria-describedby]="subtitle ? subtitleId : null"
+    >
+      <header class="drawer__header">
+        <div class="drawer__heading">
+          @if (eyebrow) {
+            <p class="drawer__eyebrow">{{ eyebrow }}</p>
+          }
+          <h2 [id]="titleId">{{ title }}</h2>
+          @if (subtitle) {
+            <p class="drawer__subtitle" [id]="subtitleId">{{ subtitle }}</p>
+          }
+        </div>
+
+        <button
+          #closeButton
+          type="button"
+          class="drawer__close"
+          aria-label="Close panel"
+          (click)="requestClose()"
+        >
+          <svg lucideX [size]="18" [strokeWidth]="2"></svg>
+        </button>
+      </header>
+
+      <div class="drawer__body">
+        <ng-content></ng-content>
+      </div>
+    </aside>
+  </div>
+}

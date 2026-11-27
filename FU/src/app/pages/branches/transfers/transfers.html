@@ -1,0 +1,454 @@
+<section class="inv-page">
+  @if (notice(); as note) {
+    <div
+      class="inv-flash"
+      [class.inv-flash--success]="note.tone === 'success'"
+      [class.inv-flash--danger]="note.tone === 'danger'"
+      role="status"
+    >
+      @if (note.tone === 'success') {
+        <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      } @else {
+        <svg lucideCircleAlert [size]="16" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      }
+      <span>{{ note.message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Filter transfers by status">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'All'"
+        [attr.aria-pressed]="filter() === 'All'"
+        (click)="setFilter('All')"
+      >
+        All
+        <span class="inv-chip__count">{{ statusCounts()['All'] }}</span>
+      </button>
+      @for (status of statuses; track status) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="filter() === status"
+          [attr.aria-pressed]="filter() === status"
+          (click)="setFilter(status)"
+        >
+          {{ status }}
+          <span class="inv-chip__count">{{ statusCounts()[status] }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="xfer-tools">
+      <div class="inv-search xfer-search">
+        <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+        <input
+          type="search"
+          aria-label="Search transfers"
+          placeholder="Transfer, location or medicine…"
+          [value]="query()"
+          (input)="setQuery($any($event.target).value)"
+        />
+      </div>
+
+      <app-button size="sm" variant="outline" (click)="exportCsv()">
+        <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+        Export CSV
+      </app-button>
+      <app-button size="sm" (click)="openForm()">
+        <svg lucidePlus [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
+        New transfer
+      </app-button>
+    </div>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Transfer register</p>
+        <p class="inv-panel__meta">
+          Warehouse-to-branch and branch-to-branch movements, tracked to receipt.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} of {{ statusCounts()['All'] }}</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable xfer-table">
+          <thead>
+            <tr>
+              <th scope="col">Transfer</th>
+              <th scope="col">Route</th>
+              <th scope="col">Contents</th>
+              <th scope="col" class="xfer-num">Units</th>
+              <th scope="col" class="xfer-num">Value</th>
+              <th scope="col">Status</th>
+              <th scope="col">Updated</th>
+              <th scope="col" aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (transfer of rows(); track transfer.id) {
+              <tr
+                tabindex="0"
+                (click)="openDetail(transfer)"
+                (keydown.enter)="openDetail(transfer)"
+              >
+                <td>
+                  <div class="inv-med xfer-id">
+                    <strong class="inv-mono">{{ transfer.id }}</strong>
+                    <small>{{ transfer.carrier }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med xfer-route">
+                    <strong>{{ store.branchName(transfer.fromId) }}</strong>
+                    <small>to {{ store.branchName(transfer.toId) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med xfer-items">
+                    <strong>{{ store.linesSummary(transfer.lines) }}</strong>
+                    <small>{{ transfer.requestedBy }}</small>
+                  </div>
+                </td>
+                <td class="xfer-num">{{ store.unitsIn(transfer.lines) }}</td>
+                <td class="xfer-num">{{ formatMoney(store.valueOf(transfer.lines)) }}</td>
+                <td>
+                  <app-badge size="sm" [variant]="statusTone(transfer.status)">
+                    {{ transfer.status }}
+                  </app-badge>
+                </td>
+                <td>{{ updatedAt(transfer) }}</td>
+                <td>
+                  <div class="xfer-actions">
+                    @if (transfer.status === 'Requested') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); approve(transfer)"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        class="inv-link-btn xfer-decline"
+                        (click)="$event.stopPropagation(); decline(transfer)"
+                      >
+                        Decline
+                      </button>
+                    } @else if (transfer.status === 'Approved') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); dispatch(transfer)"
+                      >
+                        Dispatch
+                      </button>
+                      <button
+                        type="button"
+                        class="inv-link-btn xfer-decline"
+                        (click)="$event.stopPropagation(); decline(transfer)"
+                      >
+                        Decline
+                      </button>
+                    } @else if (transfer.status === 'In transit') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); receive(transfer)"
+                      >
+                        Receive
+                      </button>
+                    } @else {
+                      <span class="xfer-none">—</span>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideTruck [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No transfers in this view</strong>
+        <span>Change the status filter or create a new transfer.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Stock transfer"
+  [title]="selected()?.id ?? 'Transfer'"
+  [subtitle]="selectedSubtitle"
+  (closed)="closeDetail()"
+>
+  @if (selected(); as transfer) {
+    @if (notice(); as note) {
+      <div
+        class="inv-flash xfer-drawer-flash"
+        [class.inv-flash--success]="note.tone === 'success'"
+        [class.inv-flash--danger]="note.tone === 'danger'"
+        role="status"
+      >
+        <span>{{ note.message }}</span>
+        <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+      </div>
+    }
+
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideArrowRightLeft [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>
+          {{ store.branchName(transfer.fromId) }} → {{ store.branchName(transfer.toId) }}
+        </h3>
+        <p>{{ transfer.carrier }} · requested by {{ transfer.requestedBy }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="statusTone(transfer.status)">
+            {{ transfer.status }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">
+            {{ store.unitsIn(transfer.lines) }} units
+          </app-badge>
+          <app-badge size="sm" variant="neutral">
+            {{ formatMoney(store.valueOf(transfer.lines)) }}
+          </app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Movement trail</h3>
+      </div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Requested</dt>
+          <dd>{{ formatStamp(transfer.createdAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Approved by</dt>
+          <dd>{{ transfer.approvedBy ?? '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Approved on</dt>
+          <dd>{{ transfer.approvedAt ? formatStamp(transfer.approvedAt) : '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Dispatched</dt>
+          <dd>{{ transfer.dispatchedAt ? formatStamp(transfer.dispatchedAt) : '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Received</dt>
+          <dd>{{ transfer.receivedAt ? formatStamp(transfer.receivedAt) : '—' }}</dd>
+        </div>
+        @if (transfer.requisitionId) {
+          <div class="inv-fact">
+            <dt>Requisition</dt>
+            <dd>{{ transfer.requisitionId }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Contents</h3>
+        <span class="inv-panel__meta">
+          {{ transfer.lines.length }} lines · {{ store.unitsIn(transfer.lines) }} units
+        </span>
+      </div>
+      <div class="inv-table-wrap">
+        <table class="inv-table xfer-lines-table">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col" class="xfer-num">Qty</th>
+              <th scope="col" class="xfer-num">Unit cost</th>
+              <th scope="col" class="xfer-num">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of transfer.lines; track line.medicineId) {
+              <tr>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ store.medicineById(line.medicineId)?.brand ?? 'Unknown item' }}</strong>
+                    <small>{{ store.medicineById(line.medicineId)?.generic }}</small>
+                    @if (batchSummary(transfer, line); as batches) {
+                      <small class="xfer-batches">{{ batches }}</small>
+                    }
+                  </div>
+                </td>
+                <td class="xfer-num">{{ line.qty }}</td>
+                <td class="xfer-num">
+                  {{ formatMoney(store.medicineById(line.medicineId)?.costPrice ?? 0) }}
+                </td>
+                <td class="xfer-num">
+                  {{
+                    formatMoney(
+                      line.qty * (store.medicineById(line.medicineId)?.costPrice ?? 0)
+                    )
+                  }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (transfer.note) {
+      <p class="xfer-note">{{ transfer.note }}</p>
+    }
+
+    @if (transfer.declinedReason) {
+      <p class="xfer-note xfer-note--danger">{{ transfer.declinedReason }}</p>
+    }
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="outline" (click)="printTransferNote(transfer)">
+        <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+        Print transfer note
+      </app-button>
+      <app-button size="sm" variant="outline" (click)="closeDetail()">Close</app-button>
+      @if (transfer.status === 'Requested') {
+        <app-button size="sm" variant="danger" (click)="decline(transfer)">Decline</app-button>
+        <app-button size="sm" (click)="approve(transfer)">Approve</app-button>
+      } @else if (transfer.status === 'Approved') {
+        <app-button size="sm" variant="danger" (click)="decline(transfer)">Decline</app-button>
+        <app-button size="sm" (click)="dispatch(transfer)">Dispatch</app-button>
+      } @else if (transfer.status === 'In transit') {
+        <app-button size="sm" (click)="receive(transfer)">Mark received</app-button>
+      }
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="formOpen"
+  eyebrow="Stock transfer"
+  title="New transfer"
+  subtitle="Move stock between the warehouse and branches with a tracked handover."
+  size="md"
+  (closed)="closeForm()"
+>
+  <form class="xfer-form" (ngSubmit)="saveTransfer()" novalidate>
+    @if (submitted && formError) {
+      <div class="inv-form-error" role="alert">
+        <span>{{ formError }}</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="xfer-from">From</label>
+        <select id="xfer-from" name="fromId" [(ngModel)]="draft.fromId">
+          @for (branch of store.branches(); track branch.id) {
+            <option [value]="branch.id">{{ branch.name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label for="xfer-to">To</label>
+        <select id="xfer-to" name="toId" [(ngModel)]="draft.toId">
+          @for (branch of store.branches(); track branch.id) {
+            <option [value]="branch.id">{{ branch.name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label for="xfer-carrier">Carrier</label>
+        <select id="xfer-carrier" name="carrier" [(ngModel)]="draft.carrier">
+          @for (carrier of carriers; track carrier) {
+            <option [value]="carrier">{{ carrier }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label for="xfer-note">Handover note</label>
+        <input
+          id="xfer-note"
+          name="note"
+          type="text"
+          placeholder="Optional note for the receiving branch"
+          [(ngModel)]="draft.note"
+        />
+      </div>
+    </div>
+
+    <div class="inv-field xfer-lines-field">
+      <label>Medicines</label>
+
+      <div class="xfer-lines">
+        @for (line of draft.lines; track $index) {
+          <div class="xfer-line">
+            <div class="inv-field">
+              <label [attr.for]="'xfer-med-' + $index">Medicine</label>
+              <select
+                [id]="'xfer-med-' + $index"
+                [ngModelOptions]="{ standalone: true }"
+                [(ngModel)]="line.medicineId"
+              >
+                @for (medicine of store.medicines(); track medicine.id) {
+                  <option [value]="medicine.id">
+                    {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
+                  </option>
+                }
+              </select>
+            </div>
+
+            <div class="inv-field">
+              <label [attr.for]="'xfer-qty-' + $index">Quantity</label>
+              <input
+                [id]="'xfer-qty-' + $index"
+                type="number"
+                min="1"
+                step="1"
+                [ngModelOptions]="{ standalone: true }"
+                [(ngModel)]="line.qty"
+              />
+              <p class="inv-field__hint">
+                {{ availableInDraft(line.medicineId) }} available at
+                {{ store.branchName(draft.fromId) }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              class="inv-link-btn xfer-remove"
+              [disabled]="draft.lines.length === 1"
+              (click)="removeLine($index)"
+            >
+              Remove
+            </button>
+          </div>
+        }
+      </div>
+
+      <button type="button" class="inv-link-btn xfer-add" (click)="addLine()">
+        + Add another medicine
+      </button>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">Request transfer</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeForm()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

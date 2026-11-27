@@ -1,0 +1,99 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Supply chain</p>
+      <h1>Supplier &amp; procurement</h1>
+      <p class="inv-sub">
+        Vendor terms, purchase orders, inward receiving and supplier returns.
+      </p>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon">
+        <svg lucideBuilding2 [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Suppliers</p>
+        <p class="inv-kpi__value">{{ store.suppliers().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.activeSuppliers().length }} active ·
+          {{ store.onHoldCount() }} on hold
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon inv-kpi__icon--info"
+        [class.inv-kpi__icon--danger]="store.overdueOrders().length > 0"
+      >
+        <svg lucideClipboardList [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Open purchase orders</p>
+        <p class="inv-kpi__value">{{ store.openOrders().length }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.overdueOrders().length > 0"
+        >
+          @if (store.overdueOrders().length > 0) {
+            {{ store.overdueOrders().length }} overdue ·
+          }
+          {{ formatMoney(store.incomingValue()) }} incoming
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon">
+        <svg lucidePackageCheck [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Goods receipts</p>
+        <p class="inv-kpi__value">{{ store.receipts().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ receiptUnitsLabel() }} units received inward
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.pendingReturns().length > 0"
+      >
+        <svg lucideRotateCcw [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Purchase returns</p>
+        <p class="inv-kpi__value">{{ store.returns().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ formatMoney(store.pendingCredit()) }} credit pending
+        </p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Procurement sections">
+    <a routerLink="suppliers" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Suppliers
+      <span class="inv-tab__count">{{ store.suppliers().length }}</span>
+    </a>
+    <a routerLink="purchase-orders" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Purchase orders
+      <span class="inv-tab__count">{{ store.orders().length }}</span>
+    </a>
+    <a routerLink="receiving" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Receiving
+      <span class="inv-tab__count">{{ store.receipts().length }}</span>
+    </a>
+    <a routerLink="returns" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Returns
+      <span class="inv-tab__count">{{ store.returns().length }}</span>
+    </a>
+  </nav>
+
+  <router-outlet />
+</section>

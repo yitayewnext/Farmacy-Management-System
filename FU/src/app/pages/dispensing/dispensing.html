@@ -1,0 +1,91 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Pharmacy counter</p>
+      <h1>Prescription &amp; dispensing</h1>
+      <p class="inv-sub">
+        Prescription log, patient history, controlled register and return policy.
+      </p>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.awaitingCount() > 0"
+      >
+        <svg lucideClipboardList [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Awaiting dispensing</p>
+        <p class="inv-kpi__value">{{ store.awaitingCount() }}</p>
+        <p class="inv-kpi__hint">{{ store.partialCount() }} partially dispensed</p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--success">
+        <svg lucideClipboardCheck [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Dispensed this week</p>
+        <p class="inv-kpi__value">{{ store.weekDispenses().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.weekUnits() }} units · {{ formatMoney(store.weekValue()) }}
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--danger">
+        <svg lucideShieldAlert [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Controlled movements</p>
+        <p class="inv-kpi__value">{{ store.controlledEntries().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.controlledUnits() }} units · {{ store.controlledDrugCount() }} drugs
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.quarantineCount() > 0"
+      >
+        <svg lucideUndo2 [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Returns &amp; refunds</p>
+        <p class="inv-kpi__value">{{ store.returns().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ formatMoney(store.returnsValue()) }} refunded ·
+          {{ store.quarantineCount() }} held
+        </p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Dispensing sections">
+    <a routerLink="prescriptions" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Prescriptions
+      <span class="inv-tab__count">{{ store.prescriptions().length }}</span>
+    </a>
+    <a routerLink="patients" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Patients
+      <span class="inv-tab__count">{{ store.patients().length }}</span>
+    </a>
+    <a routerLink="register" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Controlled register
+      <span class="inv-tab__count">{{ store.controlledEntries().length }}</span>
+    </a>
+    <a routerLink="returns" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Returns
+      <span class="inv-tab__count">{{ store.returns().length }}</span>
+    </a>
+  </nav>
+
+  <router-outlet />
+</section>

@@ -1,0 +1,55 @@
+<div class="shell">
+  <div class="shell__window">
+    @if (navOpen()) {
+      <button
+        type="button"
+        class="shell__nav-backdrop"
+        aria-label="Close navigation"
+        (click)="closeNav('toggle')"
+      ></button>
+    }
+
+    <app-sidebar
+      id="admin-sidebar"
+      [class.sidebar--open]="navOpen()"
+      (linkActivated)="closeNav('main')"
+    />
+
+    <div class="shell__main">
+      <header class="shell__top">
+        <button
+          #navToggle
+          type="button"
+          class="shell__nav-toggle"
+          aria-label="Open navigation"
+          aria-controls="admin-sidebar"
+          [attr.aria-expanded]="navOpen()"
+          (click)="toggleNav()"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <app-global-search />
+        @defer (on immediate) {
+          <app-notification-bell />
+        } @placeholder {
+          <a class="shell__bell" routerLink="/notifications" aria-label="Notification center">
+            <svg lucideBell [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+          </a>
+        }
+        <img class="shell__avatar" [src]="user().avatar" [alt]="user().name" />
+      </header>
+
+      <main #shellContent class="shell__content" tabindex="-1">
+        <p class="shell__demo-note" role="note">
+          <strong>Demo build:</strong> inventory, billing, dispensing, procurement and staff
+          records reset when you refresh. Saved on this device: organization settings, audit log,
+          day closes and notification reads.
+        </p>
+        <router-outlet />
+      </main>
+    </div>
+  </div>
+</div>

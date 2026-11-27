@@ -1,0 +1,153 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.page__intro h1 {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.page__intro p {
+  margin-top: 4px;
+  color: #9a9a9a;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.panel {
+  padding: 16px 18px 10px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel h2 {
+  font-size: 18px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 14px;
+}
+
+.traffic {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.traffic ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.traffic li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  color: #3f3f3f;
+}
+
+.traffic i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.traffic b {
+  color: #222;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 12px 8px;
+  text-align: left;
+}
+
+thead th {
+  background: #f7f7f7;
+  color: #3f3f3f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+thead th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+thead th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.medicine-link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: #222222;
+}
+
+.medicine-link strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.medicine-link small {
+  color: #8e8e93;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.medicine-link:hover strong {
+  color: var(--primary-ink);
+}
+
+.growth {
+  font-weight: 700;
+}
+
+.growth--up {
+  color: #22c55e;
+}
+
+.growth--down {
+  color: #dc2626;
+}
+
+.growth--muted {
+  color: #8e8e93;
+  font-weight: 600;
+}
+
+.empty {
+  padding: 18px 8px;
+  color: #8e8e93;
+  text-align: center;
+}
+
+@media (max-width: 980px) {
+  .stats,
+  .split,
+  .traffic {
+    grid-template-columns: 1fr;
+  }
+}

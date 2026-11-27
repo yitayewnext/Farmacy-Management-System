@@ -1,0 +1,127 @@
+# Migrations and Database Lifecycle
+
+## Prerequisites
+
+```bash
+dotnet tool install --global dotnet-ef --version 10.*
+```
+
+The infrastructure project contains `Microsoft.EntityFrameworkCore.Design` and
+`DesignTimeDbContextFactory`, so **use it as both the project and the startup project**:
+
+```bash
+dotnet ef <command> \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure
+```
+
+The API startup project does not carry the design-time package; pointing EF at it fails.
+
+The design-time factory reads `ADDISPHARMA_CONNECTION` when set, otherwise it uses:
+
+```
+Server=(localdb)\MSSQLLocalDB;Database=AddisPharma;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
+```
+
+## Current migrations
+
+| Migration | Contents |
+| --- | --- |
+| `20261125091754_InitialCreate` | Core, inventory, branch, procurement, dispensing, billing, audit and storage schemas |
+| `20261125102717_PlatformSchemaAndControlledSchedule` | Platform tables (files, audit/logins, notifications, registration, overrides, sequences) and controlled-substance scheduling |
+
+Snapshot: `src/FFS.Infrastructure/Persistence/Migrations/FFSDbContextModelSnapshot.cs`.
+
+## Local development
+
+Create or update the local database:
+
+```bash
+dotnet ef database update \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure
+```
+
+Reset to a clean, uninitialized database (development only — this deletes all data):
+
+```bash
+dotnet ef database drop --force \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure
+
+dotnet ef database update \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure
+```
+
+After a reset, `GET /api/v1/auth/bootstrap/status` reports `isInitialized: false`. There is no
+seed step; run the first-time bootstrap from the UI or the `.http` collection.
+
+## Adding a migration
+
+1. Change entity models/configurations.
+2. Verify the application compiles.
+3. Create the migration:
+
+```bash
+dotnet ef migrations add <DescriptiveName> \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure \
+  --output-dir Persistence/Migrations
+```
+
+4. Review the generated `Up`/`Down` carefully. EF can misread renames as drop+add; fix by hand
+   before applying.
+5. Apply locally and run the test suite and a manual smoke check.
+
+Check that the model and snapshot agree:
+
+```bash
+dotnet ef migrations has-pending-model-changes \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure
+```
+
+Expected: `No changes have been made to the model since the last migration.`
+
+## Production
+
+- Never run `database update` against production as part of normal deployment without explicit
+  authorization. This project treats the production database as **read-only** unless a session
+  is authorized for a specific change.
+- Generate an idempotent script and have it reviewed:
+
+```bash
+dotnet ef migrations script --idempotent \
+  --project src/FFS.Infrastructure \
+  --startup-project src/FFS.Infrastructure \
+  --output artifacts/apply-migrations.sql
+```
+
+- Apply during a maintenance window with a verified backup, or let the DBA team apply it.
+- Use a least-privilege SQL login in the application connection string; the app does not need
+  `db_owner` at runtime.
+- Rolling back a migration in production is a data operation, not just a schema operation.
+  Prefer forward fixes.
+
+## Test database
+
+Integration tests do **not** use migrations or LocalDB. `FFSApiFactory` opens one
+in-memory SQLite connection and calls `EnsureCreated()`, then swaps the `DbContext` registration
+to SQLite. Consequences:
+
+- SQL Server-specific behavior (schemas, computed filters, `DateTimeOffset` ordering) is not
+  covered by these tests.
+- Avoid explicit SQL Server-only column types in configurations (for example
+  `HasColumnType("nvarchar(max)")`), because SQLite DDL rejects them.
+- The connection must stay open for the lifetime of the factory; closing it destroys the
+  in-memory database.
+
+## Conventions
+
+- One migration per logical change, named for the domain change (`AddSupplierCatalog`,
+  `PlatformSchemaAndControlledSchedule`).
+- Never edit an applied migration; add a new one.
+- Schema constants live in `FFS.Shared/Constants/DbSchemas.cs`.
+- Decimal precision is set globally (`decimal(18,2)`) and overridden per property where needed.
+- Concurrency tokens (`Version`) are configured in `OnModelCreating`, not per migration.

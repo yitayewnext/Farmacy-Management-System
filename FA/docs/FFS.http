@@ -1,0 +1,284 @@
+# FFS API — request examples
+# Format: VS Code "REST Client" (humao.rest-client).
+# Start the API first: dotnet run --project src/FFS.Api  (http://localhost:1645)
+
+@host = http://localhost:1645
+@base = {{host}}/api/v1
+
+### Health (anonymous)
+GET {{host}}/health
+
+### Bootstrap status (anonymous, first run)
+# @name bootstrapStatus
+GET {{base}}/auth/bootstrap/status
+
+### First-time bootstrap (only while no user exists)
+# Replace the placeholder values before sending.
+# @name bootstrap
+POST {{base}}/auth/bootstrap
+Content-Type: application/json
+
+{
+  "pharmacyLegalName": "FFS PLC",
+  "pharmacyTradingName": "FFS",
+  "tin": "0000000000",
+  "licenseNumber": "PH-0000/2026",
+  "phone": "+251911000000",
+  "email": "hello@addispharma.test",
+  "address": "Bole Road, Addis Ababa",
+  "branchName": "Main Warehouse",
+  "branchCode": "WH-01",
+  "city": "Addis Ababa",
+  "adminName": "Selam Tesfaye",
+  "adminEmail": "admin@addispharma.test",
+  "adminPassword": "ChangeMe-12345"
+}
+
+### Login
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@addispharma.test",
+  "password": "ChangeMe-12345",
+  "rememberMe": true
+}
+
+@token = {{login.response.body.$.data.session.accessToken}}
+@refreshToken = {{login.response.body.$.data.session.refreshToken}}
+
+### Login with 2FA code in one step (when enabled)
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@addispharma.test",
+  "password": "ChangeMe-12345",
+  "code": "123456",
+  "rememberMe": false
+}
+
+### Complete a two-factor challenge
+POST {{base}}/auth/login/two-factor
+Content-Type: application/json
+
+{
+  "challengeToken": "{{login.response.body.$.data.challengeToken}}",
+  "code": "123456"
+}
+
+### Current profile
+GET {{base}}/auth/me
+Authorization: Bearer {{token}}
+
+### Refresh the session
+# @name refresh
+POST {{base}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Change password
+POST {{base}}/auth/change-password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "currentPassword": "ChangeMe-12345",
+  "newPassword": "Another-12345"
+}
+
+### Start 2FA setup
+POST {{base}}/auth/two-factor/setup
+Authorization: Bearer {{token}}
+
+### Enable 2FA (returns recovery codes once)
+POST {{base}}/auth/two-factor/enable
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "code": "123456"
+}
+
+### Branches
+# @name branches
+GET {{base}}/branches
+Authorization: Bearer {{token}}
+
+@branchId = {{branches.response.body.$.data[0].id}}
+
+### Create a branch
+POST {{base}}/branches
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Piassa Branch",
+  "code": "BR-02",
+  "kind": "branch",
+  "state": "active",
+  "city": "Addis Ababa",
+  "managerName": "Dawit Bekele",
+  "phone": "+251911111111",
+  "address": "Piassa, Addis Ababa",
+  "hours": "08:00–20:00",
+  "licenceNo": "PH-0002/2026",
+  "licenceExpiry": "2027-12-31"
+}
+
+### Medicines
+# @name medicines
+GET {{base}}/inventory/medicines?page=1&pageSize=25&branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+@medicineId = {{medicines.response.body.$.data.items[0].id}}
+
+### Create a medicine with opening stock
+POST {{base}}/inventory/medicines
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "generic": "Amoxicillin",
+  "brand": "Amoxil",
+  "form": "Capsule",
+  "strength": "500 mg",
+  "category": "Antibiotic",
+  "schedule": "Rx",
+  "controlledSchedule": "",
+  "sku": "AMX-500",
+  "barcode": "",
+  "reorderMin": 50,
+  "reorderMax": 500,
+  "unitPrice": 12.5,
+  "costPrice": 8.0,
+  "preferredSupplierId": null,
+  "leadTimeDays": 7,
+  "shelf": "A1",
+  "storage": "Room temperature",
+  "openingStock": {
+    "branchId": "{{branchId}}",
+    "batchNo": "AMX-2601",
+    "expiry": "2027-06-30",
+    "quantity": 200,
+    "unitCost": 8.0,
+    "location": "Shelf A1"
+  }
+}
+
+### Inventory KPIs for a branch
+GET {{base}}/inventory/kpis?branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+### Reorder suggestions
+GET {{base}}/inventory/reorder?branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+### Patients
+# @name patients
+GET {{base}}/dispensing/patients?page=1&pageSize=25
+Authorization: Bearer {{token}}
+
+### Create a patient
+POST {{base}}/dispensing/patients
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Hana Girma",
+  "age": 34,
+  "sex": "Female",
+  "phone": "+251922222222",
+  "notes": "",
+  "allergies": ["Penicillin"],
+  "conditions": ["Hypertension"]
+}
+
+### Create a stock transfer (source branch defaults to caller's branch)
+# @name transfer
+POST {{base}}/branch-operations/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "toBranchId": "{{branchId}}",
+  "carrier": "Own vehicle",
+  "note": "Weekly replenishment",
+  "lines": [
+    { "medicineId": "{{medicineId}}", "quantity": 20 }
+  ]
+}
+
+@transferId = {{transfer.response.body.$.data.id}}
+
+### Approve, dispatch and receive the transfer
+POST {{base}}/branch-operations/transfers/{{transferId}}/approve
+Authorization: Bearer {{token}}
+
+###
+POST {{base}}/branch-operations/transfers/{{transferId}}/dispatch
+Authorization: Bearer {{token}}
+
+###
+POST {{base}}/branch-operations/transfers/{{transferId}}/receive
+Authorization: Bearer {{token}}
+
+### Suppliers
+# @name suppliers
+GET {{base}}/procurement/suppliers?page=1&pageSize=25
+Authorization: Bearer {{token}}
+
+@supplierId = {{suppliers.response.body.$.data.items[0].id}}
+
+### Purchase orders
+GET {{base}}/procurement/orders?page=1&pageSize=25&branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+### Billing KPIs
+GET {{base}}/billing/kpis?branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+### Finance day-close preview (businessDate is required)
+GET {{base}}/finance/day-closes/preview?businessDate=2026-11-25&countedCash=12500
+Authorization: Bearer {{token}}
+
+### Audit trail (JSON)
+GET {{base}}/audit?page=1&pageSize=25&branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+### Audit export (CSV download)
+GET {{base}}/audit/export?branchId={{branchId}}
+Authorization: Bearer {{token}}
+
+### Backup preview (Super Admin)
+GET {{base}}/backup/preview
+Authorization: Bearer {{token}}
+
+### Upload a file
+# Requires sample.pdf next to this file.
+POST {{base}}/files
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=AddisBoundary
+
+--AddisBoundary
+Content-Disposition: form-data; name="file"; filename="sample.pdf"
+Content-Type: application/pdf
+
+< ./sample.pdf
+--AddisBoundary--
+
+### Download a stored file
+GET {{base}}/files/{{files.response.body.$.data.id}}/content
+Authorization: Bearer {{token}}
+
+### Sign out (revokes the refresh token)
+POST {{base}}/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}

@@ -1,0 +1,302 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Expense period">
+      @for (option of periodOptions; track option.value) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="period() === option.value"
+          [attr.aria-pressed]="period() === option.value"
+          (click)="setPeriod(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search expenses"
+        placeholder="Vendor, reference, description…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} entries</span>
+    <app-button size="sm" variant="outline" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+    <app-button size="sm" (click)="openForm()">
+      <svg lucidePlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Record expense
+    </app-button>
+  </div>
+
+  <div class="inv-chips xp-categories" role="group" aria-label="Expense category">
+    <button
+      type="button"
+      class="inv-chip"
+      [class.inv-chip--active]="category() === 'all'"
+      [attr.aria-pressed]="category() === 'all'"
+      (click)="setCategory('all')"
+    >
+      All <span class="inv-chip__count">{{ counts().all }}</span>
+    </button>
+    @for (item of categories; track item) {
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="category() === item"
+        [attr.aria-pressed]="category() === item"
+        (click)="setCategory(item)"
+      >
+        {{ item }} <span class="inv-chip__count">{{ counts()[item] }}</span>
+      </button>
+    }
+  </div>
+
+  <article class="inv-panel xp-summary">
+    <div class="xp-stat">
+      <span class="xp-stat__label">Selected period</span>
+      <strong class="xp-stat__value">{{ formatMoney(total()) }}</strong>
+      <span class="xp-stat__hint">{{ rows().length }} entries</span>
+    </div>
+    <div class="xp-stat">
+      <span class="xp-stat__label">Paid in cash</span>
+      <strong class="xp-stat__value">{{ formatMoney(cashTotal()) }}</strong>
+      <span class="xp-stat__hint">Affects drawer reconciliation</span>
+    </div>
+    <div class="xp-stat">
+      <span class="xp-stat__label">Today</span>
+      <strong class="xp-stat__value">{{ formatMoney(todayTotal()) }}</strong>
+      <span class="xp-stat__hint">{{ formatDate(store.todayKey()) }}</span>
+    </div>
+    <div class="xp-stat">
+      <span class="xp-stat__label">Largest category</span>
+      <strong class="xp-stat__value">
+        {{ largestCategory()?.category ?? '—' }}
+      </strong>
+      <span class="xp-stat__hint">
+        {{ largestCategory() ? formatMoney(largestCategory()!.amount) : 'No entries yet' }}
+      </span>
+    </div>
+  </article>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Expenses ledger</p>
+        <p class="inv-panel__meta">
+          Operating costs paid from the counter, bank or mobile money. Cash entries flow into the
+          daily close.
+        </p>
+      </div>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable xp-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Vendor &amp; description</th>
+              <th scope="col">Category</th>
+              <th scope="col">Method</th>
+              <th scope="col">Reference</th>
+              <th scope="col" class="xp-num">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (expense of rows(); track expense.id) {
+              <tr tabindex="0" (click)="view(expense)" (keydown.enter)="view(expense)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatDate(expense.date) }}</strong>
+                    <small class="inv-mono">{{ expense.number }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ expense.vendor }}</strong>
+                    <small>{{ expense.description || 'No description' }}</small>
+                  </div>
+                </td>
+                <td>
+                  <app-badge size="sm" variant="neutral">{{ expense.category }}</app-badge>
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="methodTone(expense.method)">
+                    {{ expense.method }}
+                  </app-badge>
+                </td>
+                <td class="inv-mono">{{ expense.reference || '—' }}</td>
+                <td class="xp-num">{{ formatMoney(expense.amount) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No expenses match these filters.</p>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Expense record"
+  [title]="selected()?.vendor ?? 'Expense'"
+  [subtitle]="selected() ? selected()!.number + ' · ' + formatDate(selected()!.date) : ''"
+  (closed)="closeDetail()"
+>
+  @if (selected(); as expense) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon xp-icon">
+        <svg lucideCoins [size]="20" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ formatMoney(expense.amount) }}</h3>
+        <p>{{ expense.description || 'No description recorded' }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" variant="neutral">{{ expense.category }}</app-badge>
+          <app-badge size="sm" [variant]="methodTone(expense.method)">
+            {{ expense.method }}
+          </app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Payment detail</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact"><dt>Recorded</dt><dd>{{ formatDate(expense.date) }}</dd></div>
+        <div class="inv-fact"><dt>Reference</dt><dd>{{ expense.reference || '—' }}</dd></div>
+        <div class="inv-fact"><dt>Recorded by</dt><dd>{{ expense.recordedBy }}</dd></div>
+        <div class="inv-fact"><dt>Consumes cash drawer</dt><dd>{{ expense.method === 'Cash' ? 'Yes' : 'No' }}</dd></div>
+      </dl>
+      @if (expense.note) {
+        <p class="xp-note">{{ expense.note }}</p>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="secondary" (click)="closeDetail()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="formOpen()"
+  eyebrow="New payment"
+  title="Record expense"
+  subtitle="Cash entries are reconciled in the daily close."
+  (closed)="closeForm()"
+>
+  <form class="xp-form" (ngSubmit)="save()" novalidate>
+    @if (submitted() && !draftValid()) {
+      <p class="xp-warn" role="alert">Enter a vendor and an amount greater than zero.</p>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="exp-date">Date<span class="inv-field__required">*</span></label>
+        <input
+          id="exp-date"
+          type="date"
+          [value]="draft().date"
+          max="{{ store.todayKey() }}"
+          (input)="patchDraft({ date: $any($event.target).value })"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="exp-amount">Amount (Br)<span class="inv-field__required">*</span></label>
+        <input
+          id="exp-amount"
+          type="number"
+          min="0.01"
+          step="0.01"
+          [value]="draft().amount || ''"
+          (input)="patchDraft({ amount: +$any($event.target).value })"
+        />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="exp-vendor">Vendor<span class="inv-field__required">*</span></label>
+        <input
+          id="exp-vendor"
+          placeholder="e.g. Generator diesel, Bole courier run"
+          [value]="draft().vendor"
+          (input)="patchDraft({ vendor: $any($event.target).value })"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="exp-category">Category</label>
+        <select
+          id="exp-category"
+          [value]="draft().category"
+          (change)="patchDraft({ category: $any($event.target).value })"
+        >
+          @for (item of categories; track item) {
+            <option [value]="item">{{ item }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="exp-method">Paid with</label>
+        <select
+          id="exp-method"
+          [value]="draft().method"
+          (change)="patchDraft({ method: $any($event.target).value })"
+        >
+          @for (method of methods; track method) {
+            <option [value]="method">{{ method }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="exp-description">Description</label>
+        <input
+          id="exp-description"
+          placeholder="What the payment covered"
+          [value]="draft().description"
+          (input)="patchDraft({ description: $any($event.target).value })"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="exp-reference">Reference</label>
+        <input
+          id="exp-reference"
+          placeholder="Receipt or voucher number"
+          [value]="draft().reference"
+          (input)="patchDraft({ reference: $any($event.target).value })"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="exp-note">Note</label>
+        <input
+          id="exp-note"
+          placeholder="Optional internal note"
+          [value]="draft().note"
+          (input)="patchDraft({ note: $any($event.target).value })"
+        />
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" type="submit">Save expense</app-button>
+      <app-button size="sm" variant="outline" (click)="closeForm()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

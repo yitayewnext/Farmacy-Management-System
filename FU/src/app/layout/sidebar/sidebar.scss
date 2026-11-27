@@ -1,0 +1,270 @@
+:host {
+  display: block;
+  align-self: stretch;
+}
+
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  padding: 24px 22px 24px 22px;
+}
+
+.sidebar__top-left {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #f89e24;
+  pointer-events: none;
+}
+
+.sidebar__top-blob {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 70px;
+  height: 88px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sidebar__top-blob-shape {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 66px;
+  height: 80px;
+  border-radius: 36px 36px 44px 44px / 40px 40px 56px 56px;
+  background: #f89e24;
+}
+
+.sidebar__top-blob-dot {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #f89e24;
+}
+
+app-brand {
+  position: relative;
+  z-index: 2;
+  margin-top: 30px;
+}
+
+.sidebar__nav,
+.sidebar__user-wrap {
+  position: relative;
+  z-index: 2;
+}
+
+.sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 38px;
+}
+
+.sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  color: #1f1f1f;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.sidebar__link:hover {
+  background: rgba(248, 158, 36, 0.14);
+}
+
+.sidebar__link:focus-visible {
+  outline: 3px solid var(--primary-ink);
+  outline-offset: 2px;
+}
+
+.sidebar__link .sidebar__icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.sidebar__icon-cutout {
+  fill: #fff8ee;
+}
+
+.sidebar__link--active .sidebar__icon-cutout {
+  fill: var(--primary-strong);
+}
+
+.sidebar__icon-baseline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.sidebar__icon-lines {
+  fill: none;
+  stroke: #fff8ee;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.sidebar__link--active .sidebar__icon-lines {
+  stroke: var(--primary-strong);
+}
+
+.sidebar__link--active {
+  background: #f89e24;
+  color: var(--primary-contrast);
+}
+
+.sidebar__link--active svg {
+  color: var(--primary-contrast);
+}
+
+.sidebar__user-wrap {
+  margin-top: auto;
+}
+
+.sidebar__user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: #111;
+  cursor: pointer;
+}
+
+.sidebar__user img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.sidebar__user-details {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.sidebar__user-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar__user-row strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #141414;
+  line-height: 1.2;
+}
+
+.sidebar__user-chevron {
+  width: 13px;
+  height: 13px;
+  color: #9a9a9a;
+}
+
+.sidebar__user small {
+  color: #8e8e93;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.sidebar__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.sidebar__menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #eadfce;
+  border-radius: 14px;
+  background: #fffdf9;
+  box-shadow: 0 14px 30px rgba(60, 45, 20, 0.14);
+}
+
+.sidebar__menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 8px 9px;
+  border-bottom: 1px solid #f0e8db;
+}
+
+.sidebar__menu-head strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #141414;
+}
+
+.sidebar__menu-head small {
+  font-size: 11px;
+  color: #8e8e93;
+  overflow-wrap: anywhere;
+}
+
+.sidebar__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar__menu-item:hover {
+  background: #fef2f2;
+}
+
+@media (max-width: 860px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+}

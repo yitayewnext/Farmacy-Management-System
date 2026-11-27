@@ -1,0 +1,443 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-segmented" role="group" aria-label="Supplier status">
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'all'"
+        [attr.aria-pressed]="statusFilter() === 'all'"
+        (click)="setStatusFilter('all')"
+      >
+        All · {{ store.suppliers().length }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'active'"
+        [attr.aria-pressed]="statusFilter() === 'active'"
+        (click)="setStatusFilter('active')"
+      >
+        Active · {{ store.activeSuppliers().length }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'on-hold'"
+        [attr.aria-pressed]="statusFilter() === 'on-hold'"
+        (click)="setStatusFilter('on-hold')"
+      >
+        On hold · {{ store.onHoldCount() }}
+      </button>
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search suppliers"
+        placeholder="Name, contact, phone or TIN…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <app-button size="sm" (click)="openAdd()">
+      <svg lucidePlus [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      New supplier
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Supplier register</p>
+        <p class="inv-panel__meta">
+          Credit terms, payment details and linked product catalogs.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} suppliers</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Supplier</th>
+              <th scope="col">Contact</th>
+              <th scope="col">Terms</th>
+              <th scope="col">Credit</th>
+              <th scope="col">Lead time</th>
+              <th scope="col">On-time</th>
+              <th scope="col">Catalog</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="inv-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (supplier of rows(); track supplier.id) {
+              <tr
+                tabindex="0"
+                (click)="view(supplier)"
+                (keydown.enter)="view(supplier)"
+              >
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ supplier.name }}</strong>
+                    <small>{{ supplier.address }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="proc-contact">
+                    <span>{{ supplier.contactPerson }}</span>
+                    <small>{{ supplier.phone }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="proc-contact">
+                    <span>{{ supplier.terms }}</span>
+                    <small>{{ supplier.paymentMethod }}</small>
+                  </div>
+                </td>
+                <td>
+                  @if (supplier.creditLimit > 0) {
+                    <div class="proc-credit">
+                      <span class="inv-mono">
+                        {{ formatMoney(supplier.creditUsed) }}
+                        <small class="inv-muted">/ {{ formatMoney(supplier.creditLimit) }}</small>
+                      </span>
+                      <div class="inv-meter" aria-hidden="true">
+                        <div
+                          class="inv-meter__fill"
+                          [class.inv-meter__fill--low]="creditPercent(supplier) >= 70"
+                          [class.inv-meter__fill--out]="creditPercent(supplier) >= 90"
+                          [style.width.%]="creditPercent(supplier)"
+                        ></div>
+                      </div>
+                    </div>
+                  } @else {
+                    <span class="inv-muted">Prepaid</span>
+                  }
+                </td>
+                <td>{{ supplier.leadTimeDays }} days</td>
+                <td>
+                  <span
+                    class="proc-rate"
+                    [class.proc-rate--low]="supplier.onTimeRate > 0 && supplier.onTimeRate < 85"
+                  >
+                    {{ supplier.onTimeRate > 0 ? supplier.onTimeRate + '%' : '—' }}
+                  </span>
+                </td>
+                <td>{{ supplier.catalog.length }} items</td>
+                <td>
+                  <app-badge
+                    size="sm"
+                    [dot]="true"
+                    [variant]="supplier.status === 'active' ? 'success' : 'warning'"
+                  >
+                    {{ statusLabel(supplier) }}
+                  </app-badge>
+                </td>
+                <td>
+                  <div class="inv-cell-actions">
+                    <button type="button" class="inv-link-btn" (click)="$event.stopPropagation(); view(supplier)">
+                      View
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideBuilding2 [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No suppliers match</strong>
+        <span>Try a different name, phone number or status.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Vendor profile"
+  [title]="selected()?.name ?? 'Supplier'"
+  [subtitle]="selected()?.address ?? ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as supplier) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideBuilding2 [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ supplier.name }}</h3>
+        <p>{{ supplier.contactPerson }} · {{ supplier.terms }}</p>
+        <div class="inv-tagrow">
+          <app-badge
+            size="sm"
+            [dot]="true"
+            [variant]="supplier.status === 'active' ? 'success' : 'warning'"
+          >
+            {{ statusLabel(supplier) }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">{{ supplier.paymentMethod }}</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Contact &amp; registration</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Contact person</dt>
+          <dd>{{ supplier.contactPerson }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Phone</dt>
+          <dd>{{ supplier.phone }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Email</dt>
+          <dd>{{ supplier.email || '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>TIN</dt>
+          <dd class="inv-mono">{{ supplier.tin }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>EFDA licence</dt>
+          <dd class="inv-mono">{{ supplier.license }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Address</dt>
+          <dd>{{ supplier.address }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Payment &amp; credit</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Payment terms</dt>
+          <dd>{{ supplier.terms }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Method</dt>
+          <dd>{{ supplier.paymentMethod }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Bank / wallet</dt>
+          <dd>{{ supplier.bankAccount }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Lead time</dt>
+          <dd>{{ supplier.leadTimeDays }} days</dd>
+        </div>
+      </dl>
+
+      @if (supplier.creditLimit > 0) {
+        <div class="proc-credit-block">
+          <div class="proc-credit-block__row">
+            <span>Credit used</span>
+            <strong>
+              {{ formatMoney(supplier.creditUsed) }}
+              <small class="inv-muted">of {{ formatMoney(supplier.creditLimit) }}</small>
+            </strong>
+          </div>
+          <div class="inv-meter" aria-hidden="true">
+            <div
+              class="inv-meter__fill"
+              [class.inv-meter__fill--low]="creditPercent(supplier) >= 70"
+              [class.inv-meter__fill--out]="creditPercent(supplier) >= 90"
+              [style.width.%]="creditPercent(supplier)"
+            ></div>
+          </div>
+        </div>
+      } @else {
+        <p class="inv-field__hint">Prepaid supplier — no credit line extended.</p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Product catalog</h3>
+        <span class="inv-panel__meta">{{ supplier.catalog.length }} items</span>
+      </div>
+      @if (store.catalogFor(supplier.id).length > 0) {
+        <ul class="proc-catalog">
+          @for (medicine of store.catalogFor(supplier.id); track medicine.id) {
+            <li class="proc-catalog__item">
+              <div>
+                <strong>{{ medicine.brand }}</strong>
+                <small>{{ medicine.generic }} · {{ medicine.strength }}</small>
+              </div>
+              <div class="proc-catalog__side">
+                <span class="inv-mono">{{ medicine.sku }}</span>
+                <small>{{ formatPrice(medicine.unitPrice) }}</small>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="inv-field__hint">{{ catalogNames(supplier) }}</p>
+      }
+    </section>
+
+    @if (supplier.notes) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Notes</h3></div>
+        <p class="proc-note">{{ supplier.notes }}</p>
+      </section>
+    }
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" (click)="startOrder(supplier)">
+        <svg lucideClipboardList [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+        New purchase order
+      </app-button>
+      <app-button size="md" variant="outline" (click)="openEdit(supplier)">
+        Edit supplier
+      </app-button>
+      <app-button
+        size="md"
+        variant="outline"
+        (click)="toggleHold(supplier)"
+      >
+        {{ supplier.status === 'active' ? 'Put on hold' : 'Reactivate' }}
+      </app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="addOpen"
+  [eyebrow]="editing ? 'Vendor profile' : 'Supplier register'"
+  [title]="editing ? 'Edit supplier' : 'New supplier'"
+  [subtitle]="
+    editing
+      ? 'Correct contact, terms or credit details. Renaming relinks every supplied medicine.'
+      : 'Record contact, credit terms and payment details.'
+  "
+  size="md"
+  (closed)="closeAdd()"
+>
+  <form (ngSubmit)="saveSupplier()" novalidate>
+    @if (addSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>Enter the trading name, contact person and phone number.</span>
+      </div>
+    }
+    @if (saveError) {
+      <div class="inv-form-error" role="alert">
+        <span>{{ saveError }}</span>
+      </div>
+    }
+    @if (editing) {
+      <p class="inv-field__hint">
+        Changing the trading name updates every medicine linked to this vendor. Licence, bank
+        details and credit used are preserved.
+      </p>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="sup-name">
+          Trading name<span class="inv-field__required">*</span>
+        </label>
+        <input id="sup-name" name="name" [(ngModel)]="draft.name" />
+      </div>
+      <div class="inv-field">
+        <label for="sup-contact">
+          Contact person<span class="inv-field__required">*</span>
+        </label>
+        <input id="sup-contact" name="contact" [(ngModel)]="draft.contactPerson" />
+      </div>
+      <div class="inv-field">
+        <label for="sup-phone">
+          Phone<span class="inv-field__required">*</span>
+        </label>
+        <input id="sup-phone" name="phone" [(ngModel)]="draft.phone" />
+      </div>
+      <div class="inv-field">
+        <label for="sup-email">Email</label>
+        <input id="sup-email" name="email" type="email" [(ngModel)]="draft.email" />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="sup-address">Address</label>
+        <input id="sup-address" name="address" [(ngModel)]="draft.address" />
+      </div>
+      <div class="inv-field">
+        <label for="sup-tin">TIN</label>
+        <input id="sup-tin" name="tin" [(ngModel)]="draft.tin" />
+      </div>
+      <div class="inv-field">
+        <label for="sup-terms">Payment terms</label>
+        <select id="sup-terms" name="terms" [(ngModel)]="draft.terms">
+          @for (term of terms; track term) {
+            <option [ngValue]="term">{{ term }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="sup-credit">Credit limit (Br)</label>
+        <input
+          id="sup-credit"
+          name="credit"
+          type="number"
+          min="0"
+          step="1000"
+          [(ngModel)]="draft.creditLimit"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="sup-method">Payment method</label>
+        <select id="sup-method" name="method" [(ngModel)]="draft.paymentMethod">
+          <option ngValue="Bank transfer">Bank transfer</option>
+          <option ngValue="Cheque">Cheque</option>
+          <option ngValue="Telebirr">Telebirr</option>
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="sup-lead">Lead time (days)</label>
+        <input
+          id="sup-lead"
+          name="lead"
+          type="number"
+          min="0"
+          step="1"
+          [(ngModel)]="draft.leadTimeDays"
+        />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="sup-notes">Notes</label>
+        <textarea
+          id="sup-notes"
+          name="notes"
+          placeholder="Delivery windows, paperwork requirements…"
+          [(ngModel)]="draft.notes"
+        ></textarea>
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">{{ editing ? 'Save changes' : 'Add supplier' }}</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeAdd()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

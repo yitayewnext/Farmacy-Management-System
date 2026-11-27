@@ -1,0 +1,298 @@
+<section class="inv-page">
+  <div class="inv-toolbar">
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search batch number or medicine"
+        placeholder="Batch number, brand or generic…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+    @if (query().length > 0) {
+      <button type="button" class="inv-link-btn" (click)="clear()">Clear</button>
+    }
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">
+      {{ store.soldBatchNumbers().length }} batches with dispense history
+    </span>
+  </div>
+
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideShieldAlert [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  @if (recall(); as result) {
+    <article class="inv-panel">
+      <div class="inv-panel__head">
+        <div>
+          <p class="inv-panel__title">
+            Recall trace · <span class="inv-mono">{{ result.batchNo }}</span>
+          </p>
+          <p class="inv-panel__meta">
+            {{ result.medicine?.brand ?? 'Unknown item' }} ·
+            {{ result.medicine?.generic }} · {{ result.medicine?.strength }}
+            {{ result.medicine?.form }}
+          </p>
+        </div>
+        <div class="rec-actions">
+          <app-button size="sm" variant="outline" (click)="exportCsv()">
+            <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+            Export CSV
+          </app-button>
+          <app-button size="sm" variant="outline" (click)="printRecallNotice()">
+            <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+            Recall notice
+          </app-button>
+          @if (allQuarantined()) {
+            <app-badge size="sm" variant="neutral">Shelf stock quarantined</app-badge>
+          } @else {
+            <app-button size="sm" variant="danger" (click)="quarantine()">
+              <svg lucideBan [size]="15" [strokeWidth]="2.2" aria-hidden="true"></svg>
+              Quarantine shelf stock
+            </app-button>
+          }
+        </div>
+      </div>
+
+      <div class="rec-stats">
+        <div class="rec-stat">
+          <small>On shelf now</small>
+          <strong>{{ result.shelfUnits }} units</strong>
+          <span>{{ plural(result.batches.length, 'location') }}</span>
+        </div>
+        <div class="rec-stat">
+          <small>Dispensed</small>
+          <strong>{{ result.dispensedUnits }} units</strong>
+          <span>{{ plural(result.customers.length, 'patient') }} traced</span>
+        </div>
+        <div class="rec-stat">
+          <small>Returned</small>
+          <strong>{{ result.returnedUnits }} units</strong>
+          <span>{{ plural(result.returns.length, 'return') }}</span>
+        </div>
+        <div class="rec-stat">
+          <small>Total exposure</small>
+          <strong>{{ exposureUnits() }} units</strong>
+          <span>shelf + dispensed − returned</span>
+        </div>
+      </div>
+
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Shelf locations</h3>
+          <span class="inv-panel__meta">{{ plural(result.batches.length, 'batch', 'batches') }}</span>
+        </div>
+        <div class="inv-table-wrap">
+          <table class="inv-table rec-table">
+            <thead>
+              <tr>
+                <th scope="col">Location</th>
+                <th scope="col">Batch</th>
+                <th scope="col">Expires</th>
+                <th scope="col" class="rec-num">On hand</th>
+                <th scope="col">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (batch of result.batches; track batch.id) {
+                <tr>
+                  <td>
+                    <div class="inv-med">
+                      <strong>{{ batch.location }}</strong>
+                      <small>Received {{ formatStamp(batch.received) }}</small>
+                    </div>
+                  </td>
+                  <td class="inv-mono">{{ batch.batchNo }}</td>
+                  <td>
+                    <div class="inv-med">
+                      <strong>{{ formatDate(batch.expiry) }}</strong>
+                      <small>{{ expiryHint(batch.expiry) }}</small>
+                    </div>
+                  </td>
+                  <td class="rec-num">{{ batch.qty }}</td>
+                  <td>
+                    <app-badge size="sm" [variant]="stateTone(batchState(batch))">
+                      {{ stateLabel(batch) }}
+                    </app-badge>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Affected customers</h3>
+          <span class="inv-panel__meta">{{ plural(result.customers.length, 'patient') }}</span>
+        </div>
+        @if (result.customers.length > 0) {
+          <div class="inv-table-wrap">
+            <table class="inv-table rec-table rec-table--wide">
+              <thead>
+                <tr>
+                  <th scope="col">Patient</th>
+                  <th scope="col">Contact</th>
+                  <th scope="col">Dispensed</th>
+                  <th scope="col">Dispense</th>
+                  <th scope="col">Pharmacist</th>
+                  <th scope="col" class="rec-num">Units</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (customer of result.customers; track customer.dispenseNo) {
+                  <tr>
+                    <td>
+                      <div class="inv-med">
+                        <strong>{{ customerName(customer) }}</strong>
+                        <small>{{ customer.patient?.code ?? 'No file' }}</small>
+                      </div>
+                    </td>
+                    <td>{{ customer.patient?.phone ?? '—' }}</td>
+                    <td>{{ formatStamp(customer.dispensedAt) }}</td>
+                    <td class="inv-mono">{{ customer.dispenseNo }}</td>
+                    <td>{{ customer.pharmacist }}</td>
+                    <td class="rec-num">{{ customer.qty }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="inv-empty">No prescription dispensing recorded against this batch.</p>
+        }
+        <p class="rec-note">
+          Trace covers prescription dispensing records. Stock sold over the counter without a
+          patient file cannot be linked to a customer.
+        </p>
+      </section>
+
+      @if (result.returns.length > 0) {
+        <section class="inv-section">
+          <div class="inv-section__head">
+            <h3>Returns of this batch</h3>
+            <span class="inv-panel__meta">{{ plural(result.returns.length, 'return') }}</span>
+          </div>
+          <div class="inv-table-wrap">
+            <table class="inv-table rec-table">
+              <thead>
+                <tr>
+                  <th scope="col">Return</th>
+                  <th scope="col">Patient</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Disposition</th>
+                  <th scope="col" class="rec-num">Units</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of result.returns; track item.id) {
+                  <tr>
+                    <td class="inv-mono">{{ item.number }}</td>
+                    <td>{{ returnPatient(item) }}</td>
+                    <td>{{ formatStamp(item.loggedAt) }}</td>
+                    <td>{{ item.reason }}</td>
+                    <td>{{ item.disposition }}</td>
+                    <td class="rec-num">{{ item.qty }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    </article>
+  } @else if (query().length > 0) {
+    <article class="inv-panel">
+      <div class="inv-panel__head">
+        <div>
+          <p class="inv-panel__title">Batch matches</p>
+          <p class="inv-panel__meta">Select a batch to trace shelf stock and customers.</p>
+        </div>
+        <span class="inv-panel__meta">{{ matches().length }} results</span>
+      </div>
+
+      @if (matches().length > 0) {
+        <div class="inv-table-wrap">
+          <table class="inv-table inv-table--hover inv-table--clickable rec-table rec-table--wide">
+            <thead>
+              <tr>
+                <th scope="col">Batch</th>
+                <th scope="col">Medicine</th>
+                <th scope="col">Shelf locations</th>
+                <th scope="col" class="rec-num">On hand</th>
+                <th scope="col" class="rec-num">Dispensed</th>
+                <th scope="col">State</th>
+                <th scope="col"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (match of matches(); track match.batchNo) {
+                <tr class="rec-row" tabindex="0" (click)="trace(match)" (keydown.enter)="trace(match)">
+                  <td class="inv-mono">{{ match.batchNo }}</td>
+                  <td>
+                    <div class="inv-med">
+                      <strong>{{ match.medicine?.brand ?? 'Unknown item' }}</strong>
+                      <small>{{ match.medicine?.generic }} · {{ match.medicine?.strength }}</small>
+                    </div>
+                  </td>
+                  <td>{{ match.locations.join(', ') || '—' }}</td>
+                  <td class="rec-num">{{ match.units }}</td>
+                  <td class="rec-num">{{ match.soldUnits }}</td>
+                  <td>
+                    <div class="inv-tagrow">
+                      @if (match.expired) {
+                        <app-badge size="sm" variant="danger">Expired</app-badge>
+                      }
+                      @if (match.quarantined) {
+                        <app-badge size="sm" variant="neutral">Quarantined</app-badge>
+                      }
+                      @if (!match.expired && !match.quarantined) {
+                        <app-badge size="sm" variant="success">On shelf</app-badge>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    <button type="button" class="inv-link-btn" (click)="trace(match)">Trace</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="inv-empty">No batch matches “{{ query() }}”.</p>
+      }
+    </article>
+  } @else {
+    <article class="inv-panel">
+      <div class="inv-panel__head">
+        <div>
+          <p class="inv-panel__title">Trace a recalled batch</p>
+          <p class="inv-panel__meta">
+            Search a manufacturer batch number to locate shelf stock and every patient who
+            received it.
+          </p>
+        </div>
+      </div>
+      <div class="rec-prompt">
+        <span class="rec-prompt__icon">
+          <svg lucideRadiation [size]="20" [strokeWidth]="1.9" aria-hidden="true"></svg>
+        </span>
+        <p>Enter a batch number above, or start from a batch with dispense history.</p>
+        <div class="rec-chips">
+          @for (batchNo of quickBatches(); track batchNo) {
+            <button type="button" class="inv-chip" (click)="search(batchNo)">{{ batchNo }}</button>
+          }
+        </div>
+      </div>
+    </article>
+  }
+</section>

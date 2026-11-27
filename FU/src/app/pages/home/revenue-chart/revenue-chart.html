@@ -1,0 +1,47 @@
+<div class="revenue" role="img" [attr.aria-label]="summary()">
+  <div class="revenue__plot">
+    @for (tick of model().ticks; track tick.y) {
+      <span class="revenue__grid" aria-hidden="true" [style.top.%]="tick.y"></span>
+    }
+    <div class="revenue__y-axis" aria-hidden="true">
+      @for (tick of model().ticks; track tick.y) {
+        <span class="revenue__y" [style.top.%]="tick.y">{{ tick.text }}</span>
+      }
+    </div>
+    <svg
+      class="revenue__svg"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f5a30a" stop-opacity="0.55" />
+          <stop offset="100%" stop-color="#f5a30a" stop-opacity="0.04" />
+        </linearGradient>
+      </defs>
+      <path [attr.d]="model().area" fill="url(#revenue-fill)" />
+      <path
+        [attr.d]="model().line"
+        fill="none"
+        stroke="#f5a30a"
+        stroke-width="2"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+        vector-effect="non-scaling-stroke"
+      />
+    </svg>
+    @for (point of model().points; track $index) {
+      <span class="revenue__point" [style.left.%]="point.x" [style.top.%]="point.y">
+        <span class="revenue__dot" aria-hidden="true"></span>
+        <span class="revenue__tip" aria-hidden="true">{{ point.label }} · {{ point.tip }}</span>
+      </span>
+    }
+    <div class="revenue__x-axis" aria-hidden="true">
+      @for (point of model().points; track $index) {
+        <span [style.left.%]="point.x">{{ point.axisLabel }}</span>
+      }
+    </div>
+  </div>
+</div>

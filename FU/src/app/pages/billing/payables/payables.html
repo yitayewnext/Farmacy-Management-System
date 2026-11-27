@@ -1,0 +1,288 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <article class="inv-panel pp-summary">
+    <div class="pp-stat">
+      <span class="pp-stat__label">Total payable</span>
+      <strong class="pp-stat__value">{{ formatMoney(store.payableTotal()) }}</strong>
+      <span class="pp-stat__hint">{{ counts().balance }} suppliers open</span>
+    </div>
+    <div class="pp-stat pp-stat--danger">
+      <span class="pp-stat__label">Overdue</span>
+      <strong class="pp-stat__value">{{ formatMoney(store.overduePayableTotal()) }}</strong>
+      <span class="pp-stat__hint">{{ counts().overdue }} suppliers past terms</span>
+    </div>
+    <div class="pp-stat">
+      <span class="pp-stat__label">Due within 7 days</span>
+      <strong class="pp-stat__value">{{ formatMoney(dueSoonTotal()) }}</strong>
+      <span class="pp-stat__hint">{{ counts().due }} suppliers</span>
+    </div>
+    <div class="pp-stat">
+      <span class="pp-stat__label">Paid this month</span>
+      <strong class="pp-stat__value">{{ formatMoney(paidThisMonth()) }}</strong>
+      <span class="pp-stat__hint">{{ store.supplierPayments().length }} payments on file</span>
+    </div>
+  </article>
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Payables filter">
+      @for (option of filters; track option.value) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="filter() === option.value"
+          [attr.aria-pressed]="filter() === option.value"
+          (click)="setFilter(option.value)"
+        >
+          {{ option.label }} <span class="inv-chip__count">{{ counts()[option.value] }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search suppliers"
+        placeholder="Supplier, contact, TIN…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} suppliers</span>
+    <app-button size="sm" variant="outline" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Supplier payables ledger</p>
+        <p class="inv-panel__meta">
+          Goods receipts create the payable; payments settle the oldest receipt first under the
+          supplier's terms.
+        </p>
+      </div>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable pp-table">
+          <thead>
+            <tr>
+              <th scope="col">Supplier</th>
+              <th scope="col">Terms</th>
+              <th scope="col" class="pp-num">Received</th>
+              <th scope="col" class="pp-num">Paid</th>
+              <th scope="col" class="pp-num">Balance</th>
+              <th scope="col" class="pp-num">Overdue</th>
+              <th scope="col">Next due</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.supplier.id) {
+              <tr tabindex="0" (click)="view(row)" (keydown.enter)="view(row)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.supplier.name }}</strong>
+                    <small>
+                      {{ row.supplier.contactPerson }} · {{ row.openReceipts }} open GRNs
+                    </small>
+                  </div>
+                </td>
+                <td>{{ row.supplier.terms }}</td>
+                <td class="pp-num">{{ formatMoney(row.received) }}</td>
+                <td class="pp-num">{{ formatMoney(row.paid) }}</td>
+                <td class="pp-num pp-balance">{{ formatMoney(row.balance) }}</td>
+                <td class="pp-num">
+                  {{ row.overdueAmount > 0 ? formatMoney(row.overdueAmount) : '—' }}
+                </td>
+                <td>{{ row.nextDueAt ? formatDate(row.nextDueAt) : '—' }}</td>
+                <td>
+                  <app-badge size="sm" [variant]="stateTone(row)">{{ stateLabel(row) }}</app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No suppliers match this filter.</p>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Supplier account"
+  [title]="selected()?.supplier?.name ?? 'Supplier'"
+  [subtitle]="selected() ? selected()!.supplier.terms + ' · TIN ' + selected()!.supplier.tin : ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as row) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon pp-icon">
+        <svg lucideTruck [size]="20" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ formatMoney(row.balance) }} outstanding</h3>
+        <p>{{ row.supplier.contactPerson }} · {{ row.supplier.phone }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="stateTone(row)">{{ stateLabel(row) }}</app-badge>
+          <app-badge size="sm" variant="neutral">{{ row.supplier.terms }}</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Account position</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact"><dt>Received value</dt><dd>{{ formatMoney(row.received) }}</dd></div>
+        <div class="inv-fact"><dt>Paid to date</dt><dd>{{ formatMoney(row.paid) }}</dd></div>
+        <div class="inv-fact"><dt>Credits</dt><dd>{{ formatMoney(row.credits) }}</dd></div>
+        <div class="inv-fact"><dt>Balance</dt><dd>{{ formatMoney(row.balance) }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Open receipts</h3>
+        <span class="inv-panel__meta">{{ row.openReceipts }} payable</span>
+      </div>
+      <div class="pp-receipts">
+        @for (receipt of row.receipts; track receipt.receiptId) {
+          <div class="pp-receipt">
+            <div class="pp-receipt__main">
+              <strong class="inv-mono">{{ receipt.number }}</strong>
+              <small>
+                Received {{ formatDate(receipt.receivedAt) }} · due {{ formatDate(receipt.dueAt) }}
+              </small>
+            </div>
+            <span class="pp-receipt__amounts">
+              <strong>{{ formatMoney(receipt.outstanding) }}</strong>
+              <small>of {{ formatMoney(receipt.amount) }}</small>
+            </span>
+            @if (receipt.outstanding > 0 && receipt.overdueDays > 0) {
+              <app-badge size="sm" variant="danger">{{ receipt.overdueDays }}d late</app-badge>
+            } @else if (receipt.outstanding > 0) {
+              <app-badge size="sm" variant="warning">Open</app-badge>
+            } @else {
+              <app-badge size="sm" variant="success">Settled</app-badge>
+            }
+          </div>
+        } @empty {
+          <div class="inv-empty">
+            <strong>No goods receipts</strong>
+            <span>Received purchase orders will appear here.</span>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Payment history</h3>
+        <span class="inv-panel__meta">{{ payments().length }} payments</span>
+      </div>
+      <div class="pp-payments">
+        @for (payment of payments(); track payment.id) {
+          <div class="pp-payment">
+            <div class="pp-payment__main">
+              <strong>{{ formatMoney(payment.amount) }}</strong>
+              <small>
+                {{ formatDate(payment.paidAt) }} · {{ payment.method }} · {{ payment.recordedBy }}
+              </small>
+            </div>
+            <span class="inv-mono">{{ payment.number }}</span>
+            <button type="button" class="inv-link-btn" (click)="printPayment(payment)">
+              Print
+            </button>
+          </div>
+        } @empty {
+          <p class="pp-muted">No supplier payments recorded against this account.</p>
+        }
+      </div>
+    </section>
+
+    @if (row.balance > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Record payment</h3></div>
+        @if (submitted() && !paymentValid()) {
+          <p class="pp-warn" role="alert">
+            <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+            Enter an amount between Br 0.01 and the outstanding balance
+            {{ formatMoney(row.balance) }}.
+          </p>
+        }
+        <div class="inv-form-grid">
+          <div class="inv-field">
+            <label for="pp-amount">Amount (Br)</label>
+            <input
+              id="pp-amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              [value]="payment().amount || ''"
+              (input)="patchPayment({ amount: +$any($event.target).value })"
+            />
+          </div>
+          <div class="inv-field">
+            <label for="pp-method">Method</label>
+            <select
+              id="pp-method"
+              [value]="payment().method"
+              (change)="patchPayment({ method: $any($event.target).value })"
+            >
+              @for (method of methods; track method) {
+                <option [value]="method">{{ method }}</option>
+              }
+            </select>
+          </div>
+          <div class="inv-field inv-field--full">
+            <label for="pp-reference">Reference</label>
+            <input
+              id="pp-reference"
+              placeholder="TT, cheque or Telebirr reference"
+              [value]="payment().reference"
+              (input)="patchPayment({ reference: $any($event.target).value })"
+            />
+          </div>
+          <div class="inv-field inv-field--full">
+            <label for="pp-note">Note</label>
+            <input
+              id="pp-note"
+              placeholder="Optional internal note"
+              [value]="payment().note"
+              (input)="patchPayment({ note: $any($event.target).value })"
+            />
+          </div>
+        </div>
+      </section>
+
+      <div class="inv-drawer-actions">
+        <app-button size="sm" (click)="recordPayment()">
+          <svg lucideWallet [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+          Record payment
+        </app-button>
+        <app-button size="sm" variant="outline" (click)="payFull()">Pay balance</app-button>
+      </div>
+    } @else {
+      <p class="pp-settled">
+        <svg lucideCheck [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
+        Account settled — no balance outstanding.
+      </p>
+    }
+  }
+</app-drawer>

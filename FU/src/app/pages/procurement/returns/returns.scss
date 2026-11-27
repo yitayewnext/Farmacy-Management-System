@@ -1,0 +1,36 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.inv-table th:last-child,
+.inv-table td:last-child {
+  text-align: right;
+}
+
+.proc-note {
+  margin: 12px 0 0;
+  padding: 11px 12px;
+  border: 1px dashed #e6ddcf;
+  border-radius: 11px;
+  background: #fffdf8;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.proc-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.proc-total strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 750;
+}

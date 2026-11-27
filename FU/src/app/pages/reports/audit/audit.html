@@ -1,0 +1,180 @@
+<section class="inv-page">
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Audit period">
+      @for (option of periodOptions; track option.value) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="period() === option.value"
+          [attr.aria-pressed]="period() === option.value"
+          (click)="setPeriod(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search audit trail"
+        placeholder="Actor, action, medicine, reference…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <app-button variant="outline" size="sm" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+  </div>
+
+  <div class="inv-chips" role="group" aria-label="Audit category">
+    <button
+      type="button"
+      class="inv-chip"
+      [class.inv-chip--active]="category() === 'all'"
+      [attr.aria-pressed]="category() === 'all'"
+      (click)="setCategory('all')"
+    >
+      All events <span class="inv-chip__count">{{ counts().all }}</span>
+    </button>
+    @for (option of categoryOptions; track option.value) {
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="category() === option.value"
+        [attr.aria-pressed]="category() === option.value"
+        (click)="setCategory(option.value)"
+      >
+        {{ option.label }} <span class="inv-chip__count">{{ counts()[option.value] }}</span>
+      </button>
+    }
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Activity trail</p>
+        <p class="inv-panel__meta">
+          Append-only record of controlled movements, price changes, write-offs and access
+          changes. Entries cannot be edited or deleted.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        {{ rows().length }} shown · {{ criticalCount() }} critical
+      </span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable aud-table">
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Actor</th>
+              <th scope="col">Action</th>
+              <th scope="col">Entity</th>
+              <th scope="col">Category</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of rows(); track entry.id) {
+              <tr tabindex="0" (click)="view(entry)" (keydown.enter)="view(entry)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatStamp(entry.at) }}</strong>
+                    <small>{{ timeOf(entry.at) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ entry.actor }}</strong>
+                    <small>{{ entry.role }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ entry.action }}</strong>
+                    <small class="aud-detail">{{ entry.detail }}</small>
+                  </div>
+                </td>
+                <td>{{ entry.entity }}</td>
+                <td>
+                  <app-badge size="sm" variant="neutral">
+                    {{ categoryLabel(entry.category) }}
+                  </app-badge>
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="severityVariant(entry.severity)">
+                    {{ entry.severity }}
+                  </app-badge>
+                </td>
+                <td class="inv-mono">{{ entry.reference || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No audit entries match these filters.</p>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Audit record"
+  [title]="selected()?.action ?? 'Audit entry'"
+  [subtitle]="selected() ? formatStamp(selected()!.at) + ' · ' + timeOf(selected()!.at) : ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as entry) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon aud-icon">
+        <svg lucideFileClock [size]="20" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ entry.entity }}</h3>
+        <p>{{ entry.actor }} · {{ entry.role }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="severityVariant(entry.severity)">
+            {{ entry.severity }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">
+            {{ categoryLabel(entry.category) }}
+          </app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Event detail</h3></div>
+      <p class="aud-note">{{ entry.detail }}</p>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Attribution</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact"><dt>Recorded</dt><dd>{{ formatStamp(entry.at) }} · {{ timeOf(entry.at) }}</dd></div>
+        <div class="inv-fact"><dt>Actor</dt><dd>{{ entry.actor }}</dd></div>
+        <div class="inv-fact"><dt>Role</dt><dd>{{ entry.role }}</dd></div>
+        <div class="inv-fact"><dt>Reference</dt><dd>{{ entry.reference || '—' }}</dd></div>
+      </dl>
+    </section>
+
+    <p class="aud-seal">
+      Append-only entry · retained 5 years · available to EFDA inspectors on request.
+    </p>
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="secondary" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>

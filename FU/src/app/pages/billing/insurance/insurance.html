@@ -1,0 +1,457 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Insurance partners</p>
+        <p class="inv-panel__meta">
+          Payer contracts, default copay and settlement terms.
+        </p>
+      </div>
+      <app-button size="sm" variant="outline" (click)="openNewPayer()">
+        <svg lucidePlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+        Add partner
+      </app-button>
+    </div>
+
+    <div class="inv-table-wrap">
+      <table class="inv-table inv-table--hover ins-table">
+        <thead>
+          <tr>
+            <th scope="col">Partner</th>
+            <th scope="col">Contact</th>
+            <th scope="col">Copay</th>
+            <th scope="col">Settlement</th>
+            <th scope="col">Policies</th>
+            <th scope="col">Open claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (payer of store.payers(); track payer.id) {
+            <tr>
+              <td>
+                <div class="inv-med">
+                  <strong>{{ payer.name }}</strong>
+                  <small class="inv-mono">{{ payer.code }} · {{ payer.type }}</small>
+                </div>
+              </td>
+              <td>
+                <div class="inv-med">
+                  <strong>{{ payer.contactPerson }}</strong>
+                  <small>{{ payer.phone }}</small>
+                </div>
+              </td>
+              <td>{{ payer.defaultCopay }}%</td>
+              <td>{{ payer.settlementDays }} days</td>
+              <td>{{ payerPolicies(payer) }}</td>
+              <td>
+                <div class="inv-med">
+                  <strong>{{ formatMoney(payerReceivable(payer)) }}</strong>
+                  <small>{{ payerOpenClaims(payer) }} in progress</small>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Policy status">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="policyFilter() === 'all'"
+        [attr.aria-pressed]="policyFilter() === 'all'"
+        (click)="setPolicyFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (filter of policyFilters; track filter) {
+        @if (counts()[filter] > 0 || policyFilter() === filter) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="policyFilter() === filter"
+            [attr.aria-pressed]="policyFilter() === filter"
+            (click)="setPolicyFilter(filter)"
+          >
+            {{ filter }} <span class="inv-chip__count">{{ counts()[filter] }}</span>
+          </button>
+        }
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search policies"
+        placeholder="Policy, member, customer, payer…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} policies</span>
+    <app-button size="sm" (click)="openNewPolicy()">
+      <svg lucidePlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Add policy
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Policy verification queue</p>
+        <p class="inv-panel__meta">
+          Pending and expired policies are listed first — verify before billing.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} records</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable ins-table">
+          <thead>
+            <tr>
+              <th scope="col">Policy</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Payer</th>
+              <th scope="col">Copay</th>
+              <th scope="col">Coverage used</th>
+              <th scope="col">Valid until</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (policy of rows(); track policy.id) {
+              <tr tabindex="0" (click)="viewPolicy(policy)" (keydown.enter)="viewPolicy(policy)">
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ policy.number }}</strong>
+                    <small class="inv-mono">{{ policy.memberId }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ customerName(policy) }}</strong>
+                    <small class="inv-mono">{{ customerCode(policy) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ payerName(policy) }}</strong>
+                    <small>{{ policy.plan }}</small>
+                  </div>
+                </td>
+                <td>{{ policy.copay }}%</td>
+                <td>
+                  <div class="ins-usage">
+                    <div class="inv-meter">
+                      <span
+                        class="inv-meter__fill"
+                        [class.ins-fill--mid]="usageTone(policy) === 'mid'"
+                        [class.ins-fill--high]="usageTone(policy) === 'high'"
+                        [style.width.%]="usage(policy)"
+                      ></span>
+                    </div>
+                    <small>{{ usage(policy) }}%</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatDate(policy.validUntil) }}</strong>
+                    <small>{{ expiryHint(policy.validUntil) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="ins-status">
+                    <app-badge size="sm" [variant]="store.policyTone(status(policy))">
+                      {{ status(policy) }}
+                    </app-badge>
+                    @if (status(policy) !== 'Verified') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); quickVerify(policy)"
+                      >
+                        {{ status(policy) === 'Expired' ? 'Renew' : 'Verify' }}
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideIdCard [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No policies match</strong>
+        <span>Clear the search or status filter to see the queue.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selectedPolicy"
+  eyebrow="Insurance policy"
+  [title]="selectedPolicy?.number ?? 'Policy'"
+  [subtitle]="selectedPolicy ? selectedCustomer + ' · ' + selectedPayerName : ''"
+  size="md"
+  (closed)="closePolicy()"
+>
+  @if (selectedPolicy; as policy) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideShieldCheck [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ customerName(policy) }}</h3>
+        <p>{{ policy.plan }} · member {{ policy.memberId }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.policyTone(status(policy))">
+            {{ status(policy) }}
+          </app-badge>
+          <app-badge size="sm" variant="info">{{ policy.copay }}% copay</app-badge>
+          <app-badge size="sm" variant="neutral">{{ selectedPayerName }}</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Coverage</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Payer</dt>
+          <dd>{{ selectedPayerName }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Customer</dt>
+          <dd>{{ customerName(policy) }} · {{ customerCode(policy) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Used this year</dt>
+          <dd>
+            {{ formatMoney(policy.usedAmount) }} of {{ formatMoney(policy.annualLimit) }}
+            ({{ usage(policy) }}%)
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Valid until</dt>
+          <dd>{{ formatDate(policy.validUntil) }} · {{ expiryHint(policy.validUntil) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Last verified</dt>
+          <dd>{{ policy.verifiedAt ? formatStamp(policy.verifiedAt) : 'Never verified' }}</dd>
+        </div>
+      </dl>
+      @if (policy.note) {
+        <p class="ins-note">{{ policy.note }}</p>
+      }
+    </section>
+
+    @if (status(policy) !== 'Verified') {
+      <p class="ins-warn">
+        <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+        @if (status(policy) === 'Expired') {
+          Coverage lapsed — renew the policy before the next claim is raised, otherwise the payer
+          can reject the full amount.
+        } @else {
+          Eligibility is unconfirmed — verify with the payer before billing on this policy.
+        }
+      </p>
+    }
+
+    <div class="inv-drawer-actions">
+      @if (status(policy) !== 'Verified') {
+        <app-button size="md" (click)="verifySelected()">
+          {{ status(policy) === 'Expired' ? 'Renew for 12 months' : 'Verify policy' }}
+        </app-button>
+      }
+      <app-button size="md" variant="outline" (click)="startInvoice()">
+        New invoice for customer
+      </app-button>
+      <app-button size="md" variant="outline" (click)="closePolicy()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="policyOpen"
+  eyebrow="Policy intake"
+  title="Add policy"
+  subtitle="Record the member cover, then verify it before billing."
+  size="lg"
+  (closed)="closeNewPolicy()"
+>
+  <form (ngSubmit)="savePolicy()" novalidate>
+    @if (policySubmitted) {
+      <div class="inv-form-error" role="alert">
+        <span>Choose a customer and payer, add a plan and member ID, then set the valid-until date.</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="pol-customer">Customer<span class="inv-field__required">*</span></label>
+        <select
+          id="pol-customer"
+          name="customer"
+          [ngModel]="policyDraft.customerId"
+          (ngModelChange)="onPolicyCustomer($event)"
+        >
+          <option value="">Select customer…</option>
+          @for (account of store.accounts(); track account.id) {
+            <option [value]="account.id">{{ account.name }} · {{ account.code }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="pol-payer">Payer<span class="inv-field__required">*</span></label>
+        <select
+          id="pol-payer"
+          name="payer"
+          [ngModel]="policyDraft.payerId"
+          (ngModelChange)="onPolicyPayer($event)"
+        >
+          <option value="">Select payer…</option>
+          @for (payer of store.payers(); track payer.id) {
+            <option [value]="payer.id">{{ payer.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="pol-plan">Plan<span class="inv-field__required">*</span></label>
+        <input
+          id="pol-plan"
+          name="plan"
+          placeholder="e.g. Silver outpatient"
+          [(ngModel)]="policyDraft.plan"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="pol-member">Member ID<span class="inv-field__required">*</span></label>
+        <input
+          id="pol-member"
+          name="memberId"
+          placeholder="Payer member number"
+          [(ngModel)]="policyDraft.memberId"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="pol-copay">Copay %</label>
+        <input id="pol-copay" name="copay" type="number" min="0" max="100" [(ngModel)]="policyDraft.copay" />
+      </div>
+      <div class="inv-field">
+        <label for="pol-limit">Annual limit</label>
+        <input
+          id="pol-limit"
+          name="annualLimit"
+          type="number"
+          min="0"
+          step="1000"
+          [(ngModel)]="policyDraft.annualLimit"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="pol-valid">Valid until<span class="inv-field__required">*</span></label>
+        <input id="pol-valid" name="validUntil" type="date" [(ngModel)]="policyDraft.validUntil" />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="pol-note">Note</label>
+        <input
+          id="pol-note"
+          name="note"
+          placeholder="Scheme reference, exclusions…"
+          [(ngModel)]="policyDraft.note"
+        />
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">Add policy</app-button>
+      <app-button size="md" variant="outline" (click)="closeNewPolicy()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>
+
+<app-drawer
+  [open]="payerOpen"
+  eyebrow="Payer contract"
+  title="Add insurance partner"
+  subtitle="Record the contract defaults used when a policy is not on file."
+  size="md"
+  (closed)="closeNewPayer()"
+>
+  <form (ngSubmit)="savePayer()" novalidate>
+    @if (payerSubmitted) {
+      <div class="inv-form-error" role="alert">
+        <span>Partner name, contact person and phone are required.</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="pay-name">Partner name<span class="inv-field__required">*</span></label>
+        <input id="pay-name" name="name" placeholder="e.g. Nyala Insurance" [(ngModel)]="payerDraft.name" />
+      </div>
+      <div class="inv-field">
+        <label for="pay-type">Type</label>
+        <select id="pay-type" name="type" [(ngModel)]="payerDraft.type">
+          @for (type of payerTypes; track type) {
+            <option [value]="type">{{ type }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="pay-contact">Contact person<span class="inv-field__required">*</span></label>
+        <input id="pay-contact" name="contact" [(ngModel)]="payerDraft.contactPerson" />
+      </div>
+      <div class="inv-field">
+        <label for="pay-phone">Phone<span class="inv-field__required">*</span></label>
+        <input id="pay-phone" name="phone" placeholder="+251 …" [(ngModel)]="payerDraft.phone" />
+      </div>
+      <div class="inv-field">
+        <label for="pay-email">Email</label>
+        <input id="pay-email" name="email" type="email" placeholder="claims@payer.example" [(ngModel)]="payerDraft.email" />
+      </div>
+      <div class="inv-field">
+        <label for="pay-copay">Default copay %</label>
+        <input id="pay-copay" name="copay" type="number" min="0" max="100" [(ngModel)]="payerDraft.defaultCopay" />
+      </div>
+      <div class="inv-field">
+        <label for="pay-settle">Settlement days</label>
+        <input
+          id="pay-settle"
+          name="settlement"
+          type="number"
+          min="0"
+          [(ngModel)]="payerDraft.settlementDays"
+        />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="pay-notes">Notes</label>
+        <input id="pay-notes" name="notes" placeholder="Billing rules, batch schedule…" [(ngModel)]="payerDraft.notes" />
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">Add partner</app-button>
+      <app-button size="md" variant="outline" (click)="closeNewPayer()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

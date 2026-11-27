@@ -1,0 +1,625 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-segmented" role="group" aria-label="Prescription status">
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'all'"
+        [attr.aria-pressed]="statusFilter() === 'all'"
+        (click)="setStatusFilter('all')"
+      >
+        All · {{ counts().all }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'pending'"
+        [attr.aria-pressed]="statusFilter() === 'pending'"
+        (click)="setStatusFilter('pending')"
+      >
+        Waiting · {{ counts().pending }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'partial'"
+        [attr.aria-pressed]="statusFilter() === 'partial'"
+        (click)="setStatusFilter('partial')"
+      >
+        Partial · {{ counts().partial }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'dispensed'"
+        [attr.aria-pressed]="statusFilter() === 'dispensed'"
+        (click)="setStatusFilter('dispensed')"
+      >
+        Dispensed · {{ counts().dispensed }}
+      </button>
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search prescriptions"
+        placeholder="Rx number, patient, doctor or medicine…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">
+      {{ store.awaitingCount() + store.partialCount() }} awaiting dispensing
+    </span>
+    <app-button size="sm" (click)="openLog()">
+      <svg lucideClipboardPlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      New prescription
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Prescription log</p>
+        <p class="inv-panel__meta">
+          Scanned scripts, prescriber details and dispensing status.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} prescriptions</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Prescription</th>
+              <th scope="col">Patient</th>
+              <th scope="col">Prescriber</th>
+              <th scope="col">Items</th>
+              <th scope="col">Status</th>
+              <th scope="col">Source</th>
+              <th scope="col"><span class="inv-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (rx of rows(); track rx.id) {
+              <tr
+                tabindex="0"
+                (click)="view(rx)"
+                (keydown.enter)="view(rx)"
+              >
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ rx.number }}</strong>
+                    <small>{{ formatDate(rx.issuedAt) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ patientName(rx) }}</strong>
+                    <small>{{ patientCode(rx) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ doctorName(rx) }}</strong>
+                    <small>{{ doctorClinic(rx) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="disp-items">
+                    <span>
+                      {{ rx.lines.length }} medicine{{ rx.lines.length === 1 ? '' : 's' }} ·
+                      {{ store.rxUnits(rx) }} units
+                    </span>
+                    @if (controlledCount(rx) > 0) {
+                      <span class="disp-flag">
+                        <svg lucideShieldAlert [size]="11" [strokeWidth]="2.2" aria-hidden="true"></svg>
+                        Controlled
+                      </span>
+                    }
+                  </div>
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="store.statusVariant(rx.status)">
+                    {{ store.statusLabel(rx.status) }}
+                  </app-badge>
+                </td>
+                <td>
+                  @if (rx.uploadedFile) {
+                    <span class="disp-source">
+                      <svg lucideFileScan [size]="12" [strokeWidth]="2" aria-hidden="true"></svg>
+                      Scanned
+                    </span>
+                  } @else {
+                    <span class="inv-muted">Paperless</span>
+                  }
+                </td>
+                <td>
+                  <div class="inv-cell-actions">
+                    @if (rx.status === 'pending' || rx.status === 'partial') {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); openDispense(rx)"
+                      >
+                        Dispense
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="inv-link-btn"
+                      (click)="$event.stopPropagation(); view(rx)"
+                    >
+                      View
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideFileText [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No prescriptions match</strong>
+        <span>Clear the search or status filter to see the full log.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Prescription record"
+  [title]="selected()?.number ?? 'Prescription'"
+  [subtitle]="selected() ? patientName(selected()!) : ''"
+  size="lg"
+  (closed)="close()"
+>
+  @if (selected(); as rx) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideFileText [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ rx.number }}</h3>
+        <p>{{ patientName(rx) }} · {{ doctorName(rx) }} · {{ formatDate(rx.issuedAt) }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [dot]="true" [variant]="store.statusVariant(rx.status)">
+            {{ store.statusLabel(rx.status) }}
+          </app-badge>
+          @if (controlledCount(rx) > 0) {
+            <app-badge size="sm" variant="danger">Controlled</app-badge>
+          }
+          @if (rx.uploadedFile) {
+            <app-badge size="sm" variant="neutral">Scanned copy</app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    @if (warningsFor(rx).length > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Safety checks</h3>
+          <app-badge size="sm" variant="warning">
+            {{ warningsFor(rx).length }} flag{{ warningsFor(rx).length === 1 ? '' : 's' }}
+          </app-badge>
+        </div>
+        <ul class="disp-warnings">
+          @for (warning of warningsFor(rx); track warning.title) {
+            <li class="disp-warning" [class.disp-warning--danger]="warning.level === 'danger'">
+              <svg lucideAlertTriangle [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+              <div>
+                <strong>{{ warning.title }}</strong>
+                <span>{{ warning.detail }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Prescription details</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Patient</dt>
+          <dd>{{ patientName(rx) }} · {{ patientCode(rx) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Prescriber</dt>
+          <dd>{{ doctorName(rx) }} · {{ store.doctorById(rx.doctorId)?.license }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Clinic</dt>
+          <dd>{{ doctorClinic(rx) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Source document</dt>
+          <dd class="inv-mono">{{ rx.uploadedFile ?? 'Paperless entry' }}</dd>
+        </div>
+      </dl>
+      @if (rx.note) {
+        <p class="disp-note">{{ rx.note }}</p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Prescribed items</h3>
+        <span class="inv-muted">{{ store.rxUnits(rx) }} units</span>
+      </div>
+      <div class="inv-table-wrap">
+        <table class="inv-table">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col">Qty</th>
+              <th scope="col">Dose</th>
+              <th scope="col">Dispensed</th>
+              <th scope="col">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of rx.lines; track line.id) {
+              <tr>
+                <td>
+                  @if (store.inventory.medicineById(line.medicineId); as medicine) {
+                    <div class="inv-med">
+                      <strong>{{ medicine.brand }}</strong>
+                      <small>{{ medicine.generic }} · {{ medicine.strength }}</small>
+                    </div>
+                  } @else {
+                    <span class="inv-muted">Unknown medicine</span>
+                  }
+                </td>
+                <td>{{ line.qty }}</td>
+                <td><span class="disp-instruction">{{ line.instruction }}</span></td>
+                <td>
+                  <span class="inv-mono">{{ line.dispensedQty }}/{{ line.qty }}</span>
+                </td>
+                <td>
+                  {{ formatPrice(line.qty * (store.inventory.medicineById(line.medicineId)?.unitPrice ?? 0)) }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (shortagesFor(rx).length > 0) {
+      <p class="disp-stock-hint">
+        Insufficient batch stock for
+        @for (shortage of shortagesFor(rx); track shortage.line.id) {
+          <span>
+            {{ store.inventory.medicineById(shortage.line.medicineId)?.brand }}
+            ({{ shortage.missing }} short){{ $last ? '' : ', ' }}
+          </span>
+        }
+        — receive stock before dispensing.
+      </p>
+    }
+
+    <div class="inv-drawer-actions">
+      @if (rx.status === 'pending' || rx.status === 'partial') {
+        <app-button size="md" [disabled]="!store.canDispense(rx)" (click)="openDispense(rx)">
+          Dispense
+        </app-button>
+      }
+      @if (rx.status === 'pending') {
+        <app-button size="md" variant="outline" (click)="cancelPrescription(rx)">
+          Cancel prescription
+        </app-button>
+      }
+      @if (rx.status === 'dispensed') {
+        <app-button size="md" variant="outline" (click)="startReturn(rx)">
+          Log return
+        </app-button>
+      }
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="!!dispenseTarget()"
+  eyebrow="Dispensing check"
+  title="Dispense prescription"
+  subtitle="Allocate batches first-expiry-first and record the pharmacist release."
+  size="lg"
+  (closed)="closeDispense()"
+>
+  @if (dispenseTarget(); as rx) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideClipboardCheck [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ patientName(rx) }}</h3>
+        <p>{{ rx.number }} · {{ doctorName(rx) }} · {{ formatDate(rx.issuedAt) }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" variant="info">{{ store.statusLabel(rx.status) }}</app-badge>
+          @if (controlledCount(rx) > 0) {
+            <app-badge size="sm" variant="danger">Controlled release</app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    @if (dispenseWarnings(rx).length > 0) {
+      <ul class="disp-warnings">
+        @for (warning of dispenseWarnings(rx); track warning.title) {
+          <li class="disp-warning" [class.disp-warning--danger]="warning.level === 'danger'">
+            <svg lucideAlertTriangle [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+            <div>
+              <strong>{{ warning.title }}</strong>
+              <span>{{ warning.detail }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Release plan</h3>
+        <span class="inv-muted">First-expiry-first batches</span>
+      </div>
+      @for (line of rx.lines; track line.id) {
+        @if (store.outstandingQty(line) > 0) {
+          <div class="disp-release">
+            <div class="disp-release__head">
+              <strong>{{ store.inventory.medicineById(line.medicineId)?.brand }}</strong>
+              <span>{{ store.outstandingQty(line) }} of {{ line.qty }} units</span>
+            </div>
+            <p class="disp-release__instruction">{{ line.instruction }}</p>
+            <div class="disp-alloc-row">
+              @for (allocation of allocationFor(line); track allocation.batch.id) {
+                <span class="disp-alloc">
+                  <span class="inv-mono">{{ allocation.batch.batchNo }}</span>
+                  · {{ allocation.qty }} units · exp {{ formatDate(allocation.batch.expiry) }}
+                </span>
+              } @empty {
+                <span class="disp-alloc disp-alloc--empty">No usable batch stock</span>
+              }
+            </div>
+          </div>
+        }
+      }
+    </section>
+
+    @if (shortagesFor(rx).length > 0) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Batch stock is short for this prescription. Receive the missing stock before releasing.
+        </span>
+      </div>
+    }
+
+    <div class="inv-field">
+      <label for="disp-pharmacist">Dispensing pharmacist<span class="inv-field__required">*</span></label>
+      <select id="disp-pharmacist" name="pharmacist" [(ngModel)]="pharmacist">
+        @for (person of pharmacists; track person) {
+          <option [value]="person">{{ person }}</option>
+        }
+      </select>
+    </div>
+
+    @if (controlledCount(rx) > 0) {
+      <p class="disp-secure">
+        <svg lucideShieldAlert [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+        Controlled medicines in this prescription are written to the register with patient,
+        prescriber and pharmacist.
+      </p>
+    }
+
+    <p class="inv-field__hint">
+      Releasing deducts the allocated batches and increases dispensing history immediately.
+    </p>
+
+    <div class="inv-drawer-actions">
+      <app-button
+        size="md"
+        type="button"
+        [disabled]="!store.canDispense(rx)"
+        (click)="confirmDispense()"
+      >
+        Dispense &amp; record
+      </app-button>
+      <app-button size="md" variant="outline" (click)="closeDispense()">Cancel</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  eyebrow="Prescription intake"
+  title="Log prescription"
+  subtitle="Record the scanned script, prescriber and prescribed items."
+  size="lg"
+  (closed)="closeLog()"
+>
+  <form (ngSubmit)="savePrescription()" novalidate>
+    @if (newSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Select a patient and prescriber, then add at least one medicine with a quantity.
+          Each medicine can appear only once.
+        </span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="rx-patient">Patient<span class="inv-field__required">*</span></label>
+        <select id="rx-patient" name="patient" [(ngModel)]="draft.patientId">
+          <option value="">Select a patient…</option>
+          @for (patient of store.patients(); track patient.id) {
+            <option [value]="patient.id">{{ patient.name }} · {{ patient.code }} · {{ patient.age }}y</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="rx-doctor">Prescriber<span class="inv-field__required">*</span></label>
+        <select id="rx-doctor" name="doctor" [(ngModel)]="draft.doctorId">
+          <option value="">Select a doctor…</option>
+          @for (doctor of store.doctors(); track doctor.id) {
+            <option [value]="doctor.id">{{ doctor.name }} · {{ doctor.specialty }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="rx-issued">Issued date</label>
+        <input
+          id="rx-issued"
+          name="issuedAt"
+          type="date"
+          [max]="today"
+          [(ngModel)]="draft.issuedAt"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="rx-file">Scanned prescription</label>
+        <label class="disp-upload" for="rx-file">
+          <svg lucideUpload [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+          <span>{{ uploadName || 'Attach image or PDF' }}</span>
+        </label>
+        <input
+          id="rx-file"
+          class="inv-sr-only"
+          type="file"
+          accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf"
+          (change)="onFile($event)"
+        />
+        <p class="inv-field__hint">
+          {{ uploadName ? uploadName + ' attached' : 'Optional — the file name is stored with the log.' }}
+        </p>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="rx-note">Note</label>
+        <input
+          id="rx-note"
+          name="note"
+          placeholder="Prescriber instructions, follow-up, dispensing restrictions…"
+          [(ngModel)]="draft.note"
+        />
+      </div>
+    </div>
+
+    @if (draftWarnings.length > 0) {
+      <ul class="disp-warnings">
+        @for (warning of draftWarnings; track warning.title) {
+          <li class="disp-warning" [class.disp-warning--danger]="warning.level === 'danger'">
+            <svg lucideAlertTriangle [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+            <div>
+              <strong>{{ warning.title }}</strong>
+              <span>{{ warning.detail }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Prescribed items</h3>
+        <button type="button" class="inv-link-btn" (click)="addLine()">Add item</button>
+      </div>
+
+      @if (draft.lines.length > 0) {
+        <div class="disp-lines">
+          @for (line of draft.lines; track $index) {
+            <div class="disp-line">
+              <div class="disp-line__top">
+                <select
+                  [id]="'rx-line-med-' + $index"
+                  [name]="'rxLineMed' + $index"
+                  [attr.aria-label]="'Medicine for item ' + ($index + 1)"
+                  [(ngModel)]="line.medicineId"
+                >
+                  <option value="">Select medicine…</option>
+                  @for (medicine of store.inventory.medicines(); track medicine.id) {
+                    <option [value]="medicine.id">
+                      {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
+                    </option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  class="disp-line__remove"
+                  [attr.aria-label]="'Remove item ' + ($index + 1)"
+                  (click)="removeLine($index)"
+                >
+                  <svg lucideX [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+                </button>
+              </div>
+              <div class="disp-line__grid">
+                <div class="inv-field">
+                  <label [for]="'rx-line-qty-' + $index">Qty</label>
+                  <input
+                    [id]="'rx-line-qty-' + $index"
+                    [name]="'rxLineQty' + $index"
+                    type="number"
+                    min="1"
+                    step="1"
+                    [(ngModel)]="line.qty"
+                  />
+                </div>
+                <div class="inv-field">
+                  <label [for]="'rx-line-dose-' + $index">Dose instruction</label>
+                  <input
+                    [id]="'rx-line-dose-' + $index"
+                    [name]="'rxLineDose' + $index"
+                    placeholder="1 tablet twice daily · 10 days"
+                    [(ngModel)]="line.instruction"
+                  />
+                </div>
+              </div>
+              @if (line.medicineId && store.isControlled(line.medicineId)) {
+                <p class="disp-line__secure">
+                  <svg lucideShieldAlert [size]="12" [strokeWidth]="2.2" aria-hidden="true"></svg>
+                  {{ store.controlledSchedule(line.medicineId) }} · logged in the controlled register on dispensing
+                </p>
+              }
+            </div>
+          }
+        </div>
+
+        <p class="disp-total">
+          {{ draft.lines.length }} item{{ draft.lines.length === 1 ? '' : 's' }} · estimated
+          <strong>{{ formatMoney(draftTotal) }}</strong>
+          @if (draftControlled > 0) {
+            <span class="disp-total__secure">{{ draftControlled }} controlled</span>
+          }
+        </p>
+      } @else {
+        <div class="inv-empty">
+          <svg lucideFileText [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+          <strong>No items on this prescription</strong>
+          <span>Add the prescribed medicines with quantity and dose instructions.</span>
+        </div>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">Log prescription</app-button>
+      <app-button size="md" variant="outline" (click)="closeLog()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

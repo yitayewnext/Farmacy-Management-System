@@ -1,0 +1,523 @@
+<section class="inv-page">
+  @if (notice(); as note) {
+    <div
+      class="inv-flash"
+      [class.inv-flash--success]="note.tone === 'success'"
+      [class.inv-flash--danger]="note.tone === 'danger'"
+      role="status"
+    >
+      @if (note.tone === 'success') {
+        <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      } @else {
+        <svg lucideCircleAlert [size]="16" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      }
+      <span>{{ note.message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Filter locations by state">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'all'"
+        [attr.aria-pressed]="filter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All
+        <span class="inv-chip__count">{{ filterCount('all') }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'active'"
+        [attr.aria-pressed]="filter() === 'active'"
+        (click)="setFilter('active')"
+      >
+        Active
+        <span class="inv-chip__count">{{ filterCount('active') }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'opening-soon'"
+        [attr.aria-pressed]="filter() === 'opening-soon'"
+        (click)="setFilter('opening-soon')"
+      >
+        Opening soon
+        <span class="inv-chip__count">{{ filterCount('opening-soon') }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'paused'"
+        [attr.aria-pressed]="filter() === 'paused'"
+        (click)="setFilter('paused')"
+      >
+        Paused
+        <span class="inv-chip__count">{{ filterCount('paused') }}</span>
+      </button>
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+
+    <div class="loc-tools">
+      <div class="inv-search loc-search">
+        <svg lucideMapPin [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+        <input
+          type="search"
+          aria-label="Search locations"
+          placeholder="Branch, city or manager…"
+          [value]="query()"
+          (input)="setQuery($any($event.target).value)"
+        />
+      </div>
+
+      @if (canManage()) {
+        <app-button size="sm" (click)="openCreate()">
+          <svg lucidePlus [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
+          Add branch
+        </app-button>
+      }
+    </div>
+  </div>
+
+  @if (rows().length > 0) {
+    <div class="loc-grid">
+      @for (branch of rows(); track branch.id) {
+        <button type="button" class="loc-card" (click)="openDetail(branch)">
+          <div class="loc-card__head">
+            <span
+              class="loc-card__icon"
+              [class.loc-card__icon--warehouse]="branch.kind === 'warehouse'"
+            >
+              @if (branch.kind === 'warehouse') {
+                <svg lucideWarehouse [size]="18" [strokeWidth]="1.9" aria-hidden="true"></svg>
+              } @else {
+                <svg lucideBuilding2 [size]="18" [strokeWidth]="1.9" aria-hidden="true"></svg>
+              }
+            </span>
+            <div class="loc-card__id">
+              <strong>{{ branch.name }}</strong>
+              <small>{{ branch.code }} · {{ branch.city }}</small>
+            </div>
+            <app-badge size="sm" [variant]="stateTone(branch)">
+              {{ stateLabel(branch) }}
+            </app-badge>
+          </div>
+
+          <div class="loc-card__stats">
+            <div>
+              <span>SKUs</span>
+              <strong>{{ store.skuCountOf(branch.id) }}</strong>
+            </div>
+            <div>
+              <span>Units</span>
+              <strong>{{ units(branch.id) }}</strong>
+            </div>
+            <div>
+              <span>Stock value</span>
+              <strong>{{ formatMoney(store.stockValueOf(branch.id)) }}</strong>
+            </div>
+          </div>
+
+          <div class="loc-card__foot">
+            <span>{{ branch.manager }}</span>
+            @if (lowCount(branch.id) > 0) {
+              <span class="loc-card__low">{{ lowCount(branch.id) }} below par</span>
+            } @else {
+              <span class="loc-card__ok">At par</span>
+            }
+          </div>
+        </button>
+      }
+    </div>
+  } @else {
+    <div class="inv-empty">
+      <svg lucideMapPin [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+      <strong>No locations match</strong>
+      <span>Change the state filter or search term.</span>
+    </div>
+  }
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Branch replenishment watch</p>
+        <p class="inv-panel__meta">
+          Medicines at or below par across active branches — raise a requisition to replenish.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ shortageRows().length }} lines</span>
+    </div>
+
+    @if (shortageRows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable loc-table">
+          <thead>
+            <tr>
+              <th scope="col">Branch</th>
+              <th scope="col">Medicine</th>
+              <th scope="col" class="loc-num">On hand</th>
+              <th scope="col" class="loc-num">Par</th>
+              <th scope="col" class="loc-num">Shortfall</th>
+              <th scope="col">State</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of shortageRows(); track row.branch.id + row.line.medicineId) {
+              <tr
+                tabindex="0"
+                (click)="openDetail(row.branch)"
+                (keydown.enter)="openDetail(row.branch)"
+              >
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.branch.name }}</strong>
+                    <small>{{ row.branch.city }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine?.brand ?? 'Unknown item' }}</strong>
+                    <small>{{ row.medicine?.generic }} · {{ row.medicine?.strength }}</small>
+                  </div>
+                </td>
+                <td class="loc-num">{{ row.line.onHand }}</td>
+                <td class="loc-num">{{ row.line.reorderMin }}</td>
+                <td class="loc-num loc-short">{{ row.shortfall }}</td>
+                <td>
+                  <app-badge size="sm" [variant]="lineTone(row.line)">
+                    {{ lineLabel(row.line) }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">Every branch is at or above par.</p>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Location record"
+  [title]="selected()?.name ?? 'Location'"
+  [subtitle]="selected()?.code ?? ''"
+  (closed)="closeDetail()"
+>
+  @if (selected(); as branch) {
+    @if (notice(); as note) {
+      <div
+        class="inv-flash loc-drawer-flash"
+        [class.inv-flash--success]="note.tone === 'success'"
+        [class.inv-flash--danger]="note.tone === 'danger'"
+        role="status"
+      >
+        <span>{{ note.message }}</span>
+        <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+      </div>
+    }
+
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        @if (branch.kind === 'warehouse') {
+          <svg lucideWarehouse [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+        } @else {
+          <svg lucideBuilding2 [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+        }
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ branch.name }}</h3>
+        <p>{{ branch.address }} · {{ branch.city }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="stateTone(branch)">{{ stateLabel(branch) }}</app-badge>
+          <app-badge size="sm" variant="neutral">
+            {{ branch.kind === 'warehouse' ? 'Central warehouse' : 'Local branch' }}
+          </app-badge>
+          @if (lowCount(branch.id) > 0) {
+            <app-badge size="sm" variant="warning">
+              {{ lowCount(branch.id) }} below par
+            </app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Location details</h3>
+      </div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Manager</dt>
+          <dd>{{ branch.manager }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Phone</dt>
+          <dd>{{ branch.phone }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Opening hours</dt>
+          <dd>{{ branch.hours }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Licence</dt>
+          <dd>{{ branch.licenceNo }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Licence expiry</dt>
+          <dd>{{ formatDate(branch.licenceExpiry) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Stock value</dt>
+          <dd>{{ formatMoney(store.stockValueOf(branch.id)) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Units on hand</dt>
+          <dd>{{ units(branch.id) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>SKUs stocked</dt>
+          <dd>{{ store.skuCountOf(branch.id) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Stock on hand</h3>
+        <span class="inv-panel__meta">{{ stockRows().length }} lines</span>
+      </div>
+
+      @if (stockRows().length > 0) {
+        <div class="inv-table-wrap">
+          <table class="inv-table loc-table loc-stock-table">
+            <thead>
+              <tr>
+                <th scope="col">Medicine</th>
+                <th scope="col" class="loc-num">On hand</th>
+                <th scope="col" class="loc-num">Par</th>
+                <th scope="col">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of stockRows(); track line.medicineId) {
+                <tr>
+                  <td>
+                    <div class="inv-med">
+                      <strong>{{ store.medicineById(line.medicineId)?.brand ?? 'Unknown item' }}</strong>
+                      <small>
+                        {{ store.medicineById(line.medicineId)?.generic }} · {{ line.shelf }}
+                      </small>
+                      <small class="loc-batches">{{ batchSummary(line) }}</small>
+                    </div>
+                  </td>
+                  <td class="loc-num">{{ line.onHand }}</td>
+                  <td class="loc-num">{{ line.reorderMin }}</td>
+                  <td>
+                    <app-badge size="sm" [variant]="lineTone(line)">
+                      {{ lineLabel(line) }}
+                    </app-badge>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="inv-empty">No stock booked to this location yet.</p>
+      }
+    </section>
+
+    @if (pauseOpen()) {
+      <section class="inv-section loc-caution">
+        <div class="inv-section__head">
+          <h3>Pause this branch</h3>
+        </div>
+        <p class="loc-caution__text">
+          Paused branches stay on the network record but stop taking stock transfers and
+          requisitions. The reason is written to the audit trail.
+        </p>
+        <div class="inv-field">
+          <label for="loc-pause-reason">Reason</label>
+          <input
+            id="loc-pause-reason"
+            placeholder="Staffing gap, renovation, licence renewal…"
+            [value]="pauseReason()"
+            (input)="pauseReason.set($any($event.target).value)"
+          />
+        </div>
+        <div class="loc-caution__actions">
+          <app-button size="sm" variant="danger" (click)="confirmPause()">
+            Confirm pause
+          </app-button>
+          <app-button size="sm" variant="outline" (click)="cancelPause()">Cancel</app-button>
+        </div>
+      </section>
+    }
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="outline" (click)="closeDetail()">Close</app-button>
+      @if (canManage()) {
+        <app-button size="sm" variant="outline" (click)="openEdit(branch)">Edit details</app-button>
+        @if (branch.kind === 'branch' && branch.state === 'active') {
+          <app-button size="sm" variant="danger" (click)="startPause()">Pause branch</app-button>
+        }
+        @if (branch.kind === 'branch' && branch.state === 'paused') {
+          <app-button size="sm" (click)="resume(branch)">Resume branch</app-button>
+        }
+        @if (branch.kind === 'branch' && branch.state === 'opening-soon') {
+          <app-button size="sm" (click)="resume(branch)">Open branch</app-button>
+        }
+      }
+      @if (branch.kind === 'branch' && branch.state === 'active') {
+        <app-button size="sm" routerLink="/branches/requisitions">Request stock</app-button>
+      }
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="formOpen()"
+  eyebrow="Location record"
+  [title]="formTitle"
+  [subtitle]="
+    editingId()
+      ? 'Update contact, opening hours or licence details'
+      : 'Register a new pharmacy branch on the network'
+  "
+  (closed)="closeForm()"
+>
+  <form class="loc-form" (ngSubmit)="saveBranch()" novalidate>
+    @if (submitted() && !draftValid()) {
+      <p class="loc-warn" role="alert">Complete all required fields marked with *.</p>
+    }
+    @if (formError()) {
+      <div class="inv-form-error" role="alert">
+        <span>{{ formError() }}</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field inv-field--full">
+        <label for="loc-name">Branch name<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-name"
+          placeholder="e.g. Bole branch"
+          [value]="draft().name"
+          (input)="patchDraft({ name: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-code">Branch code<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-code"
+          placeholder="e.g. BR-05"
+          [value]="draft().code"
+          (input)="patchDraft({ code: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-city">City<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-city"
+          placeholder="e.g. Adama"
+          [value]="draft().city"
+          (input)="patchDraft({ city: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-manager">Branch manager<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-manager"
+          placeholder="Accountable pharmacist"
+          [value]="draft().manager"
+          (input)="patchDraft({ manager: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-phone">Phone<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-phone"
+          placeholder="+251 9…"
+          [value]="draft().phone"
+          (input)="patchDraft({ phone: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field inv-field--full">
+        <label for="loc-address">Address<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-address"
+          placeholder="Street, landmark or building"
+          [value]="draft().address"
+          (input)="patchDraft({ address: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-hours">Opening hours<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-hours"
+          placeholder="07:30 – 21:00"
+          [value]="draft().hours"
+          (input)="patchDraft({ hours: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-licence">Licence number<span class="inv-field__required">*</span></label>
+        <input
+          id="loc-licence"
+          placeholder="EFDA-PH-…"
+          [value]="draft().licenceNo"
+          (input)="patchDraft({ licenceNo: $any($event.target).value })"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="loc-licence-expiry">
+          Licence expiry<span class="inv-field__required">*</span>
+        </label>
+        <input
+          id="loc-licence-expiry"
+          type="date"
+          [value]="draft().licenceExpiry"
+          (input)="patchDraft({ licenceExpiry: $any($event.target).value })"
+        />
+      </div>
+
+      @if (!editingId()) {
+        <div class="inv-field">
+          <label for="loc-state">Opening state</label>
+          <select
+            id="loc-state"
+            [value]="draft().state"
+            (change)="patchDraft({ state: $any($event.target).value })"
+          >
+            <option value="active">Active now</option>
+            <option value="opening-soon">Opening soon</option>
+          </select>
+        </div>
+      }
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="sm">
+        {{ editingId() ? 'Save changes' : 'Add branch' }}
+      </app-button>
+      <app-button type="button" size="sm" variant="outline" (click)="closeForm()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

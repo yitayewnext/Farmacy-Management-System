@@ -1,0 +1,449 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Pharmacy operations</p>
+      <h1>Medicine &amp; inventory</h1>
+      <p class="inv-sub">Drug master, batch expiry and reorder control in one place.</p>
+    </div>
+
+    <div class="inv-header__actions">
+      <app-button variant="outline" size="md" (click)="openScan()">
+        <svg lucideScanBarcode [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+        Scan barcode
+      </app-button>
+      <app-button size="md" (click)="openAdd()">
+        <svg lucidePlus [size]="17" [strokeWidth]="2.4" aria-hidden="true"></svg>
+        Add medicine
+      </app-button>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon">
+        <svg lucidePill [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Medicines</p>
+        <p class="inv-kpi__value">{{ store.medicines().length }}</p>
+        <p class="inv-kpi__hint">{{ store.categoryCount() }} therapeutic classes</p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--info">
+        <svg lucideBoxes [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Units on hand</p>
+        <p class="inv-kpi__value">{{ formatUnits(store.totalUnits()) }}</p>
+        <p class="inv-kpi__hint">Stock value {{ formatMoney(store.stockValue()) }}</p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.criticalBatches().length > 0"
+        [class.inv-kpi__icon--danger]="store.expiredBatches().length > 0"
+      >
+        <svg lucideCalendarClock [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Expiring in 90 days</p>
+        <p class="inv-kpi__value">{{ store.expiringBatches().length }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.expiredBatches().length > 0"
+        >
+          {{ store.criticalBatches().length }} critical ·
+          {{ store.expiredBatches().length }} expired
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--danger]="store.outOfStockCount() > 0"
+      >
+        <svg lucideShoppingCart [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Need reorder</p>
+        <p class="inv-kpi__value">{{ store.reorderRows().length }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.outOfStockCount() > 0"
+        >
+          {{ store.outOfStockCount() }} out of stock
+        </p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Inventory sections">
+    <a
+      routerLink="catalog"
+      routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page"
+      class="inv-tab"
+    >
+      Drug catalog
+      <span class="inv-tab__count">{{ store.medicines().length }}</span>
+    </a>
+    <a
+      routerLink="batches"
+      routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page"
+      class="inv-tab"
+    >
+      Batches &amp; expiry
+      <span class="inv-tab__count">{{
+        store.expiringBatches().length + store.expiredBatches().length
+      }}</span>
+    </a>
+    <a
+      routerLink="reorder"
+      routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page"
+      class="inv-tab"
+    >
+      Stock &amp; reorder
+      <span class="inv-tab__count">{{ store.reorderRows().length }}</span>
+    </a>
+  </nav>
+
+  <router-outlet />
+
+  <app-drawer
+    [open]="addOpen"
+    eyebrow="Drug master"
+    title="Add medicine"
+    subtitle="Register a new drug with its clinical and stock details."
+    size="lg"
+    (closed)="closeAdd()"
+  >
+    <form class="inv-form-grid" (ngSubmit)="saveMedicine()" novalidate>
+      @if (addSubmitted && !draftValid) {
+        <div class="inv-form-error inv-field--full" role="alert">
+          <span>Please complete the required fields and check the reorder range.</span>
+        </div>
+      }
+
+      <div class="inv-field" [class.inv-field--invalid]="addSubmitted && !draft.generic.trim()">
+        <label for="med-generic">Generic name <span class="inv-field__required">*</span></label>
+        <input
+          id="med-generic"
+          name="generic"
+          type="text"
+          placeholder="e.g. Amoxicillin"
+          [(ngModel)]="draft.generic"
+        />
+        @if (addSubmitted && !draft.generic.trim()) {
+          <p class="inv-field__error">Generic name is required.</p>
+        }
+      </div>
+
+      <div class="inv-field" [class.inv-field--invalid]="addSubmitted && !draft.brand.trim()">
+        <label for="med-brand">Brand name <span class="inv-field__required">*</span></label>
+        <input
+          id="med-brand"
+          name="brand"
+          type="text"
+          placeholder="e.g. Amoxil"
+          [(ngModel)]="draft.brand"
+        />
+        @if (addSubmitted && !draft.brand.trim()) {
+          <p class="inv-field__error">Brand name is required.</p>
+        }
+      </div>
+
+      <div class="inv-field" [class.inv-field--invalid]="addSubmitted && !draft.strength.trim()">
+        <label for="med-strength">Strength <span class="inv-field__required">*</span></label>
+        <input
+          id="med-strength"
+          name="strength"
+          type="text"
+          placeholder="e.g. 500 mg"
+          [(ngModel)]="draft.strength"
+        />
+        @if (addSubmitted && !draft.strength.trim()) {
+          <p class="inv-field__error">Strength is required.</p>
+        }
+      </div>
+
+      <div class="inv-field">
+        <label for="med-form">Dosage form</label>
+        <select id="med-form" name="form" [(ngModel)]="draft.form">
+          @for (form of forms; track form) {
+            <option [ngValue]="form">{{ form }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label for="med-class">Therapeutic class</label>
+        <select id="med-class" name="category" [(ngModel)]="draft.category">
+          @for (item of classes; track item) {
+            <option [ngValue]="item">{{ item }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label id="med-schedule-label">Dispensing</label>
+        <div class="inv-segmented" role="group" aria-labelledby="med-schedule-label">
+          <button
+            type="button"
+            class="inv-segmented__option"
+            [class.inv-segmented__option--active]="draft.schedule === 'Rx'"
+            [attr.aria-pressed]="draft.schedule === 'Rx'"
+            (click)="draft.schedule = 'Rx'"
+          >
+            Rx only
+          </button>
+          <button
+            type="button"
+            class="inv-segmented__option"
+            [class.inv-segmented__option--active]="draft.schedule === 'OTC'"
+            [attr.aria-pressed]="draft.schedule === 'OTC'"
+            (click)="draft.schedule = 'OTC'"
+          >
+            OTC
+          </button>
+        </div>
+      </div>
+
+      <div class="inv-field">
+        <label for="med-barcode">Barcode / GTIN</label>
+        <input
+          id="med-barcode"
+          name="barcode"
+          type="text"
+          inputmode="numeric"
+          placeholder="Scan or generate"
+          [(ngModel)]="draft.barcode"
+        />
+        <button type="button" class="inv-link-btn inv-field__hint" (click)="generateCodes()">
+          Generate barcode &amp; SKU
+        </button>
+      </div>
+
+      <div class="inv-field">
+        <label for="med-sku">Internal SKU</label>
+        <input
+          id="med-sku"
+          name="sku"
+          type="text"
+          placeholder="e.g. AMX-500-CAP"
+          [(ngModel)]="draft.sku"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="med-onhand">Opening stock</label>
+        <input
+          id="med-onhand"
+          name="onHand"
+          type="number"
+          min="0"
+          step="1"
+          [(ngModel)]="draft.onHand"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="med-price">Unit price (Br)</label>
+        <input
+          id="med-price"
+          name="unitPrice"
+          type="number"
+          min="0"
+          step="0.01"
+          [(ngModel)]="draft.unitPrice"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="med-min">Reorder minimum</label>
+        <input
+          id="med-min"
+          name="reorderMin"
+          type="number"
+          min="0"
+          step="1"
+          [(ngModel)]="draft.reorderMin"
+        />
+      </div>
+
+      <div
+        class="inv-field"
+        [class.inv-field--invalid]="addSubmitted && draft.reorderMax <= draft.reorderMin"
+      >
+        <label for="med-max">Reorder maximum</label>
+        <input
+          id="med-max"
+          name="reorderMax"
+          type="number"
+          min="1"
+          step="1"
+          [(ngModel)]="draft.reorderMax"
+        />
+        @if (addSubmitted && draft.reorderMax <= draft.reorderMin) {
+          <p class="inv-field__error">Maximum must be above the minimum.</p>
+        }
+      </div>
+
+      <div class="inv-field">
+        <label for="med-supplier">Supplier</label>
+        <select id="med-supplier" name="supplier" [(ngModel)]="draft.supplier">
+          @for (supplier of suppliers; track supplier) {
+            <option [ngValue]="supplier">{{ supplier }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="inv-field">
+        <label for="med-lead">Lead time (days)</label>
+        <input
+          id="med-lead"
+          name="leadTimeDays"
+          type="number"
+          min="1"
+          step="1"
+          [(ngModel)]="draft.leadTimeDays"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="med-shelf">Shelf location</label>
+        <input
+          id="med-shelf"
+          name="shelf"
+          type="text"
+          placeholder="e.g. A-01 · Rack 2"
+          [(ngModel)]="draft.shelf"
+        />
+      </div>
+
+      <div class="inv-field">
+        <label for="med-storage">Storage conditions</label>
+        <input
+          id="med-storage"
+          name="storage"
+          type="text"
+          placeholder="e.g. 15–25 °C, dry"
+          [(ngModel)]="draft.storage"
+        />
+      </div>
+
+      <div class="inv-drawer-actions inv-field--full">
+        <app-button type="submit" size="md">Add medicine</app-button>
+        <app-button type="button" variant="outline" size="md" (click)="closeAdd()">
+          Cancel
+        </app-button>
+        <p class="inv-field__hint">
+          A batch can be added later from the batches tab. Fields marked
+          <span class="inv-field__required">*</span> are required.
+        </p>
+      </div>
+    </form>
+  </app-drawer>
+
+  <app-drawer
+    [open]="scanOpen"
+    eyebrow="Stock lookup"
+    title="Scan barcode"
+    subtitle="Use a handheld reader or type a GTIN / SKU to find a medicine."
+    size="sm"
+    (closed)="closeScan()"
+  >
+    <div class="inv-field">
+      <label for="scan-code">Barcode or SKU</label>
+      <input
+        #scanInput
+        id="scan-code"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder="Point scanner here…"
+        [(ngModel)]="scanValue"
+      />
+      <p class="inv-field__hint">Example: 8901234500055 or MET-850-TAB</p>
+    </div>
+
+    @if (scanValue.trim() && !scanResult) {
+      <div class="inv-flash inv-flash--danger" role="status">
+        <span>
+          No medicine matches <strong>{{ scanValue.trim() }}</strong>. Check the code or add the
+          product to the drug master.
+        </span>
+      </div>
+    }
+
+    @if (scanResult; as medicine) {
+      <div class="inv-scan-result" role="status">
+        <div class="inv-detail-head">
+          <span class="inv-detail-head__icon">
+            <svg lucidePill [size]="20" [strokeWidth]="2" aria-hidden="true"></svg>
+          </span>
+          <div class="inv-detail-head__body">
+            <h3>{{ medicine.brand }}</h3>
+            <p>{{ medicine.generic }} · {{ medicine.strength }} {{ medicine.form }}</p>
+            <div class="inv-tagrow">
+              <app-badge size="sm" [variant]="medicine.schedule === 'Rx' ? 'warning' : 'success'">
+                {{ medicine.schedule === 'Rx' ? 'Rx only' : 'OTC' }}
+              </app-badge>
+              <app-badge
+                size="sm"
+                [variant]="
+                  medicine.onHand <= 0
+                    ? 'danger'
+                    : medicine.onHand <= medicine.reorderMin
+                      ? 'warning'
+                      : 'success'
+                "
+              >
+                {{
+                  medicine.onHand <= 0
+                    ? 'Out of stock'
+                    : medicine.onHand <= medicine.reorderMin
+                      ? 'Low stock'
+                      : 'In stock'
+                }}
+              </app-badge>
+            </div>
+          </div>
+        </div>
+
+        <div class="inv-scan-result__row">
+          <span>On hand</span>
+          <strong>{{ formatUnits(medicine.onHand) }} units</strong>
+        </div>
+        <div class="inv-scan-result__row">
+          <span>Nearest expiry</span>
+          <strong>{{ scanNearestExpiry(medicine.id) }}</strong>
+        </div>
+        <div class="inv-scan-result__row">
+          <span>Shelf</span>
+          <strong>{{ medicine.shelf || 'Unassigned' }}</strong>
+        </div>
+        <div class="inv-scan-result__row">
+          <span>Unit price</span>
+          <strong>{{ formatPrice(medicine.unitPrice) }}</strong>
+        </div>
+      </div>
+    } @else if (!scanValue.trim()) {
+      <div class="inv-empty">
+        <svg lucidePackage [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>Ready to scan</strong>
+        <span>Nothing is dispensed from a scan yet — this is a read-only lookup.</span>
+      </div>
+    }
+  </app-drawer>
+
+  @if (toast) {
+    <div class="inv-toast" role="status" aria-live="polite">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ toast }}</span>
+    </div>
+  }
+</section>

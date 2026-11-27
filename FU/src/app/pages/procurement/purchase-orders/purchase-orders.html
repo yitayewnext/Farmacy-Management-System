@@ -1,0 +1,474 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-segmented" role="group" aria-label="Purchase order status">
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'all'"
+        [attr.aria-pressed]="statusFilter() === 'all'"
+        (click)="setStatusFilter('all')"
+      >
+        All · {{ store.orders().length }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'open'"
+        [attr.aria-pressed]="statusFilter() === 'open'"
+        (click)="setStatusFilter('open')"
+      >
+        Awaiting · {{ openCount() }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'received'"
+        [attr.aria-pressed]="statusFilter() === 'received'"
+        (click)="setStatusFilter('received')"
+      >
+        Received · {{ receivedCount() }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="statusFilter() === 'draft'"
+        [attr.aria-pressed]="statusFilter() === 'draft'"
+        (click)="setStatusFilter('draft')"
+      >
+        Draft · {{ draftCount() }}
+      </button>
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search purchase orders"
+        placeholder="PO number, supplier or buyer…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">
+      {{ formatMoney(store.incomingValue()) }} incoming
+    </span>
+    <app-button size="sm" (click)="openNew()">
+      <svg lucidePlus [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      New purchase order
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Purchase orders</p>
+        <p class="inv-panel__meta">
+          Orders raised to suppliers, tracked until every line is received.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} orders</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Order</th>
+              <th scope="col">Supplier</th>
+              <th scope="col">Items</th>
+              <th scope="col">Value</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="inv-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (order of rows(); track order.id) {
+              <tr
+                tabindex="0"
+                (click)="view(order)"
+                (keydown.enter)="view(order)"
+              >
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ order.number }}</strong>
+                    <small>Raised {{ formatDate(order.createdAt) }}</small>
+                  </div>
+                </td>
+                <td>{{ supplierName(order) }}</td>
+                <td>
+                  <span>{{ order.lines.length }} line{{ order.lines.length === 1 ? '' : 's' }}</span>
+                  <span class="inv-muted"> · {{ store.orderUnits(order) }} units</span>
+                </td>
+                <td>
+                  <strong>{{ formatMoney(store.orderTotal(order)) }}</strong>
+                  @if (order.status === 'partial') {
+                    <div class="inv-muted proc-sub">
+                      {{ formatMoney(store.orderReceivedTotal(order)) }} received
+                    </div>
+                  }
+                </td>
+                <td>
+                  <div class="proc-contact">
+                    <span class="proc-date">{{ formatDate(order.expectedAt) }}</span>
+                    <small
+                      [class.proc-overdue]="store.isOverdue(order)"
+                    >
+                      {{ expectedHint(order) }}
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  <app-badge size="sm" [dot]="true" [variant]="statusVariant(order)">
+                    {{ statusLabel(order) }}
+                  </app-badge>
+                </td>
+                <td>
+                  <div class="inv-cell-actions">
+                    @if (store.isOutstanding(order)) {
+                      <button
+                        type="button"
+                        class="inv-link-btn"
+                        (click)="$event.stopPropagation(); receive(order)"
+                      >
+                        Receive
+                      </button>
+                    }
+                    <button type="button" class="inv-link-btn" (click)="$event.stopPropagation(); view(order)">
+                      View
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideClipboardList [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No purchase orders match</strong>
+        <span>Adjust the status filter or search term.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Purchase order"
+  [title]="selected()?.number ?? 'Order'"
+  [subtitle]="selected() ? supplierName(selected()!) : ''"
+  size="lg"
+  (closed)="close()"
+>
+  @if (selected(); as order) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideClipboardList [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ order.number }}</h3>
+        <p>{{ supplierName(order) }} · raised {{ formatDate(order.createdAt) }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [dot]="true" [variant]="statusVariant(order)">
+            {{ statusLabel(order) }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">{{ order.lines.length }} lines</app-badge>
+          <app-badge size="sm" variant="neutral">
+            {{ formatMoney(store.orderTotal(order)) }}
+          </app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Order details</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Expected</dt>
+          <dd>{{ formatDate(order.expectedAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Delivery status</dt>
+          <dd>{{ expectedHint(order) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Raised by</dt>
+          <dd>{{ order.createdBy }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Received to date</dt>
+          <dd>
+            {{ store.orderUnits(order) - store.outstandingUnits(order) }} of
+            {{ store.orderUnits(order) }} units
+          </dd>
+        </div>
+      </dl>
+      @if (order.note) {
+        <p class="proc-note">{{ order.note }}</p>
+      }
+      @if (order.status === 'cancelled' && order.cancelledAt) {
+        <p class="proc-note">
+          Cancelled {{ formatDate(order.cancelledAt) }}
+          @if (order.cancelReason) {
+            — {{ order.cancelReason }}
+          }
+        </p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Order lines</h3></div>
+      <div class="inv-table-wrap">
+        <table class="inv-table">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col">Ordered</th>
+              <th scope="col">Received</th>
+              <th scope="col">Unit cost</th>
+              <th scope="col">Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of order.lines; track line.id) {
+              <tr>
+                <td>
+                  @if (inventory.medicineById(line.medicineId); as medicine) {
+                    <div class="inv-med">
+                      <strong>{{ medicine.brand }}</strong>
+                      <small>{{ medicine.generic }} · {{ medicine.strength }}</small>
+                    </div>
+                  } @else {
+                    <span class="inv-muted">Unknown medicine</span>
+                  }
+                </td>
+                <td>{{ line.orderedQty }}</td>
+                <td>
+                  <span [class.proc-overdue]="line.receivedQty < line.orderedQty">
+                    {{ line.receivedQty }}
+                  </span>
+                </td>
+                <td>{{ formatPrice(line.unitCost) }}</td>
+                <td>{{ formatMoney(line.orderedQty * line.unitCost) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (cancelOpen) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Cancel purchase order</h3></div>
+        <p class="proc-note">
+          Outstanding quantities stop being expected. Any stock already received stays on hand and
+          must be returned separately if it is no longer wanted.
+        </p>
+        <form (ngSubmit)="confirmCancel()" novalidate>
+          <div class="inv-field">
+            <label for="po-cancel-reason">Reason</label>
+            <input
+              id="po-cancel-reason"
+              name="cancelReason"
+              placeholder="Wrong supplier, duplicate order, price dispute…"
+              [(ngModel)]="cancelReason"
+            />
+          </div>
+          @if (cancelError) {
+            <div class="inv-form-error" role="alert">
+              <span>{{ cancelError }}</span>
+            </div>
+          }
+          <div class="inv-drawer-actions">
+            <app-button size="sm" variant="danger" type="submit" [disabled]="!!cancelError">
+              Cancel purchase order
+            </app-button>
+            <app-button size="sm" variant="outline" (click)="closeCancel()">Keep order</app-button>
+          </div>
+        </form>
+      </section>
+    }
+
+    <div class="inv-drawer-actions">
+      @if (store.isOutstanding(order) && !cancelOpen) {
+        <app-button size="md" (click)="receive(order)">
+          <svg lucideTruck [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+          Receive delivery
+        </app-button>
+      }
+      @if (!store.cancelBlockReason(order) && !cancelOpen) {
+        <app-button size="md" variant="outline" (click)="requestCancel()">
+          <svg lucideX [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+          Cancel order
+        </app-button>
+      }
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  eyebrow="Procurement"
+  title="New purchase order"
+  subtitle="Raise an order and send it to the supplier for confirmation."
+  size="lg"
+  (closed)="closeNew()"
+>
+  <form (ngSubmit)="saveOrder()" novalidate>
+    @if (newSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Choose a supplier and add at least one line with a quantity. Each
+          medicine can appear only once.
+        </span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="po-supplier">
+          Supplier<span class="inv-field__required">*</span>
+        </label>
+        <select
+          id="po-supplier"
+          name="supplier"
+          [ngModel]="draft.supplierId"
+          (ngModelChange)="setSupplier($event)"
+        >
+          <option value="">Select a supplier…</option>
+          @for (supplier of store.activeSuppliers(); track supplier.id) {
+            <option [value]="supplier.id">{{ supplier.name }} · {{ supplier.terms }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="po-expected">Expected delivery</label>
+        <input
+          id="po-expected"
+          name="expectedAt"
+          type="date"
+          [(ngModel)]="draft.expectedAt"
+        />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="po-note">Note to supplier</label>
+        <input
+          id="po-note"
+          name="note"
+          placeholder="Delivery instructions, paperwork, cold-chain needs…"
+          [(ngModel)]="draft.note"
+        />
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Order lines</h3>
+        <div class="proc-inline-actions">
+          @if (suggestions.length > 0) {
+            <button type="button" class="inv-link-btn" (click)="applySuggestions()">
+              Use {{ suggestions.length }} reorder suggestion{{
+                suggestions.length === 1 ? '' : 's'
+              }}
+            </button>
+          }
+          <button type="button" class="inv-link-btn" (click)="addLine()">
+            Add line
+          </button>
+        </div>
+      </div>
+
+      @if (draft.lines.length > 0) {
+        <div class="proc-lines">
+          <div class="proc-lines__head" aria-hidden="true">
+            <span>Medicine</span>
+            <span>Qty</span>
+            <span>Unit cost</span>
+            <span>Line total</span>
+            <span></span>
+          </div>
+          @for (line of draft.lines; track $index) {
+            <div class="proc-line">
+              <select
+                [id]="'po-line-med-' + $index"
+                [name]="'poLineMed' + $index"
+                [attr.aria-label]="'Medicine for line ' + ($index + 1)"
+                [ngModel]="line.medicineId"
+                (ngModelChange)="setLineMedicine($index, $event)"
+              >
+                @for (medicine of inventory.medicines(); track medicine.id) {
+                  <option [value]="medicine.id">
+                    {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
+                  </option>
+                }
+              </select>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                [id]="'po-line-qty-' + $index"
+                [name]="'poLineQty' + $index"
+                [attr.aria-label]="'Quantity for line ' + ($index + 1)"
+                [(ngModel)]="line.orderedQty"
+              />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                [id]="'po-line-cost-' + $index"
+                [name]="'poLineCost' + $index"
+                [attr.aria-label]="'Unit cost for line ' + ($index + 1)"
+                [(ngModel)]="line.unitCost"
+              />
+              <span class="proc-line__total">
+                {{ formatMoney(lineTotal(line)) }}
+              </span>
+              <button
+                type="button"
+                class="proc-line__remove"
+                [attr.aria-label]="'Remove line ' + ($index + 1)"
+                (click)="removeLine($index)"
+              >
+                <svg lucideX [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+              </button>
+            </div>
+          }
+        </div>
+        <p class="proc-total">
+          Order total
+          <strong>{{ formatMoney(draftTotal) }}</strong>
+        </p>
+      } @else {
+        <div class="inv-empty">
+          <svg lucidePackageSearch [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+          <strong>No order lines yet</strong>
+          <span>
+            Add a line manually or pull in the reorder suggestions for this
+            supplier.
+          </span>
+        </div>
+      }
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">Raise purchase order</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeNew()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

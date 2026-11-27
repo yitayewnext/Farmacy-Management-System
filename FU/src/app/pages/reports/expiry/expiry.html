@@ -1,0 +1,221 @@
+<section class="inv-page">
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Report period">
+      @for (option of periods; track option.days) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="period() === option.days"
+          [attr.aria-pressed]="period() === option.days"
+          (click)="setPeriod(option.days)"
+        >
+          {{ option.label }}
+        </button>
+      }
+    </div>
+    <span class="inv-toolbar__spacer"></span>
+    <app-button variant="outline" size="sm" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+    <span class="inv-toolbar__note">Write-offs valued at cost</span>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Loss by category</p>
+        <p class="inv-panel__meta">
+          Written-off stock in the period plus current at-risk exposure.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ categories().length }} categories</span>
+    </div>
+
+    @if (categories().length > 0) {
+      <div class="exp-cats">
+        @for (row of categories(); track row.category) {
+          <div class="exp-cat">
+            <div class="exp-cat__head">
+              <strong>{{ row.category }}</strong>
+              <span>{{ formatMoney(row.writeOffValue) }} written off</span>
+            </div>
+            <div class="inv-meter">
+              <span class="inv-meter__fill" [style.width.%]="exposureWidth(row)"></span>
+            </div>
+            <div class="exp-cat__foot">
+              <span>{{ formatMoney(row.atRiskValue) }} at risk</span>
+              <span>{{ row.writeOffUnits + row.atRiskUnits }} units</span>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="inv-empty">No expiry loss in this period.</p>
+    }
+  </article>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Write-off ledger</p>
+        <p class="inv-panel__meta">Expired stock removed from the shelf in the period.</p>
+      </div>
+      <span class="inv-panel__meta">
+        {{ writeOffs().length }} entries · {{ formatMoney(totalWriteOff()) }}
+      </span>
+    </div>
+
+    @if (writeOffs().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table exp-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Batch</th>
+              <th scope="col" class="exp-num">Qty</th>
+              <th scope="col" class="exp-num">Cost value</th>
+              <th scope="col">Logged by</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of writeOffs(); track row.id) {
+              <tr>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatStamp(row.loggedAt) }}</strong>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine?.brand ?? 'Unknown item' }}</strong>
+                    <small>
+                      {{ row.medicine?.generic }} · {{ row.medicine?.category }}
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ row.batchNo }}</strong>
+                    <small>{{ row.note }}</small>
+                  </div>
+                </td>
+                <td class="exp-num">{{ row.qty }}</td>
+                <td class="exp-num">
+                  <div class="inv-med exp-end">
+                    <strong>{{ formatMoney(row.value) }}</strong>
+                    <small>{{ formatPrice(row.value / row.qty) }} / unit</small>
+                  </div>
+                </td>
+                <td>{{ row.user }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No expiry write-offs in the last {{ periodLabel() }}.</p>
+    }
+  </article>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Expired &amp; at-risk stock</p>
+        <p class="inv-panel__meta">
+          Batches already expired or expiring within 30 days — act before they reach the
+          write-off ledger.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        {{ shelfRisk().length }} batches · {{ formatMoney(totalRisk()) }}
+      </span>
+    </div>
+
+    @if (disposeNotice()) {
+      <p class="exp-notice" role="status">{{ disposeNotice() }}</p>
+    }
+
+    @if (shelfRisk().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table exp-table">
+          <thead>
+            <tr>
+              <th scope="col">Batch</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Shelf</th>
+              <th scope="col">Expires</th>
+              <th scope="col" class="exp-num">Qty</th>
+              <th scope="col" class="exp-num">Value</th>
+              <th scope="col">State</th>
+              <th scope="col">Disposal</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of shelfRisk(); track row.batch.id) {
+              <tr>
+                <td class="inv-mono">{{ row.batch.batchNo }}</td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine?.brand ?? 'Unknown item' }}</strong>
+                    <small>{{ row.medicine?.generic }}</small>
+                  </div>
+                </td>
+                <td>{{ row.batch.location }}</td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatDate(row.batch.expiry) }}</strong>
+                    <small>{{ expiryHint(row.batch.expiry) }}</small>
+                  </div>
+                </td>
+                <td class="exp-num">{{ row.batch.qty }}</td>
+                <td class="exp-num">{{ formatMoney(row.value) }}</td>
+                <td>
+                  <div class="inv-tagrow">
+                    <app-badge size="sm" [variant]="shelfTone(row)">
+                      {{ batchState(row) }}
+                    </app-badge>
+                    @if (row.batch.quarantined) {
+                      <app-badge size="sm" variant="neutral">Quarantined</app-badge>
+                    }
+                  </div>
+                </td>
+                <td>
+                  @if (isExpired(row)) {
+                    @if (disposeTarget() === row.batch.id) {
+                      <div class="exp-actions">
+                        <app-button
+                          size="sm"
+                          variant="danger"
+                          (click)="confirmDispose(row)"
+                        >
+                          Confirm write-off
+                        </app-button>
+                        <app-button size="sm" variant="outline" (click)="cancelDispose()">
+                          Cancel
+                        </app-button>
+                      </div>
+                    } @else {
+                      <app-button
+                        size="sm"
+                        variant="outline"
+                        (click)="requestDispose(row.batch.id)"
+                      >
+                        Dispose
+                      </app-button>
+                    }
+                  } @else {
+                    <span class="exp-muted">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">Nothing expiring within 30 days.</p>
+    }
+  </article>
+</section>

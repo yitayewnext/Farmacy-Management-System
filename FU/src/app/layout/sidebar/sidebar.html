@@ -1,0 +1,189 @@
+<aside class="sidebar">
+  <span class="sidebar__top-left" aria-hidden="true"></span>
+  <span class="sidebar__top-blob" aria-hidden="true">
+    <span class="sidebar__top-blob-shape"></span>
+    <span class="sidebar__top-blob-dot"></span>
+  </span>
+
+  <app-brand />
+
+  <nav class="sidebar__nav" (click)="linkActivated.emit()">
+    @if (can('home')) {
+      <a
+        routerLink="/home"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5H5a2 2 0 0 1-2-2v-8.5Z" />
+          <path class="sidebar__icon-cutout" d="M9 21v-7h6v7" />
+        </svg>
+        Home
+      </a>
+    }
+    @if (can('inventory')) {
+      <a
+        routerLink="/inventory"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+          <path class="sidebar__icon-lines" d="m8.5 8.5 7 7" />
+        </svg>
+        Inventory
+      </a>
+    }
+    @if (can('branches')) {
+      <a
+        routerLink="/branches"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 21V9.5L9 5v4h6V5l6 4.5V21h-7v-5h-4v5H3Z" />
+          <path class="sidebar__icon-lines" d="M6 12h2M6 16h2M16 12h2M16 16h2" />
+        </svg>
+        Branches
+      </a>
+    }
+    @if (can('procurement')) {
+      <a
+        routerLink="/procurement"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 6.5A1.5 1.5 0 0 1 3.5 5h9A1.5 1.5 0 0 1 14 6.5V8h3.2a1.5 1.5 0 0 1 1.25.67l2.3 3.45A1.5 1.5 0 0 1 21 13v4a1 1 0 0 1-1 1h-1.1a2.9 2.9 0 0 0-5.8 0H10.9a2.9 2.9 0 0 0-5.8 0H3a1 1 0 0 1-1-1V6.5Z" />
+          <circle class="sidebar__icon-cutout" cx="8" cy="18.2" r="1.9" />
+          <circle class="sidebar__icon-cutout" cx="16" cy="18.2" r="1.9" />
+        </svg>
+        Procurement
+      </a>
+    }
+    @if (can('dispensing')) {
+      <a
+        routerLink="/dispensing"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 2.5h6a1 1 0 0 1 1 1v2.2a1 1 0 0 1-.3.7l-.7.7a1 1 0 0 0-.3.7V19a2 2 0 0 1-2 2h-2.4a2 2 0 0 1-2-2V8.1a1 1 0 0 0-.3-.7l-.7-.7a1 1 0 0 1-.3-.7V3.5a1 1 0 0 1 1-1Z" />
+          <path class="sidebar__icon-lines" d="M12 12.6v4.6M9.7 14.9h4.6" />
+        </svg>
+        Dispensing
+      </a>
+    }
+    @if (can('billing')) {
+      <a
+        routerLink="/billing"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v18l-2.5-1.7L14 21l-2-1.7L9.9 21l-2.5-1.7L5 21V3Z" />
+          <path class="sidebar__icon-lines" d="M8.5 7.5h7M8.5 11h7M8.5 14.5h4" />
+        </svg>
+        Billing
+      </a>
+    }
+    @if (can('staff')) {
+      <a
+        routerLink="/staff"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+          <circle class="sidebar__icon-cutout" cx="8.2" cy="9.4" r="2.6" />
+          <path class="sidebar__icon-cutout" d="M4.6 16.6a3.6 3.6 0 0 1 7.2 0Z" />
+          <path class="sidebar__icon-lines" d="M14.4 8.6h4.8M14.4 12h4.8M14.4 15.4h3" />
+        </svg>
+        Staff
+      </a>
+    }
+    @if (can('analytics')) {
+      <a
+        routerLink="/analytics"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z" />
+          <path class="sidebar__icon-baseline" d="M2 22h20" />
+        </svg>
+        Analytics
+      </a>
+    }
+    @if (can('reports')) {
+      <a
+        routerLink="/reports"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V9h5.5" />
+          <path class="sidebar__icon-cutout" d="M13 3.5V9h5.5Z" />
+          <path class="sidebar__icon-lines" d="M8 13h8M8 16h8" />
+        </svg>
+        Reports
+      </a>
+    }
+    @if (can('setting')) {
+      <a
+        routerLink="/setting"
+        routerLinkActive="sidebar__link--active" [ariaCurrentWhenActive]="true"
+        class="sidebar__link"
+      >
+        <svg class="sidebar__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19.14 12.94a7.5 7.5 0 0 0 0-1.88l2.03-1.58-2-3.46-2.39.96a7.5 7.5 0 0 0-1.63-.94L14.79 3h-4l-.36 2.54a7.5 7.5 0 0 0-1.63.94l-2.39-.96-2 3.46 2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58 2 3.46 2.39-.96a7.5 7.5 0 0 0 1.63-.94l.36 2.54h4l.36-2.54a7.5 7.5 0 0 0 1.63-.94l2.39.96 2-3.46-2.03-1.58Z" />
+          <circle class="sidebar__icon-cutout" cx="12" cy="12" r="3" />
+        </svg>
+        Setting
+      </a>
+    }
+  </nav>
+
+  <div class="sidebar__user-wrap">
+    @if (menuOpen()) {
+      <button
+        type="button"
+        class="sidebar__backdrop"
+        aria-label="Close user menu"
+        (click)="closeMenu()"
+      ></button>
+      <div class="sidebar__menu" role="menu">
+        <div class="sidebar__menu-head">
+          <strong>{{ member()?.name ?? user().name }}</strong>
+          <small>{{ member()?.email ?? user().email }}</small>
+        </div>
+        <button
+          type="button"
+          class="sidebar__menu-item"
+          role="menuitem"
+          (click)="logout()"
+        >
+          <svg lucideLogOut [size]="15"></svg>
+          Sign out
+        </button>
+      </div>
+    }
+
+    <button
+      type="button"
+      class="sidebar__user"
+      aria-haspopup="menu"
+      [attr.aria-expanded]="menuOpen()"
+      (click)="toggleMenu()"
+    >
+      <img [src]="user().avatar" [alt]="member()?.name ?? user().name" />
+      <span class="sidebar__user-details">
+        <span class="sidebar__user-row">
+          <strong>{{ member()?.name ?? user().name }}</strong>
+          <svg lucideChevronDown [size]="13" class="sidebar__user-chevron"></svg>
+        </span>
+        <small>{{ member()?.roleName ?? user().role }}</small>
+      </span>
+    </button>
+  </div>
+</aside>

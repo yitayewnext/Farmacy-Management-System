@@ -1,0 +1,100 @@
+<div class="gsearch">
+  <svg class="gsearch__icon" lucideSearch [size]="16" aria-hidden="true"></svg>
+
+  <input
+    #field
+    class="gsearch__input"
+    type="search"
+    role="combobox"
+    aria-label="Search patients, medicines, documents and more"
+    aria-autocomplete="list"
+    aria-controls="global-search-panel"
+    [attr.aria-expanded]="panelOpen()"
+    [attr.aria-activedescendant]="activeDescendant()"
+    [value]="query()"
+    placeholder="Search patients, medicines, invoices…"
+    autocomplete="off"
+    spellcheck="false"
+    (input)="onInput($any($event.target).value)"
+    (focus)="onFocus()"
+    (keydown)="onKeydown($event)"
+  />
+
+  @if (query()) {
+    <button
+      type="button"
+      class="gsearch__clear"
+      aria-label="Clear search"
+      (click)="clear()"
+    >
+      <svg lucideX [size]="14" aria-hidden="true"></svg>
+    </button>
+  } @else {
+    <kbd class="gsearch__kbd" aria-hidden="true">Ctrl K</kbd>
+  }
+
+  @if (panelOpen()) {
+    <div
+      class="gsearch__panel"
+      id="global-search-panel"
+      role="listbox"
+      aria-label="Search results"
+    >
+      @if (showHint()) {
+        <p class="gsearch__hint">
+          Search patients, prescriptions, medicines, suppliers, orders, invoices, claims,
+          accounts and branch movements. Type at least {{ minLength }} characters.
+        </p>
+      } @else if (!ready()) {
+        <p class="gsearch__hint">Preparing search…</p>
+      } @else if (noResults()) {
+        <div class="gsearch__empty">
+          <strong>No matches for "{{ query().trim() }}"</strong>
+          <span>Try a name, phone number, code, SKU or document number.</span>
+        </div>
+      } @else {
+        @for (group of groups(); track group.key) {
+          <div class="gsearch__group" role="group" [attr.aria-label]="group.label">
+            <p class="gsearch__group-label">
+              {{ group.label }}
+              <span>{{ group.results.length }}</span>
+            </p>
+
+            @for (result of group.results; track result.id) {
+              <button
+                type="button"
+                class="gsearch__result"
+                role="option"
+                [id]="resultDomId(result)"
+                [class.gsearch__result--active]="isActive(result)"
+                [attr.aria-selected]="isActive(result)"
+                (mousedown)="$event.preventDefault()"
+                (mousemove)="setActive(result)"
+                (click)="choose(result)"
+              >
+                <span class="gsearch__mono" [attr.data-group]="result.group">
+                  {{ monogram(result.group) }}
+                </span>
+                <span class="gsearch__text">
+                  <strong>{{ result.title }}</strong>
+                  <small>{{ result.subtitle }}</small>
+                </span>
+                @if (result.meta) {
+                  <span class="gsearch__meta" [attr.data-tone]="result.tone">
+                    {{ result.meta }}
+                  </span>
+                }
+              </button>
+            }
+          </div>
+        }
+      }
+
+      <div class="gsearch__footer" aria-hidden="true">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+        <span><kbd>↵</kbd> open</span>
+        <span><kbd>esc</kbd> close</span>
+      </div>
+    </div>
+  }
+</div>

@@ -1,0 +1,432 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Filter by role">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="roleFilter() === 'all'"
+        [attr.aria-pressed]="roleFilter() === 'all'"
+        (click)="setRoleFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (role of roles; track role) {
+        @if (counts()[role] > 0 || roleFilter() === role) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="roleFilter() === role"
+            [attr.aria-pressed]="roleFilter() === role"
+            [attr.title]="role"
+            (click)="setRoleFilter(role)"
+          >
+            {{ roleShort[role] }} <span class="inv-chip__count">{{ counts()[role] }}</span>
+          </button>
+        }
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search staff"
+        placeholder="Name, code, role, license…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <app-button size="sm" (click)="openAdd()">
+      <svg lucideUserPlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Add staff
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Staff directory</p>
+        <p class="inv-panel__meta">
+          Every account, the role it holds and the licence behind it.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} records</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable staff-table">
+          <thead>
+            <tr>
+              <th scope="col">Staff</th>
+              <th scope="col">Role</th>
+              <th scope="col">Licence</th>
+              <th scope="col">Last active</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (member of rows(); track member.id) {
+              <tr tabindex="0" (click)="view(member)" (keydown.enter)="view(member)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ member.name }}</strong>
+                    <small class="inv-mono">{{ member.code }} · {{ member.branch }}</small>
+                    <app-badge size="sm" [variant]="store.staffTone(member.status)">
+                      {{ member.status }}
+                    </app-badge>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ member.role }}</strong>
+                    <small>{{ store.roleByName(member.role)?.scope }}</small>
+                  </div>
+                </td>
+                <td>
+                  @if (member.licenseNumber) {
+                    <div class="inv-med">
+                      <strong class="inv-mono">{{ member.licenseNumber }}</strong>
+                      <small>
+                        expires {{ formatDate(member.licenseExpiresAt) }} ·
+                        {{ expiryHint(member.licenseExpiresAt) }}
+                      </small>
+                      <app-badge
+                        size="sm"
+                        [variant]="store.licenseTone(store.licenseState(member))"
+                      >
+                        {{ store.licenseState(member) }}
+                      </app-badge>
+                    </div>
+                  } @else {
+                    <span class="inv-muted">No professional licence</span>
+                  }
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>
+                      @if (member.lastActiveAt) {
+                        {{ formatStamp(member.lastActiveAt) }}
+                      } @else {
+                        Invite pending
+                      }
+                    </strong>
+                    <small>{{ member.pinSetAt ? 'PIN set' : 'PIN not set' }}</small>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideUsers [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No staff match</strong>
+        <span>Clear the search or role filter to see the full directory.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selectedMember"
+  eyebrow="Staff profile"
+  [title]="selectedMember?.name ?? 'Staff'"
+  [subtitle]="
+    selectedMember ? selectedMember.role + ' · ' + selectedMember.branch : ''
+  "
+  size="md"
+  (closed)="close()"
+>
+  @if (selectedMember; as member) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon staff-avatar">{{ initials(member.name) }}</span>
+      <div class="inv-detail-head__body">
+        <h3>{{ member.name }}</h3>
+        <p>{{ member.code }} · rank {{ selectedRoleRank }} · {{ permissionCount }} permissions</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.staffTone(member.status)">
+            {{ member.status }}
+          </app-badge>
+          @if (member.licenseNumber) {
+            <app-badge size="sm" [variant]="store.licenseTone(store.licenseState(member))">
+              Licence {{ store.licenseState(member).toLowerCase() }}
+            </app-badge>
+          }
+          @if (member.status === 'Invited') {
+            <app-badge size="sm" variant="warning">Onboarding</app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Account</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Phone</dt>
+          <dd>{{ member.phone }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Email</dt>
+          <dd>{{ member.email || '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Branch</dt>
+          <dd>{{ member.branch }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Started</dt>
+          <dd>{{ formatDate(member.startedAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Last active</dt>
+          <dd>
+            {{ member.lastActiveAt ? formatStamp(member.lastActiveAt) : 'Not signed in yet' }}
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Access PIN</dt>
+          <dd>
+            {{ member.pinSetAt ? 'Set ' + formatStamp(member.pinSetAt) : 'Not set — send invite' }}
+          </dd>
+        </div>
+      </dl>
+      @if (member.note) {
+        <p class="inv-muted staff-note">{{ member.note }}</p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Role &amp; access</h3>
+        <span class="inv-muted">{{ selectedScope }}</span>
+      </div>
+      <div class="inv-form-grid">
+        <div class="inv-field inv-field--full">
+          <label for="staff-role">Assigned role</label>
+          <select id="staff-role" [(ngModel)]="roleChoice">
+            @for (role of roles; track role) {
+              <option [value]="role">{{ role }}</option>
+            }
+          </select>
+          <p class="inv-field__hint">
+            Permission changes apply on the next request — no re-login needed.
+          </p>
+        </div>
+      </div>
+      <div class="inv-drawer-actions">
+        <app-button
+          size="sm"
+          [disabled]="member.role === roleChoice"
+          (click)="saveRole()"
+        >
+          Save role
+        </app-button>
+        @if (member.status === 'Active') {
+          <app-button size="sm" variant="danger" (click)="toggleStatus()">
+            <svg lucideShieldAlert [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+            Suspend access
+          </app-button>
+        } @else {
+          <app-button size="sm" variant="outline" (click)="toggleStatus()">
+            <svg lucideRefreshCw [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+            {{ member.status === 'Invited' ? 'Activate account' : 'Reactivate' }}
+          </app-button>
+        }
+      </div>
+    </section>
+
+    @if (member.licenseNumber) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Professional licence</h3></div>
+        <dl class="inv-facts">
+          <div class="inv-fact">
+            <dt>Licence number</dt>
+            <dd class="inv-mono">{{ member.licenseNumber }}</dd>
+          </div>
+          <div class="inv-fact">
+            <dt>Expires</dt>
+            <dd>
+              {{ formatDate(member.licenseExpiresAt) }}
+              <app-badge size="sm" [variant]="store.licenseTone(store.licenseState(member))">
+                {{ store.licenseState(member) }}
+              </app-badge>
+            </dd>
+          </div>
+          <div class="inv-fact">
+            <dt>Last verified</dt>
+            <dd>{{ member.licenseVerifiedAt ? formatStamp(member.licenseVerifiedAt) : '—' }}</dd>
+          </div>
+        </dl>
+        @if (store.licenseState(member) !== 'Valid') {
+          <p class="staff-warn" [class.staff-warn--danger]="store.licenseState(member) === 'Expired'">
+            <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+            @if (store.licenseState(member) === 'Expired') {
+              Licence expired ({{ expiryHint(member.licenseExpiresAt) }}) — dispensing must stay
+              blocked until it is renewed.
+            } @else {
+              Licence expires {{ expiryHint(member.licenseExpiresAt) }} — start the renewal now to
+              avoid a dispensing gap.
+            }
+          </p>
+        }
+        <div class="inv-drawer-actions">
+          <app-button size="sm" variant="outline" (click)="renew()">
+            <svg lucideBadgeCheck [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+            Renew 12 months
+          </app-button>
+        </div>
+      </section>
+    }
+
+    @if (selectedShifts.length > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Recent shifts</h3></div>
+        <ul class="staff-history">
+          @for (shift of selectedShifts; track shift.id) {
+            <li>
+              <span>
+                <strong class="inv-mono">{{ shift.number }}</strong>
+                <small>
+                  {{ formatStamp(shift.openedAt) }} · {{ shift.branch }} ·
+                  {{ formatMoney(store.shiftSales(shift)) }} sales
+                </small>
+              </span>
+              <span class="staff-history__end">
+                <app-badge size="sm" [variant]="store.shiftTone(store.shiftStatus(shift))">
+                  {{ store.shiftStatus(shift) }}
+                </app-badge>
+                @if (shift.closedAt) {
+                  <small
+                    [class.staff-loss]="shiftVariance(shift) < 0"
+                    [class.staff-gain]="shiftVariance(shift) > 0"
+                  >
+                    {{ signedMoney(shiftVariance(shift)) }}
+                  </small>
+                }
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="addOpen"
+  eyebrow="People &amp; accountability"
+  title="Add staff member"
+  subtitle="Create the account, assign the role and record the licence in one step."
+  size="lg"
+  (closed)="closeAdd()"
+>
+  <form (ngSubmit)="saveStaff()" novalidate>
+    @if (addSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>Enter the staff name and phone number before sending the invite.</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="staff-name">Full name<span class="inv-field__required">*</span></label>
+        <input
+          id="staff-name"
+          name="name"
+          placeholder="First name · family name"
+          [(ngModel)]="draft.name"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="staff-phone">Phone<span class="inv-field__required">*</span></label>
+        <input
+          id="staff-phone"
+          name="phone"
+          type="tel"
+          placeholder="+251 9…"
+          [(ngModel)]="draft.phone"
+        />
+        <p class="inv-field__hint">Used for the invite SMS and counter sign-in.</p>
+      </div>
+      <div class="inv-field">
+        <label for="staff-add-role">Role</label>
+        <select id="staff-add-role" name="role" [(ngModel)]="draft.role">
+          @for (role of roles; track role) {
+            <option [value]="role">{{ role }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="staff-branch">Branch</label>
+        <select id="staff-branch" name="branch" [(ngModel)]="draft.branch">
+          @for (branch of branches; track branch) {
+            <option [value]="branch">{{ branch }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="staff-email">Email</label>
+        <input
+          id="staff-email"
+          name="email"
+          type="email"
+          placeholder="name@ffs.et"
+          [(ngModel)]="draft.email"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="staff-license">Licence number</label>
+        <input
+          id="staff-license"
+          name="licenseNumber"
+          placeholder="PH-2026-00000"
+          [(ngModel)]="draft.licenseNumber"
+        />
+        <p class="inv-field__hint">Required for pharmacists; leave empty for store roles.</p>
+      </div>
+      <div class="inv-field">
+        <label for="staff-license-expiry">Licence expiry</label>
+        <input
+          id="staff-license-expiry"
+          name="licenseExpiresAt"
+          type="date"
+          [(ngModel)]="draft.licenseExpiresAt"
+        />
+        <p class="inv-field__hint">Defaults to 12 months from today when left empty.</p>
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="staff-add-note">Note</label>
+        <input
+          id="staff-add-note"
+          name="note"
+          placeholder="Counter assignment, supervision, handover…"
+          [(ngModel)]="draft.note"
+        />
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">
+        <svg lucideUserPlus [size]="15" [strokeWidth]="2.2" aria-hidden="true"></svg>
+        Create account
+      </app-button>
+      <app-button size="md" variant="outline" (click)="closeAdd()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

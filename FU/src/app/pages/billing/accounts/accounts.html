@@ -1,0 +1,557 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  @if (refills().length > 0) {
+    <article class="inv-panel">
+      <div class="inv-panel__head">
+        <div>
+          <p class="inv-panel__title">Refill reminders</p>
+          <p class="inv-panel__meta">Chronic therapies due within 7 days.</p>
+        </div>
+        <span class="inv-panel__meta">{{ refills().length }} due</span>
+      </div>
+      <div class="acc-reminders">
+        @for (med of refills(); track med.id) {
+          <button type="button" class="acc-refill" (click)="openRefill(med)">
+            <span class="acc-refill__icon">
+              <svg lucidePill [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+            </span>
+            <span class="acc-refill__body">
+              <strong>{{ medName(med) }}</strong>
+              <small>{{ refillCustomer(med) }} · {{ med.dose }}</small>
+            </span>
+            <app-badge size="sm" [variant]="store.refillTone(store.refillState(med))">
+              {{ store.refillHint(med) }}
+            </app-badge>
+          </button>
+        }
+      </div>
+    </article>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Account type">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="typeFilter() === 'all'"
+        [attr.aria-pressed]="typeFilter() === 'all'"
+        (click)="setTypeFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (type of accountTypes; track type) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="typeFilter() === type"
+          [attr.aria-pressed]="typeFilter() === type"
+          (click)="setTypeFilter(type)"
+        >
+          {{ type }} <span class="inv-chip__count">{{ counts()[type] }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search accounts"
+        placeholder="Name, account code, contact…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} accounts</span>
+    <app-button size="sm" variant="outline" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+    <app-button size="sm" (click)="openNew()">
+      <svg lucidePlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Add account
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Credit accounts</p>
+        <p class="inv-panel__meta">
+          Limits, balances and chronic refills for corporate and regular customers.
+        </p>
+      </div>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable acc-table">
+          <thead>
+            <tr>
+              <th scope="col">Account</th>
+              <th scope="col">Contact</th>
+              <th scope="col">Balance</th>
+              <th scope="col">Refills</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (account of rows(); track account.id) {
+              <tr tabindex="0" (click)="view(account)" (keydown.enter)="view(account)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ account.name }}</strong>
+                    <small class="inv-mono">{{ account.code }} · {{ account.type }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ account.contact }}</strong>
+                    <small>{{ account.phone }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="acc-balance">
+                    <div class="acc-balance__value">
+                      <strong>{{ formatMoney(account.balance) }}</strong>
+                      <small>of {{ formatMoney(account.creditLimit) }}</small>
+                    </div>
+                    <div class="acc-balance__meter">
+                      <div class="inv-meter">
+                        <span
+                          class="inv-meter__fill"
+                          [class.acc-fill--near]="creditState(account) === 'near'"
+                          [class.acc-fill--over]="creditState(account) === 'over'"
+                          [style.width.%]="usedPercent(account)"
+                        ></span>
+                      </div>
+                      <small>{{ usedPercent(account) }}%</small>
+                    </div>
+                    <small class="acc-balance__hint">
+                      {{ formatMoney(availableCredit(account)) }} free
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  @if (nextRefillFor(account); as next) {
+                    <div class="acc-refill-cell">
+                      <strong>{{ chronicCount(account) }} tracked</strong>
+                      <small>{{ medName(next) }} · {{ store.refillHint(next) }}</small>
+                    </div>
+                  } @else {
+                    <span class="inv-muted">—</span>
+                  }
+                </td>
+                <td class="acc-status">
+                  <app-badge size="sm" [variant]="store.creditTone(creditState(account))">
+                    {{ stateLabel(account) }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideCreditCard [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No accounts match</strong>
+        <span>Clear the search or type filter to see the full ledger.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selectedAccount"
+  eyebrow="Credit account"
+  [title]="selectedAccount?.name ?? 'Account'"
+  [subtitle]="selectedAccount ? selectedAccount.code + ' · ' + selectedAccount.type : ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selectedAccount; as account) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideCreditCard [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ formatMoney(account.balance) }}</h3>
+        <p>balance of {{ formatMoney(account.creditLimit) }} limit</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.creditTone(selectedState)">
+            {{ stateLabel(account) }}
+          </app-badge>
+          <app-badge size="sm" variant="neutral">{{ account.termsDays }} day terms</app-badge>
+          <app-badge size="sm" variant="info">{{ chronicCount(account) }} refills</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Credit</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Credit limit</dt>
+          <dd>{{ formatMoney(account.creditLimit) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Available</dt>
+          <dd>{{ formatMoney(selectedAvailable) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Open invoices</dt>
+          <dd>{{ formatMoney(openInvoiceBalance) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Contact</dt>
+          <dd>{{ account.contact }} · {{ account.phone }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Opened</dt>
+          <dd>{{ formatStamp(account.openedAt) }}</dd>
+        </div>
+        @if (account.notes) {
+          <div class="inv-fact">
+            <dt>Notes</dt>
+            <dd>{{ account.notes }}</dd>
+          </div>
+        }
+      </dl>
+
+      <div class="acc-meter">
+        <div class="inv-meter">
+          <span
+            class="inv-meter__fill"
+            [class.acc-fill--near]="selectedState === 'near'"
+            [class.acc-fill--over]="selectedState === 'over'"
+            [style.width.%]="selectedUsedPercent"
+          ></span>
+        </div>
+        <small>{{ selectedUsedPercent }}% of limit used · {{ formatMoney(selectedAvailable) }} available</small>
+      </div>
+
+      @if (selectedState === 'over') {
+        <p class="acc-warn acc-warn--danger">
+          <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+          Account is at or over its credit limit — new on-account charges are blocked until a
+          payment is received.
+        </p>
+      } @else if (selectedState === 'near') {
+        <p class="acc-warn">
+          <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+          80% or more of the credit limit is used — review the balance before charging another
+          invoice.
+        </p>
+      }
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Chronic medications</h3>
+        <button type="button" class="inv-link-btn" (click)="toggleChronic()">
+          {{ chronicOpen ? 'Cancel' : 'Add therapy' }}
+        </button>
+      </div>
+
+      @if (chronicMeds.length > 0) {
+        <ul class="acc-meds">
+          @for (med of chronicMeds; track med.id) {
+            <li>
+              <span class="acc-meds__body">
+                <strong>{{ medName(med) }}</strong>
+                <small>{{ medSub(med) }} · {{ med.dose }} · every {{ med.refillEveryDays }} days</small>
+              </span>
+              <span class="acc-meds__actions">
+                <app-badge size="sm" [variant]="store.refillTone(store.refillState(med))">
+                  {{ store.refillHint(med) }}
+                </app-badge>
+                <button type="button" class="inv-link-btn" (click)="markRefilled(med)">
+                  Mark refilled
+                </button>
+              </span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="acc-muted">No chronic therapy recorded for this account.</p>
+      }
+
+      @if (chronicOpen) {
+        <form class="acc-form" (ngSubmit)="saveChronic()" novalidate>
+          @if (chronicSubmitted && !chronicValid) {
+            <p class="acc-warn acc-warn--danger" role="alert">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              Choose a medicine, enter the dose, and keep refill frequency at 7 days or more.
+            </p>
+          }
+          <div class="inv-form-grid">
+            <div class="inv-field inv-field--full">
+              <label for="chm-med">Medicine<span class="inv-field__required">*</span></label>
+              <select id="chm-med" name="medicine" [(ngModel)]="chronicDraft.medicineId">
+                <option value="">Select medicine…</option>
+                @for (medicine of store.inventory.medicines(); track medicine.id) {
+                  <option [value]="medicine.id">
+                    {{ medicine.brand }} {{ medicine.strength }} · {{ medicine.generic }}
+                  </option>
+                }
+              </select>
+            </div>
+            <div class="inv-field">
+              <label for="chm-dose">Dose<span class="inv-field__required">*</span></label>
+              <input
+                id="chm-dose"
+                name="dose"
+                placeholder="e.g. 1 tablet daily"
+                [(ngModel)]="chronicDraft.dose"
+              />
+            </div>
+            <div class="inv-field">
+              <label for="chm-every">Refill every (days)</label>
+              <input
+                id="chm-every"
+                name="every"
+                type="number"
+                min="7"
+                [ngModel]="chronicDraft.refillEveryDays"
+                (ngModelChange)="onChronicRefillDays($event)"
+              />
+            </div>
+            <div class="inv-field">
+              <label for="chm-next">Next refill<span class="inv-field__required">*</span></label>
+              <input id="chm-next" name="next" type="date" [(ngModel)]="chronicDraft.nextRefill" />
+            </div>
+            <div class="inv-field">
+              <label for="chm-note">Note</label>
+              <input
+                id="chm-note"
+                name="note"
+                placeholder="Prescriber, target BP…"
+                [(ngModel)]="chronicDraft.note"
+              />
+            </div>
+          </div>
+          <div class="inv-drawer-actions">
+            <app-button size="sm" type="submit">Add therapy</app-button>
+            <app-button size="sm" variant="outline" (click)="toggleChronic()">Cancel</app-button>
+          </div>
+        </form>
+      }
+    </section>
+
+    @if (accountInvoices.length > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>On-account invoices</h3>
+          <span class="inv-muted">
+            {{ openInvoiceCount }} open · {{ formatMoney(openInvoiceBalance) }}
+          </span>
+        </div>
+        <ul class="acc-list">
+          @for (invoice of accountInvoices; track invoice.id) {
+            <li>
+              <span>
+                <strong>{{ invoice.number }} · {{ formatMoney(invoice.patientDue) }}</strong>
+                <small>
+                  {{ formatStamp(invoice.issuedAt) }} · {{ invoice.lines.length }} items ·
+                  {{ formatMoney(store.invoiceBalance(invoice)) }} open
+                </small>
+              </span>
+              <span class="acc-list__end">
+                <app-badge
+                  size="sm"
+                  [variant]="store.invoiceTone(store.invoiceStatus(invoice))"
+                >
+                  {{ invoiceStatus(invoice) }}
+                </app-badge>
+                <button type="button" class="inv-link-btn" (click)="openInvoice(invoice)">
+                  View
+                </button>
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (accountPayments.length > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Payments</h3></div>
+        <ul class="acc-list">
+          @for (payment of accountPayments; track payment.id) {
+            <li>
+              <span>
+                <strong>{{ formatMoney(payment.amount) }}</strong>
+                <small>
+                  {{ payment.method }} · {{ formatStamp(payment.receivedAt) }} ·
+                  {{ allocationLabel(payment) }}
+                </small>
+              </span>
+              <span class="acc-list__end">
+                <span class="inv-mono">{{ payment.number }}</span>
+                <button type="button" class="inv-link-btn" (click)="printReceipt(payment)">
+                  Receipt
+                </button>
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (paymentBalance > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Record payment</h3>
+          <span class="inv-muted">{{ formatMoney(paymentBalance) }} outstanding</span>
+        </div>
+        <form (ngSubmit)="recordPayment()" novalidate>
+          <div class="inv-form-grid">
+            <div class="inv-field">
+              <label for="acc-pay-amount">Amount</label>
+              <input
+                id="acc-pay-amount"
+                name="amount"
+                type="number"
+                min="1"
+                [max]="paymentBalance"
+                [ngModel]="payment.amount"
+                (ngModelChange)="onPayAmount($event)"
+              />
+              <p class="inv-field__hint">
+                Maximum {{ formatMoney(paymentBalance) }} · settles the oldest invoice first
+              </p>
+            </div>
+            <div class="inv-field">
+              <label for="acc-pay-method">Method</label>
+              <select id="acc-pay-method" name="method" [(ngModel)]="payment.method">
+                @for (method of methods; track method) {
+                  <option [value]="method">{{ method }}</option>
+                }
+              </select>
+            </div>
+            <div class="inv-field inv-field--full">
+              <label for="acc-pay-note">Reference</label>
+              <input
+                id="acc-pay-note"
+                name="payNote"
+                placeholder="Receipt number, transfer reference…"
+                [(ngModel)]="payment.note"
+              />
+            </div>
+          </div>
+          <p class="inv-field__hint">
+            Receipt {{ store.nextReceiptNumber() }} will be issued from the configured numbering
+            series.
+          </p>
+          @if (paymentError) {
+            <p class="acc-warn acc-warn--danger" role="alert">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              Enter an amount between 1 and {{ formatMoney(paymentBalance) }}.
+            </p>
+          }
+          <div class="inv-drawer-actions">
+            <app-button size="sm" type="submit">Receive payment</app-button>
+            <app-button size="sm" variant="outline" (click)="newInvoice()">New invoice</app-button>
+          </div>
+        </form>
+      </section>
+    } @else {
+      <div class="inv-drawer-actions">
+        <app-button size="md" variant="outline" (click)="newInvoice()">
+          New invoice for account
+        </app-button>
+        <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+      </div>
+    }
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  eyebrow="Credit intake"
+  title="Add account"
+  subtitle="Set the limit and terms for a corporate client or regular patient."
+  size="md"
+  (closed)="closeNew()"
+>
+  <form (ngSubmit)="saveAccount()" novalidate>
+    @if (newSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>Account name and phone are required.</span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="acc-name">Account name<span class="inv-field__required">*</span></label>
+        <input
+          id="acc-name"
+          name="name"
+          placeholder="e.g. Blue Nile Trading"
+          [(ngModel)]="draft.name"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="acc-type">Type</label>
+        <select id="acc-type" name="type" [(ngModel)]="draft.type">
+          @for (type of accountTypes; track type) {
+            <option [value]="type">{{ type }}</option>
+          }
+        </select>
+      </div>
+      <div class="inv-field">
+        <label for="acc-contact">Contact person</label>
+        <input id="acc-contact" name="contact" [(ngModel)]="draft.contact" />
+      </div>
+      <div class="inv-field">
+        <label for="acc-phone">Phone<span class="inv-field__required">*</span></label>
+        <input id="acc-phone" name="phone" placeholder="+251 …" [(ngModel)]="draft.phone" />
+      </div>
+      <div class="inv-field">
+        <label for="acc-limit">Credit limit</label>
+        <input
+          id="acc-limit"
+          name="limit"
+          type="number"
+          min="0"
+          step="1000"
+          [(ngModel)]="draft.creditLimit"
+        />
+      </div>
+      <div class="inv-field">
+        <label for="acc-terms">Terms (days)</label>
+        <input
+          id="acc-terms"
+          name="terms"
+          type="number"
+          min="0"
+          [(ngModel)]="draft.termsDays"
+        />
+      </div>
+      <div class="inv-field inv-field--full">
+        <label for="acc-notes">Notes</label>
+        <input
+          id="acc-notes"
+          name="notes"
+          placeholder="Approval contact, billing cycle…"
+          [(ngModel)]="draft.notes"
+        />
+      </div>
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">Open account</app-button>
+      <app-button size="md" variant="outline" (click)="closeNew()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

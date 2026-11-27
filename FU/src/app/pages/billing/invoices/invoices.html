@@ -1,0 +1,641 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Invoice status">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="statusFilter() === 'all'"
+        [attr.aria-pressed]="statusFilter() === 'all'"
+        (click)="setStatusFilter('all')"
+      >
+        All <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (status of statusFilters; track status) {
+        @if (counts()[status] > 0 || statusFilter() === status) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="statusFilter() === status"
+            [attr.aria-pressed]="statusFilter() === status"
+            (click)="setStatusFilter(status)"
+          >
+            {{ status }} <span class="inv-chip__count">{{ counts()[status] }}</span>
+          </button>
+        }
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search invoices"
+        placeholder="Invoice, customer, payer…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">{{ rows().length }} invoices</span>
+    <app-button size="sm" variant="outline" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+    <app-button size="sm" (click)="openNew()">
+      <svg lucideReceipt [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      New invoice
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Counter invoices</p>
+        <p class="inv-panel__meta">
+          Payer coverage, customer balance and settlement state for every sale.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} records</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable bill-table">
+          <thead>
+            <tr>
+              <th scope="col">Invoice</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Payer</th>
+              <th scope="col" class="bill-num">Total</th>
+              <th scope="col" class="bill-num">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (invoice of rows(); track invoice.id) {
+              <tr tabindex="0" (click)="view(invoice)" (keydown.enter)="view(invoice)">
+                <td>
+                  <div class="inv-med">
+                    <strong class="inv-mono">{{ invoice.number }}</strong>
+                    <small>{{ formatStamp(invoice.issuedAt) }} · due {{ formatDate(invoice.dueAt) }}</small>
+                    <app-badge size="sm" [variant]="store.invoiceTone(statusLabel(invoice))">
+                      {{ statusLabel(invoice) }}
+                    </app-badge>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ invoice.customerName }}</strong>
+                    <small>{{ accountLabel(invoice) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ payerLabel(invoice) }}</strong>
+                    <small>
+                      @if (invoice.payerId) {
+                        {{ selectedCopayLabel(invoice) }}
+                      } @else {
+                        No coverage
+                      }
+                    </small>
+                  </div>
+                </td>
+                <td class="bill-num">
+                  <div class="inv-med bill-end">
+                    <strong>{{ formatMoney(invoice.subtotal) }}</strong>
+                    <small>{{ formatMoney(invoice.coverage) }} covered</small>
+                  </div>
+                </td>
+                <td class="bill-num">
+                  <div class="inv-med bill-end">
+                    <strong>{{ formatMoney(balance(invoice)) }}</strong>
+                    <small>
+                      @if (invoice.onAccount) {
+                        charged to account
+                      } @else {
+                        of {{ formatMoney(invoice.patientDue) }} due
+                      }
+                    </small>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucideWallet [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No invoices match</strong>
+        <span>Clear the search or status filter to see the full ledger.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selectedInvoice"
+  eyebrow="Invoice"
+  [title]="selectedInvoice?.number ?? 'Invoice'"
+  [subtitle]="
+    selectedInvoice
+      ? selectedInvoice.customerName + ' · ' + formatStamp(selectedInvoice.issuedAt)
+      : ''
+  "
+  size="md"
+  (closed)="close()"
+>
+  @if (selectedInvoice; as invoice) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucideReceipt [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ formatMoney(invoice.subtotal + invoice.tax) }}</h3>
+        <p>{{ invoice.lines.length }} items · {{ accountLabel(invoice) }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="store.invoiceTone(statusLabel(invoice))">
+            {{ statusLabel(invoice) }}
+          </app-badge>
+          @if (invoice.payerId) {
+            <app-badge size="sm" variant="info">{{ payerLabel(invoice) }}</app-badge>
+          } @else {
+            <app-badge size="sm" variant="neutral">Self-pay</app-badge>
+          }
+          @if (invoice.onAccount) {
+            <app-badge size="sm" variant="warning">On account</app-badge>
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Items</h3>
+        <span class="inv-muted">Due {{ formatDate(invoice.dueAt) }}</span>
+      </div>
+      <ul class="bill-lines">
+        @for (line of invoice.lines; track $index) {
+          <li class="bill-line">
+            <span class="bill-line__name">
+              {{ medicineFor(line) }}
+              <small>{{ medicineSub(line) }} · {{ line.qty }} × {{ formatPrice(line.unitPrice) }}</small>
+            </span>
+            <strong>{{ formatMoney(line.qty * line.unitPrice) }}</strong>
+          </li>
+        }
+      </ul>
+
+      <dl class="bill-totals">
+        <div>
+          <dt>Subtotal</dt>
+          <dd>{{ formatMoney(invoice.subtotal) }}</dd>
+        </div>
+        @if (invoice.tax > 0) {
+          <div>
+            <dt>VAT ({{ invoice.taxRate }}%)</dt>
+            <dd>{{ formatMoney(invoice.tax) }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Invoice total</dt>
+          <dd>{{ formatMoney(invoice.subtotal + invoice.tax) }}</dd>
+        </div>
+        @if (invoice.coverage > 0) {
+          <div>
+            <dt>Payer coverage ({{ selectedCopay }}%)</dt>
+            <dd class="bill-credit">− {{ formatMoney(invoice.coverage) }}</dd>
+          </div>
+        }
+        <div class="bill-totals__due">
+          <dt>Customer due</dt>
+          <dd>{{ formatMoney(invoice.patientDue) }}</dd>
+        </div>
+        <div>
+          <dt>Paid</dt>
+          <dd>{{ formatMoney(invoice.paid) }}</dd>
+        </div>
+        <div class="bill-totals__balance">
+          <dt>Balance</dt>
+          <dd>{{ formatMoney(balance(invoice)) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Payer &amp; claim</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Payer</dt>
+          <dd>{{ payerLabel(invoice) }}</dd>
+        </div>
+        @if (selectedPolicy; as policy) {
+          <div class="inv-fact">
+            <dt>Policy</dt>
+            <dd>
+              {{ policy.number }} · {{ policy.plan }}
+              <app-badge size="sm" [variant]="store.policyTone(store.policyStatus(policy))">
+                {{ store.policyStatus(policy) }}
+              </app-badge>
+            </dd>
+          </div>
+        }
+        <div class="inv-fact">
+          <dt>Claim</dt>
+          <dd>
+            @if (selectedClaim; as claim) {
+              <button type="button" class="inv-link-btn" (click)="openClaim(claim)">
+                {{ claim.number }} · {{ claim.status }}
+              </button>
+            } @else {
+              None — no payer coverage on this invoice
+            }
+          </dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Issued</dt>
+          <dd>{{ formatStamp(invoice.issuedAt) }}</dd>
+        </div>
+        @if (invoice.voidedAt) {
+          <div class="inv-fact">
+            <dt>Voided</dt>
+            <dd>{{ formatStamp(invoice.voidedAt) }}</dd>
+          </div>
+        }
+        @if (invoice.note) {
+          <div class="inv-fact">
+            <dt>Note</dt>
+            <dd>{{ invoice.note }}</dd>
+          </div>
+        }
+        @if (invoice.voidReason) {
+          <div class="inv-fact">
+            <dt>Void reason</dt>
+            <dd>{{ invoice.voidReason }}</dd>
+          </div>
+        }
+      </dl>
+      @if (selectedPolicy; as policy) {
+        @if (store.policyStatus(policy) !== 'Verified') {
+          <p class="bill-warn">
+            <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+            Policy is {{ store.policyStatus(policy).toLowerCase() }} — verify it before the claim is
+            submitted, otherwise the payer may reject coverage.
+          </p>
+        }
+      }
+    </section>
+
+    @if (selectedPayments.length > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Payments</h3></div>
+        <ul class="bill-history">
+          @for (item of selectedPayments; track item.id) {
+            <li>
+              <span>
+                <strong>{{ formatMoney(item.amount) }}</strong>
+                <small>{{ item.method }} · {{ formatStamp(item.receivedAt) }}</small>
+              </span>
+              <span class="bill-history__end">
+                <span class="inv-mono">{{ item.number }}</span>
+                <button type="button" class="inv-link-btn" (click)="printReceipt(item, invoice)">
+                  Receipt
+                </button>
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (!invoice.onAccount && paymentBalance > 0) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Record payment</h3>
+          <span class="inv-muted">{{ formatMoney(paymentBalance) }} outstanding</span>
+        </div>
+        <form (ngSubmit)="recordPayment()" novalidate>
+          <div class="inv-form-grid">
+            <div class="inv-field">
+              <label for="inv-pay-amount">Amount</label>
+              <input
+                id="inv-pay-amount"
+                name="amount"
+                type="number"
+                min="1"
+                [max]="paymentBalance"
+                [ngModel]="payment.amount"
+                (ngModelChange)="onPayAmount($event)"
+              />
+              <p class="inv-field__hint">Maximum {{ formatMoney(paymentBalance) }}</p>
+            </div>
+            <div class="inv-field">
+              <label for="inv-pay-method">Method</label>
+              <select id="inv-pay-method" name="method" [(ngModel)]="payment.method">
+                @for (method of methods; track method) {
+                  <option [value]="method">{{ method }}</option>
+                }
+              </select>
+            </div>
+            <div class="inv-field inv-field--full">
+              <label for="inv-pay-note">Reference</label>
+              <input
+                id="inv-pay-note"
+                name="payNote"
+                placeholder="Receipt number, transfer reference…"
+                [(ngModel)]="payment.note"
+              />
+            </div>
+          </div>
+          <p class="inv-field__hint">
+            Receipt {{ store.nextReceiptNumber() }} will be issued from the configured numbering
+            series.
+          </p>
+          @if (paymentError) {
+            <p class="bill-warn bill-warn--danger" role="alert">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              Enter an amount between 1 and {{ formatMoney(paymentBalance) }}.
+            </p>
+          }
+          <div class="inv-drawer-actions">
+            <app-button size="sm" type="submit">Receive payment</app-button>
+            <app-button size="sm" variant="outline" (click)="openNew(invoice.customerId ?? '')">
+              New invoice
+            </app-button>
+            <app-button size="sm" variant="outline" (click)="printInvoice(invoice)">
+              <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+              Print / PDF
+            </app-button>
+          </div>
+        </form>
+      </section>
+    } @else {
+      <div class="inv-drawer-actions">
+        <app-button size="md" variant="outline" (click)="openNew(invoice.customerId ?? '')">
+          New invoice for this customer
+        </app-button>
+        <app-button size="md" variant="outline" (click)="printInvoice(invoice)">
+          <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+          Print / PDF
+        </app-button>
+        <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+      </div>
+    }
+
+    @if (voidOpen) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Void invoice</h3>
+          <span class="inv-muted">Removes the sale from the books</span>
+        </div>
+        <p class="inv-field__hint">
+          Voiding returns the deducted stock to the recorded batches and reverses any account
+          charge or draft claim. Recorded payments must be refunded first.
+        </p>
+        <form (ngSubmit)="confirmVoid()" novalidate>
+          <div class="inv-field">
+            <label for="inv-void-reason">Reason</label>
+            <input
+              id="inv-void-reason"
+              name="voidReason"
+              placeholder="Wrong customer, pricing error, duplicate invoice…"
+              [(ngModel)]="voidReason"
+            />
+          </div>
+          @if (voidError) {
+            <p class="bill-warn bill-warn--danger" role="alert">
+              <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+              {{ voidError }}
+            </p>
+          }
+          <div class="inv-drawer-actions">
+            <app-button size="sm" variant="danger" type="submit" [disabled]="!!voidError">
+              Confirm void
+            </app-button>
+            <app-button size="sm" variant="outline" (click)="closeVoid()">Keep invoice</app-button>
+          </div>
+        </form>
+      </section>
+    } @else if (!invoice.voidedAt) {
+      <div class="inv-drawer-actions">
+        <app-button size="md" variant="outline" (click)="requestVoid()">Void invoice</app-button>
+      </div>
+    }
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="newOpen"
+  eyebrow="Counter billing"
+  title="New invoice"
+  subtitle="Price the sale, apply payer coverage and charge a credit account when allowed."
+  size="lg"
+  (closed)="closeNew()"
+>
+  <form (ngSubmit)="saveInvoice()" novalidate>
+    @if (newSubmitted && !draftValid) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Pick a customer or enter a walk-in name, add at least one medicine, and keep any
+          account charge within the available credit.
+        </span>
+      </div>
+    }
+
+    @if (newSubmitted && draftValid && stockShortages.length > 0) {
+      <div class="inv-form-error" role="alert">
+        <span>
+          Not enough sellable stock: {{ stockShortageLabel }}. Quarantined and expired batches
+          cannot be sold — receive fresh stock or reduce the quantity.
+        </span>
+      </div>
+    }
+
+    <div class="inv-form-grid">
+      <div class="inv-field">
+        <label for="inv-customer">Customer</label>
+        <select
+          id="inv-customer"
+          name="customer"
+          [ngModel]="draft.customerId"
+          (ngModelChange)="onCustomerChange($event)"
+        >
+          <option value="">Walk-in customer</option>
+          @for (account of store.accounts(); track account.id) {
+            <option [value]="account.id">{{ account.name }} · {{ account.code }}</option>
+          }
+        </select>
+      </div>
+
+      @if (!draft.customerId) {
+        <div class="inv-field">
+          <label for="inv-walkin">Walk-in name<span class="inv-field__required">*</span></label>
+          <input
+            id="inv-walkin"
+            name="walkIn"
+            placeholder="Customer name"
+            [ngModel]="draft.walkInName"
+            (ngModelChange)="onWalkInName($event)"
+          />
+        </div>
+      }
+
+      <div class="inv-field">
+        <label for="inv-payer">Insurance payer</label>
+        <select
+          id="inv-payer"
+          name="payer"
+          [ngModel]="draft.payerId"
+          (ngModelChange)="onPayerChange($event)"
+        >
+          <option value="">Self-pay — no coverage</option>
+          @for (payer of store.payers(); track payer.id) {
+            <option [value]="payer.id">{{ payer.name }} · {{ payer.defaultCopay }}%</option>
+          }
+        </select>
+      </div>
+
+      @if (draft.payerId) {
+        <div class="inv-field">
+          <label for="inv-policy">Policy</label>
+          <select
+            id="inv-policy"
+            name="policy"
+            [ngModel]="draft.policyId"
+            (ngModelChange)="onPolicyChange($event)"
+          >
+            <option value="">No policy on file — {{ copayRate }}% payer default</option>
+            @for (policy of policyOptions; track policy.id) {
+              <option [value]="policy.id">
+                {{ policy.number }} · {{ policy.plan }} · {{ policy.copay }}%
+              </option>
+            }
+          </select>
+          <p class="inv-field__hint">Coverage is {{ copayRate }}% of the invoice total.</p>
+        </div>
+      }
+
+      @if (accountSelected; as account) {
+        @if (account.creditLimit > 0) {
+          <div class="inv-field inv-field--full">
+            <label>Credit account</label>
+            <label class="bill-check">
+              <input
+                type="checkbox"
+                name="onAccount"
+                [ngModel]="draft.onAccount"
+                (ngModelChange)="onAccountToggle($event)"
+              />
+              <span>
+                Charge {{ formatMoney(patientDue) }} to {{ account.code }} —
+                {{ formatMoney(remainingCredit) }} credit available
+              </span>
+            </label>
+            @if (patientDue > remainingCredit) {
+              <p class="bill-warn bill-warn--danger">
+                <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
+                This sale exceeds the available credit on {{ account.code }}. Take payment at the
+                counter or raise the limit first.
+              </p>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Items</h3>
+        <button type="button" class="inv-link-btn" (click)="addLine()">Add line</button>
+      </div>
+      <div class="bill-item-list">
+        @for (line of draft.lines; track $index) {
+          <div class="bill-item">
+            <select
+              [ngModel]="line.medicineId"
+              (ngModelChange)="onLineMedicine($index, $event)"
+              [ngModelOptions]="{ standalone: true }"
+              [attr.aria-label]="'Medicine for line ' + ($index + 1)"
+            >
+              <option value="">Select medicine…</option>
+              @for (medicine of store.inventory.medicines(); track medicine.id) {
+                <option [value]="medicine.id">
+                  {{ medicine.brand }} · {{ medicine.strength }} · {{ formatPrice(medicine.unitPrice) }}
+                </option>
+              }
+            </select>
+            <input
+              type="number"
+              min="1"
+              [ngModel]="line.qty"
+              (ngModelChange)="onLineQty($index, $event)"
+              [ngModelOptions]="{ standalone: true }"
+              [attr.aria-label]="'Quantity for line ' + ($index + 1)"
+            />
+            <span class="bill-item__total">{{ formatMoney(lineTotal(line)) }}</span>
+            <button
+              type="button"
+              class="inv-link-btn"
+              [disabled]="draft.lines.length === 1"
+              (click)="removeLine($index)"
+            >
+              Remove
+            </button>
+          </div>
+        }
+      </div>
+    </section>
+
+    <dl class="bill-totals">
+      <div>
+        <dt>Subtotal</dt>
+        <dd>{{ formatMoney(subtotal) }}</dd>
+      </div>
+      <div>
+        <dt>VAT ({{ vatRate }}%)</dt>
+        <dd>{{ formatMoney(vatAmount) }}</dd>
+      </div>
+      <div>
+        <dt>Invoice total</dt>
+        <dd>{{ formatMoney(invoiceTotal) }}</dd>
+      </div>
+      <div>
+        <dt>Payer coverage ({{ copayRate }}%)</dt>
+        <dd class="bill-credit">− {{ formatMoney(coverage) }}</dd>
+      </div>
+      <div class="bill-totals__balance">
+        <dt>Customer due</dt>
+        <dd>{{ formatMoney(patientDue) }}</dd>
+      </div>
+    </dl>
+
+    <p class="inv-field__hint">
+      Invoice number {{ store.nextInvoiceNumber() }} will be issued at the configured
+      {{ vatRate }}% VAT.
+    </p>
+
+    <div class="inv-field inv-field--full">
+      <label for="inv-note">Note</label>
+      <input
+        id="inv-note"
+        name="note"
+        placeholder="Prescription number, scheme reference…"
+        [(ngModel)]="draft.note"
+      />
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button size="md" type="submit">Create invoice</app-button>
+      <app-button size="md" variant="outline" (click)="closeNew()">Cancel</app-button>
+    </div>
+  </form>
+</app-drawer>

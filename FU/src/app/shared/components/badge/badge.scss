@@ -1,0 +1,59 @@
+:host {
+  display: inline-flex;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge--sm {
+  padding: 3px 12px;
+  font-size: 11px;
+}
+
+.badge--md {
+  padding: 5px 14px;
+  font-size: 12px;
+}
+
+.badge--success {
+  background: #bbf7d0;
+  color: #16a34a;
+}
+
+.badge--danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.badge--warning {
+  background: #fee8d1;
+  color: #9a4a06;
+}
+
+.badge--info {
+  background: #bae6fd;
+  color: #0284c7;
+}
+
+.badge--neutral {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.badge--primary {
+  background: var(--primary-light);
+  color: var(--primary-ink);
+}
+
+.badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}

@@ -1,0 +1,65 @@
+:host {
+  display: block;
+}
+
+.aud-table {
+  min-width: 900px;
+}
+
+.aud-table .inv-med {
+  min-width: 0;
+}
+
+.aud-table th,
+.aud-table td {
+  padding-inline: 10px;
+}
+
+.aud-num {
+  text-align: right;
+}
+
+.aud-move {
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.aud-move strong {
+  color: #2c2a26;
+  font-size: 12.5px;
+}
+
+.aud-icon {
+  background: #fde8e8;
+  color: #b91c1c;
+}
+
+.aud-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed #eadfcb;
+  border-radius: 10px;
+  background: #fffdf9;
+  color: #4a453d;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.aud-seal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding-top: 4px;
+  color: #8a8172;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .aud-table {
+    min-width: 900px;
+  }
+}

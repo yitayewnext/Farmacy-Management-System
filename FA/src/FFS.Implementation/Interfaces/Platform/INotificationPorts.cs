@@ -1,0 +1,84 @@
+using FFS.Infrastructure.Models.Core;
+
+namespace FFS.Implementation.Interfaces.Platform;
+
+public sealed record LowStockSignal(
+    Guid MedicineId,
+    string Generic,
+    string Brand,
+    string Strength,
+    int Units,
+    int ReorderMin,
+    int ReorderMax,
+    Guid? PreferredSupplierId,
+    string? SupplierName);
+
+public sealed record ExpirySignal(
+    Guid BatchId,
+    string BatchNo,
+    string Brand,
+    string Strength,
+    string Category,
+    string Location,
+    int QuantityOnHand,
+    DateOnly Expiry,
+    bool Quarantined);
+
+public sealed record ClaimSignal(
+    Guid ClaimId,
+    string Number,
+    string PayerName,
+    string CustomerName,
+    string Status,
+    decimal Claimed);
+
+public sealed record RequisitionSignal(
+    Guid RequisitionId,
+    string Number,
+    Guid BranchId,
+    string BranchName,
+    string RequestedByName,
+    string Urgency,
+    int LineCount,
+    DateTimeOffset CreatedAt);
+
+public interface INotificationFeedQuery
+{
+    Task<IReadOnlyList<LowStockSignal>> LowStockAsync(
+        Guid? branchId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ExpirySignal>> ExpiringAsync(
+        Guid? branchId,
+        DateOnly horizon,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ClaimSignal>> OpenClaimsAsync(
+        Guid? branchId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RequisitionSignal>> PendingRequisitionsAsync(
+        Guid? branchId,
+        CancellationToken cancellationToken = default);
+}
+
+public interface INotificationReadRepository
+{
+    Task<IReadOnlyCollection<string>> KeysAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyCollection<string>> ExistingKeysAsync(
+        Guid userId,
+        IReadOnlyCollection<string> keys,
+        CancellationToken cancellationToken = default);
+
+    Task<NotificationRead?> FindAsync(
+        Guid userId,
+        string notificationKey,
+        CancellationToken cancellationToken = default);
+
+    void AddRange(IEnumerable<NotificationRead> reads);
+
+    void Remove(NotificationRead read);
+}

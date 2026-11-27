@@ -1,0 +1,109 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">Pharmacy intelligence</p>
+      <h1>Reports &amp; analytics</h1>
+      <p class="inv-sub">
+        Expiry loss, stock movement, margins, controlled audits and batch recalls from live
+        pharmacy data.
+      </p>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--danger]="writeOffValue90 > 0"
+        [class.inv-kpi__icon--info]="writeOffValue90 === 0"
+      >
+        <svg lucideCalendar [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Expiry writes · 90d</p>
+        <p class="inv-kpi__value">{{ formatMoney(writeOffValue90) }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.expiryWriteOffs(90).length }} write-offs at cost
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--warning">
+        <svg lucideClock [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">At risk · 30 days</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.atRiskValue()) }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.expiredBatches().length > 0"
+        >
+          {{ store.atRiskBatches().length }} batches ·
+          {{ store.expiredBatches().length }} already expired
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.deadStockCount() > 0"
+      >
+        <svg lucideCoins [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Dead stock capital</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.deadStockCapital()) }}</p>
+        <p class="inv-kpi__hint">{{ store.deadStockCount() }} items with no sales in 90 days</p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--success">
+        <svg lucideChartNoAxesColumnIncreasing [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Gross margin · 90d</p>
+        <p class="inv-kpi__value">{{ marginPct }}</p>
+        <p class="inv-kpi__hint">
+          {{ formatMoney(store.marginSummary90().margin) }} on
+          {{ formatMoney(store.marginSummary90().revenue) }} revenue
+        </p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Reports">
+    <a routerLink="expiry" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Expiry loss
+      <span class="inv-tab__count">
+        {{ store.expiredBatches().length + store.atRiskBatches().length }}
+      </span>
+    </a>
+    <a routerLink="movement" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Stock movement
+      <span class="inv-tab__count">{{ store.deadStockCount() }}</span>
+    </a>
+    <a routerLink="margin" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Margins
+      <span class="inv-tab__count">{{ store.marginByCategory(90).length }}</span>
+    </a>
+    <a routerLink="controlled" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Controlled audit
+      <span class="inv-tab__count">{{ store.controlledRows().length }}</span>
+    </a>
+    <a routerLink="recall" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Batch recall
+      <span class="inv-tab__count">{{ store.soldBatchNumbers().length }}</span>
+    </a>
+    @if (auth.has('audit.export')) {
+      <a routerLink="audit" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+        Audit trail
+        <span class="inv-tab__count">{{ audit.total() }}</span>
+      </a>
+    }
+  </nav>
+
+  <router-outlet />
+</section>

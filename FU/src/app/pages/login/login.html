@@ -1,0 +1,172 @@
+<app-auth-layout
+  highlight="Account"
+  subtitle="smart insights, better decisions."
+  footerText="Don't have account"
+  footerLink="/signup"
+  footerLinkText="Sign Up →"
+>
+  <form class="login" (ngSubmit)="submit()">
+    <header class="login__header">
+      <h1>{{ step() === 'code' ? 'Two-step verification' : 'Welcome Back' }}</h1>
+      <p>
+        {{
+          step() === 'code'
+            ? 'Enter the code from your authenticator app to finish signing in.'
+            : 'Log in to your account to continue'
+        }}
+      </p>
+    </header>
+
+    @if (step() === 'credentials') {
+      @if (info()) {
+        <p class="login__info" role="status">{{ info() }}</p>
+      }
+
+      <app-input
+        label="Email address"
+        [labelHidden]="true"
+        type="email"
+        name="email"
+        placeholder="Enter your Email Address"
+        autocomplete="email"
+        [required]="true"
+        [hasPrefix]="true"
+        shape="md"
+        [(value)]="email"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="19"
+          height="19"
+          class="input-icon"
+          aria-hidden="true"
+        >
+          <path
+            d="M22 2L15 22L11 13L2 9L22 2Z"
+            fill="currentColor"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M22 2L11 13"
+            stroke="#ffffff"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+      </app-input>
+
+      <app-input
+        label="Password"
+        [labelHidden]="true"
+        type="password"
+        name="password"
+        placeholder="Enter your Password"
+        autocomplete="current-password"
+        [required]="true"
+        [hasPrefix]="true"
+        shape="md"
+        [(value)]="password"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="19"
+          height="19"
+          class="input-icon"
+          aria-hidden="true"
+        >
+          <!-- Arched Shackle -->
+          <path
+            d="M7 10.5V7a5 5 0 0 1 10 0v3.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+          <!-- Padlock Body -->
+          <rect
+            x="3.5"
+            y="10"
+            width="17"
+            height="11.5"
+            rx="2.8"
+            fill="currentColor"
+          />
+          <!-- 3 Password Dots inside body -->
+          <circle cx="8" cy="15.75" r="1.3" fill="#ffffff" />
+          <circle cx="12" cy="15.75" r="1.3" fill="#ffffff" />
+          <circle cx="16" cy="15.75" r="1.3" fill="#ffffff" />
+        </svg>
+      </app-input>
+
+      <div class="login__row">
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="remember" name="remember" />
+          <span class="checkmark"></span>
+          <span class="check__text">Remember me</span>
+        </label>
+        <a class="login__forgot" href="#" (click)="$event.preventDefault()">Forgot password?</a>
+      </div>
+
+      @if (error()) {
+        <p class="login__error" role="alert">{{ error() }}</p>
+      }
+
+      <app-button 
+        type="submit" 
+        size="lg" 
+        [fullWidth]="true" 
+        class="login__btn-submit"
+      >
+        Log in
+      </app-button>
+
+      <p class="login__signup">
+        Don’t have account
+        <a routerLink="/signup">Sign Up &rarr;</a>
+      </p>
+    }
+
+    @if (step() === 'code') {
+      @if (info()) {
+        <p class="login__info" role="status">{{ info() }}</p>
+      }
+
+      <app-input
+        label="Authentication code"
+        [labelHidden]="true"
+        type="text"
+        name="code"
+        placeholder="6-digit code"
+        autocomplete="one-time-code"
+        [required]="true"
+        shape="md"
+        [(value)]="code"
+      />
+
+      <p class="login__hint">
+        Lost your authenticator? Enter one of the recovery codes you saved when you turned on
+        two-step verification.
+      </p>
+
+      @if (error()) {
+        <p class="login__error" role="alert">{{ error() }}</p>
+      }
+
+      <app-button
+        type="submit"
+        size="lg"
+        [fullWidth]="true"
+        [loading]="verifying()"
+        class="login__btn-submit"
+      >
+        Verify code
+      </app-button>
+
+      <button type="button" class="login__back" (click)="backToCredentials()">
+        Use a different account
+      </button>
+    }
+  </form>
+</app-auth-layout>

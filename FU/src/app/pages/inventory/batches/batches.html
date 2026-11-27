@@ -1,0 +1,354 @@
+<section class="inv-page">
+  @if (notice(); as note) {
+    <div
+      class="inv-flash"
+      [class.inv-flash--success]="note.tone === 'success'"
+      role="status"
+    >
+      @if (note.tone === 'success') {
+        <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      } @else {
+        <svg lucideInfo [size]="16" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      }
+      <span>{{ note.message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Filter batches by expiry window">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'all'"
+        [attr.aria-pressed]="filter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All
+        <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === '30'"
+        [attr.aria-pressed]="filter() === '30'"
+        (click)="setFilter('30')"
+      >
+        ≤ 30 days
+        <span class="inv-chip__count">{{ counts().within30 }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === '60'"
+        [attr.aria-pressed]="filter() === '60'"
+        (click)="setFilter('60')"
+      >
+        ≤ 60 days
+        <span class="inv-chip__count">{{ counts().within60 }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === '90'"
+        [attr.aria-pressed]="filter() === '90'"
+        (click)="setFilter('90')"
+      >
+        ≤ 90 days
+        <span class="inv-chip__count">{{ counts().within90 }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'expired'"
+        [attr.aria-pressed]="filter() === 'expired'"
+        (click)="setFilter('expired')"
+      >
+        Expired
+        <span class="inv-chip__count">{{ counts().expired }}</span>
+      </button>
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="filter() === 'quarantined'"
+        [attr.aria-pressed]="filter() === 'quarantined'"
+        (click)="setFilter('quarantined')"
+      >
+        Quarantined
+        <span class="inv-chip__count">{{ counts().quarantined }}</span>
+      </button>
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+
+    <app-button size="sm" (click)="openReceive()">
+      <svg lucidePackagePlus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Receive batch
+    </app-button>
+  </div>
+
+  @if (reviewCount() > 0) {
+    <div class="inv-flash" role="status">
+      <svg lucideCircleAlert [size]="16" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      <span>
+        <strong>{{ reviewCount() }} batches need review.</strong>
+        FEFO releases the earliest expiry first — quarantine or dispose before dispensing.
+        {{ earliestLabel() }}
+      </span>
+    </div>
+  }
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">FEFO queue</p>
+        <p class="inv-panel__meta">
+          First expire, first out · {{ rows().length }} batches shown
+        </p>
+      </div>
+      <div class="inv-search batches__search">
+        <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+        <input
+          type="search"
+          aria-label="Search batches"
+          placeholder="Batch, medicine or shelf…"
+          [value]="query()"
+          (input)="setQuery($any($event.target).value)"
+        />
+      </div>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col">Batch</th>
+              <th scope="col">Expiry</th>
+              <th scope="col">Qty</th>
+              <th scope="col">Shelf</th>
+              <th scope="col">Status</th>
+              <th scope="col" aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (batch of rows(); track batch.id) {
+              <tr
+                tabindex="0"
+                [class.batches__row--expired]="stateOf(batch) === 'expired'"
+                (click)="openDetail(batch)"
+                (keydown.enter)="openDetail(batch)"
+              >
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ medicineOf(batch.medicineId)?.brand ?? 'Unknown' }}</strong>
+                    <small>{{ medicineOf(batch.medicineId)?.generic ?? 'Medicine removed' }}</small>
+                  </div>
+                </td>
+                <td><span class="inv-mono">{{ batch.batchNo }}</span></td>
+                <td>
+                  <div class="inv-expiry">
+                    <span>{{ formatDate(batch.expiry) }}</span>
+                    <small
+                      [class.inv-expiry__hint--danger]="daysUntil(batch.expiry) < 30"
+                    >
+                      {{ expiryHint(batch.expiry) }}
+                    </small>
+                  </div>
+                </td>
+                <td>
+                  <strong>{{ batch.qty }}</strong>
+                  <span class="inv-muted"> units</span>
+                </td>
+                <td>{{ batch.location }}</td>
+                <td>
+                  <app-badge size="sm" [variant]="stateVariant(batch)">
+                    {{ stateLabel(batch) }}
+                  </app-badge>
+                </td>
+                <td>
+                  <div class="inv-cell-actions">
+                    <button
+                      type="button"
+                      class="inv-link-btn"
+                      [disabled]="toggleDisabled(batch)"
+                      (click)="$event.stopPropagation(); toggleQuarantine(batch)"
+                    >
+                      {{ toggleLabel(batch) }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="inv-empty">
+        <svg lucidePackage [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>No batches in this window</strong>
+        <span>Change the expiry filter or receive a new batch.</span>
+      </div>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Batch record"
+  [title]="selectedTitle"
+  [subtitle]="selectedSubtitle"
+  (closed)="closeDetail()"
+>
+  @if (selected(); as batch) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon">
+        <svg lucidePackage [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ batch.batchNo }}</h3>
+        <p>{{ batch.location }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="stateVariant(batch)">{{ stateLabel(batch) }}</app-badge>
+          <app-badge size="sm" variant="neutral">{{ fefoPosition(batch) }} in FEFO</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
+        <h3>Batch details</h3>
+      </div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Medicine</dt>
+          <dd>{{ medicineOf(batch.medicineId)?.brand ?? '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Generic</dt>
+          <dd>{{ medicineOf(batch.medicineId)?.generic ?? '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Expiry</dt>
+          <dd>{{ formatDate(batch.expiry) }} · {{ expiryHint(batch.expiry) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Quantity</dt>
+          <dd>{{ batch.qty }} units</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Received</dt>
+          <dd>{{ formatDate(batch.received) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Supplier</dt>
+          <dd>{{ medicineOf(batch.medicineId)?.supplier ?? '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Storage</dt>
+          <dd>{{ medicineOf(batch.medicineId)?.storage ?? '—' }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Unit price</dt>
+          <dd>{{ formatPrice(medicineOf(batch.medicineId)?.unitPrice ?? 0) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="outline" (click)="closeDetail()">Close</app-button>
+      <app-button
+        size="sm"
+        [variant]="batch.quarantined ? 'secondary' : 'danger'"
+        [disabled]="toggleDisabled(batch)"
+        (click)="toggleQuarantine(batch)"
+      >
+        {{ toggleLabel(batch) }}
+      </app-button>
+    </div>
+  }
+</app-drawer>
+
+<app-drawer
+  [open]="receiveOpen"
+  eyebrow="Batch intake"
+  title="Receive batch"
+  subtitle="Book new stock with its batch number and expiry date."
+  size="sm"
+  (closed)="closeReceive()"
+>
+  <form class="batches__form" (ngSubmit)="saveBatch()" novalidate>
+    @if (receiveSubmitted && !batchValid) {
+      <div class="inv-form-error" role="alert">
+        <span>Choose a medicine, a future expiry date and a quantity above zero.</span>
+      </div>
+    }
+
+    <div class="inv-field">
+      <label for="batch-medicine">Medicine</label>
+      <select id="batch-medicine" name="medicineId" [(ngModel)]="draft.medicineId">
+        @for (medicine of store.medicines(); track medicine.id) {
+          <option [value]="medicine.id">
+            {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <div class="inv-field">
+      <label for="batch-no">Batch number</label>
+      <input
+        id="batch-no"
+        name="batchNo"
+        type="text"
+        placeholder="e.g. AMX-2505"
+        [(ngModel)]="draft.batchNo"
+      />
+    </div>
+
+    <div class="inv-field">
+      <label for="batch-expiry">Expiry date</label>
+      <input
+        id="batch-expiry"
+        name="expiry"
+        type="date"
+        [min]="today"
+        [(ngModel)]="draft.expiry"
+      />
+      @if (receiveSubmitted && draft.expiry && daysUntil(draft.expiry) < 0) {
+        <p class="inv-field__error">Expired stock cannot be received.</p>
+      }
+    </div>
+
+    <div class="inv-field">
+      <label for="batch-qty">Quantity</label>
+      <input
+        id="batch-qty"
+        name="qty"
+        type="number"
+        min="1"
+        step="1"
+        [(ngModel)]="draft.qty"
+      />
+    </div>
+
+    <div class="inv-field">
+      <label for="batch-location">Shelf location</label>
+      <input
+        id="batch-location"
+        name="location"
+        type="text"
+        placeholder="e.g. A-01 · Rack 2"
+        [(ngModel)]="draft.location"
+      />
+    </div>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">Receive batch</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeReceive()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

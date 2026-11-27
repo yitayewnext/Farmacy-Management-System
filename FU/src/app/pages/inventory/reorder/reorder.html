@@ -1,0 +1,336 @@
+<section class="inv-page">
+  @if (notice(); as note) {
+    <div
+      class="inv-flash"
+      [class.inv-flash--success]="note.tone === 'success'"
+      role="status"
+    >
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ note.message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-segmented reorder__scope" role="group" aria-label="Stock scope">
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="scope() === 'reorder'"
+        [attr.aria-pressed]="scope() === 'reorder'"
+        (click)="setScope('reorder')"
+      >
+        Needs reorder · {{ store.reorderRows().length }}
+      </button>
+      <button
+        type="button"
+        class="inv-segmented__option"
+        [class.inv-segmented__option--active]="scope() === 'all'"
+        [attr.aria-pressed]="scope() === 'all'"
+        (click)="setScope('all')"
+      >
+        All medicines · {{ store.medicines().length }}
+      </button>
+    </div>
+
+    <div class="inv-search reorder__search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search stock lines"
+        placeholder="Medicine, supplier or SKU…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <span class="inv-toolbar__note">
+      Suggested spend {{ formatMoney(suggestTotal()) }}
+    </span>
+    <app-button variant="outline" size="sm" (click)="openAdjust()">
+      <svg lucidePackageMinus [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      Log adjustment
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Reorder plan</p>
+        <p class="inv-panel__meta">
+          Suggested quantities refill each medicine to its reorder maximum.
+        </p>
+      </div>
+      <span class="inv-panel__meta">{{ rows().length }} lines</span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--selectable">
+          <thead>
+            <tr>
+              <th scope="col" class="reorder__check">
+                <input
+                  type="checkbox"
+                  class="inv-check"
+                  aria-label="Select all stock lines"
+                  [checked]="allSelected()"
+                  [indeterminate]="someSelected()"
+                  (change)="toggleAll()"
+                />
+              </th>
+              <th scope="col">Medicine</th>
+              <th scope="col">On hand</th>
+              <th scope="col">Reorder rule</th>
+              <th scope="col">Suggested qty</th>
+              <th scope="col">Est. cost</th>
+              <th scope="col">Supplier</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.medicine.id) {
+              <tr
+                tabindex="0"
+                [class.reorder__row--selected]="isSelected(row.medicine.id)"
+                (click)="toggleRow(row.medicine.id)"
+                (keydown.enter)="toggleRow(row.medicine.id)"
+                (keydown.space)="$event.preventDefault(); toggleRow(row.medicine.id)"
+              >
+                <td class="reorder__check" (click)="$event.stopPropagation()">
+                  <input
+                    type="checkbox"
+                    class="inv-check"
+                    [attr.aria-label]="'Select ' + row.medicine.brand"
+                    [checked]="isSelected(row.medicine.id)"
+                    (change)="toggleRow(row.medicine.id)"
+                  />
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine.brand }}</strong>
+                    <small>{{ row.medicine.generic }} · {{ row.medicine.strength }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-stock">
+                    <span class="inv-stock__value">
+                      {{ row.medicine.onHand }}
+                      <small>units</small>
+                    </span>
+                    <div class="inv-meter" aria-hidden="true">
+                      <div
+                        class="inv-meter__fill"
+                        [class.inv-meter__fill--low]="row.state === 'low'"
+                        [class.inv-meter__fill--out]="row.state === 'out'"
+                        [style.width.%]="meterWidth(row)"
+                      ></div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span class="inv-mono">
+                    {{ row.medicine.reorderMin }}–{{ row.medicine.reorderMax }}
+                  </span>
+                </td>
+                <td>
+                  <strong>{{ row.suggestedQty }}</strong>
+                  <span class="inv-muted"> units</span>
+                </td>
+                <td>{{ formatMoney(row.estimatedCost) }}</td>
+                <td>
+                  <div class="reorder__supplier">
+                    <span>{{ row.medicine.supplier }}</span>
+                    <small>{{ row.medicine.leadTimeDays }} day lead</small>
+                  </div>
+                </td>
+                <td>
+                  <app-badge size="sm" [dot]="true" [variant]="stateVariant(row)">
+                    {{ stateLabel(row) }}
+                  </app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (selectedCount() > 0) {
+        <div class="inv-bulkbar">
+          <p class="inv-bulkbar__info">
+            <strong>{{ selectedCount() }}</strong> selected · estimated
+            <strong>{{ formatMoney(selectedCost()) }}</strong>
+          </p>
+          <div class="inv-bulkbar__actions">
+            <app-button variant="ghost" size="sm" (click)="clearSelection()">Clear</app-button>
+            <app-button size="sm" (click)="generatePo()">
+              <svg lucideClipboardList [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+              Generate purchase order
+            </app-button>
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="inv-empty">
+        <svg lucideTruck [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
+        <strong>{{ scope() === 'reorder' ? 'Everything is above minimum' : 'No stock lines match' }}</strong>
+        <span>
+          {{
+            scope() === 'reorder'
+              ? 'No medicine has crossed its reorder threshold today.'
+              : 'Try a different search term.'
+          }}
+        </span>
+      </div>
+    }
+  </article>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Recent stock adjustments</p>
+        <p class="inv-panel__meta">Wastage and count corrections are kept for audit.</p>
+      </div>
+      <span class="inv-panel__meta">Last {{ recentAdjustments().length }} entries</span>
+    </div>
+
+    <div class="inv-table-wrap">
+      <table class="inv-table reorder__log">
+        <thead>
+          <tr>
+            <th scope="col">Logged</th>
+            <th scope="col">Medicine</th>
+            <th scope="col">Batch</th>
+            <th scope="col">Reason</th>
+            <th scope="col">Qty</th>
+            <th scope="col">By</th>
+            <th scope="col">Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (adjustment of recentAdjustments(); track adjustment.id) {
+            <tr>
+              <td class="reorder__stamp">{{ formatStamp(adjustment.loggedAt) }}</td>
+              <td>{{ medicineName(adjustment) }}</td>
+              <td><span class="inv-mono">{{ adjustment.batchNo }}</span></td>
+              <td>
+                <span
+                  class="inv-reason"
+                  [class]="'inv-reason inv-reason--' + reasonVariant(adjustment.reason)"
+                >
+                  {{ adjustment.reason }}
+                </span>
+              </td>
+              <td><strong>−{{ adjustment.qty }}</strong></td>
+              <td>{{ adjustment.user }}</td>
+              <td class="reorder__note">{{ adjustment.note || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">
+                <div class="inv-empty">
+                  <strong>No adjustments yet</strong>
+                  <span>Log breakage, spillage or expiry to build the audit trail.</span>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </article>
+</section>
+
+<app-drawer
+  [open]="adjustOpen"
+  eyebrow="Stock control"
+  title="Log stock adjustment"
+  subtitle="Deduct wastage from stock and keep a reason on record."
+  size="sm"
+  (closed)="closeAdjust()"
+>
+  <form class="reorder__form" (ngSubmit)="saveAdjustment()" novalidate>
+    @if (adjustSubmitted && !adjustValid) {
+      <div class="inv-form-error" role="alert">
+        <span>Select a medicine and enter a quantity above zero.</span>
+      </div>
+    }
+
+    <div class="inv-field">
+      <label for="adjust-medicine">Medicine</label>
+      <select
+        id="adjust-medicine"
+        name="medicineId"
+        [ngModel]="draft.medicineId"
+        (ngModelChange)="setAdjustMedicine($event)"
+      >
+        @for (medicine of store.medicines(); track medicine.id) {
+          <option [value]="medicine.id">
+            {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <div class="inv-field">
+      <label for="adjust-batch">Batch (optional)</label>
+      <select id="adjust-batch" name="batchId" [(ngModel)]="draft.batchId">
+        <option value="">No specific batch</option>
+        @for (batch of batchOptions; track batch.id) {
+          <option [value]="batch.id">{{ batch.batchNo }} · {{ batch.qty }} units</option>
+        }
+      </select>
+    </div>
+
+    <div class="inv-field">
+      <label id="adjust-reason-label">Reason</label>
+      <div class="inv-chips" role="group" aria-labelledby="adjust-reason-label">
+        @for (reason of reasons; track reason) {
+          <button
+            type="button"
+            class="inv-chip"
+            [class.inv-chip--active]="draft.reason === reason"
+            [attr.aria-pressed]="draft.reason === reason"
+            (click)="setReason(reason)"
+          >
+            {{ reason }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="inv-field">
+      <label for="adjust-qty">Quantity removed</label>
+      <input
+        id="adjust-qty"
+        name="qty"
+        type="number"
+        min="1"
+        step="1"
+        [(ngModel)]="draft.qty"
+      />
+    </div>
+
+    <div class="inv-field">
+      <label for="adjust-note">Note</label>
+      <textarea
+        id="adjust-note"
+        name="note"
+        placeholder="What happened?"
+        [(ngModel)]="draft.note"
+      ></textarea>
+    </div>
+
+    <p class="inv-field__hint">
+      Adjustments reduce on-hand stock immediately and appear in the audit table.
+    </p>
+
+    <div class="inv-drawer-actions">
+      <app-button type="submit" size="md">Log adjustment</app-button>
+      <app-button type="button" variant="outline" size="md" (click)="closeAdjust()">
+        Cancel
+      </app-button>
+    </div>
+  </form>
+</app-drawer>

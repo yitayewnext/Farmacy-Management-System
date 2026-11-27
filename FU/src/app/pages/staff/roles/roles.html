@@ -1,0 +1,110 @@
+<section class="inv-page">
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="inv-link-btn" (click)="dismissNotice()">Dismiss</button>
+    </div>
+  }
+
+  <div class="role-grid">
+    @for (column of columns(); track column.role) {
+      <article class="role-card" [class.role-card--lead]="column.rank === 1">
+        <header class="role-card__head">
+          <span class="role-card__rank">Rank {{ column.rank }}</span>
+          <app-badge size="sm" variant="neutral">{{ members(column.role) }} staff</app-badge>
+        </header>
+        <h3>{{ column.role }}</h3>
+        <p class="role-card__scope">{{ column.scope }}</p>
+        <p class="role-card__desc">{{ column.description }}</p>
+        <div class="role-card__meter">
+          <div class="inv-meter">
+            <span
+              class="inv-meter__fill"
+              [style.width.%]="(permissionCount(column.role) / 14) * 100"
+            ></span>
+          </div>
+          <small>{{ permissionCount(column.role) }} of 14 permissions</small>
+        </div>
+      </article>
+    }
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Permission matrix</p>
+        <p class="inv-panel__meta">
+          Toggle a cell to grant or revoke access — every member of the role picks it up on their
+          next request.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        <span class="perm-scroll-hint">Swipe to compare roles · </span>
+        {{ groups.length }} permission groups
+      </span>
+    </div>
+
+    <div class="inv-table-wrap">
+      <table class="inv-table perm-table">
+        <thead>
+          <tr>
+            <th scope="col">Permission</th>
+            @for (column of columns(); track column.role) {
+              <th scope="col" class="perm-col">
+                <span class="perm-role">{{ column.role }}</span>
+                @if (locked(column.role)) {
+                  <small class="perm-locked">
+                    <svg lucideLockKeyhole [size]="10" [strokeWidth]="2.4" aria-hidden="true"></svg>
+                    Locked
+                  </small>
+                } @else {
+                  <small>{{ members(column.role) }} staff</small>
+                }
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (group of groups; track group.title) {
+            <tr class="perm-group">
+              <th scope="colgroup" [attr.colspan]="columns().length + 1">{{ group.title }}</th>
+            </tr>
+            @for (permission of group.permissions; track permission) {
+              <tr>
+                <th scope="row" class="perm-name">{{ label(permission) }}</th>
+                @for (column of columns(); track column.role) {
+                  <td class="perm-cell">
+                    @if (locked(column.role)) {
+                      <span class="perm-toggle perm-toggle--locked" aria-label="Always granted">
+                        <svg lucideCheck [size]="13" [strokeWidth]="3" aria-hidden="true"></svg>
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="perm-toggle"
+                        [class.perm-toggle--on]="has(column.role, permission)"
+                        [attr.aria-pressed]="has(column.role, permission)"
+                        [attr.aria-label]="
+                          (has(column.role, permission) ? 'Remove ' : 'Grant ') +
+                          label(permission) +
+                          ' for ' +
+                          column.role
+                        "
+                        (click)="toggle(column.role, permission)"
+                      >
+                        @if (has(column.role, permission)) {
+                          <svg lucideCheck [size]="13" [strokeWidth]="3" aria-hidden="true"></svg>
+                        }
+                      </button>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </article>
+</section>

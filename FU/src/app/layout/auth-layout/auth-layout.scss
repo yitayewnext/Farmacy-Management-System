@@ -1,0 +1,230 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+$color-primary: #f89e24;
+$color-primary-ink: #7a4a00;
+$color-bg-page: #fbf5ed;
+$color-bg-sidebar: #faf3e8; // Cream / Light Warm Beige
+$color-bg-card: #ffffff;    // Pure White
+$color-text-main: #0f172a;
+$color-text-sub: #64748b;
+
+.auth-page {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background-color: $color-bg-page;
+  padding: 2.5rem 1.5rem;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.auth-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  max-width: 1020px;
+  min-height: 640px;
+  background: $color-bg-card;
+  border-radius: 26px;
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+
+  @media (max-width: 860px) {
+    flex-direction: column;
+  }
+}
+
+/* ================= Left Sidebar ================= */
+.auth-sidebar {
+  position: relative;
+  flex: 0 0 35%;
+  background-color: $color-bg-sidebar;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  @media (max-width: 860px) {
+    flex: none;
+    min-height: 480px;
+  }
+
+  // Top Left Round Circle (Fully round, comfortably inset from corner)
+  .blob-top-left {
+    position: absolute;
+    top: 26px;
+    left: 26px;
+    width: 30px;
+    height: 30px;
+    background-color: $color-primary;
+    border-radius: 50%;
+    z-index: 1;
+  }
+
+  // Top Right Organic Shape + Satellite Sub-dot
+  .blob-top-right-group {
+    position: absolute;
+    top: -8px;
+    right: -16px;
+    width: 84px;
+    height: 104px;
+    z-index: 1;
+
+    .blob-top-right {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 76px;
+      height: 92px;
+      background-color: $color-primary;
+      border-radius: 38% 48% 50% 38% / 44% 40% 55% 48%;
+    }
+
+    // Sub-dot nestled at the bottom-left of the blob
+    .blob-top-right-sub {
+      position: absolute;
+      bottom: 2px;
+      left: 4px;
+      width: 26px;
+      height: 26px;
+      background-color: $color-primary;
+      border-radius: 50%;
+      z-index: 2;
+    }
+  }
+
+  // Mid-Right Dot (positioned below subtitle, along right boundary)
+  .blob-mid-right {
+    position: absolute;
+    top: 42%;
+    right: 0;
+    width: 24px;
+    height: 24px;
+    background-color: $color-primary;
+    border-radius: 50%;
+    z-index: 1;
+  }
+
+  // Mid-Left Organic Bean + Satellite Sub-dot Vector (Positioned in lower third on left edge)
+  .blob-mid-left-group {
+    position: absolute;
+    top: 61%;
+    left: 0;
+    width: 78px;
+    height: 104px;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  // Bottom Dunes Waves (Proportional height, inner soft peach dune rising high to envelope text)
+  .bottom-waves {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 42%;
+    min-height: 270px;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  // Sidebar Inner Content Grid (Natural top-to-bottom rhythm matching mockup)
+  .sidebar-inner {
+    position: relative;
+    z-index: 2;
+    padding: 3.5rem 2.2rem 1.6rem;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+
+    @media (max-width: 860px) {
+      padding: 2.8rem 1.8rem 1.6rem;
+    }
+  }
+
+  .sidebar-top {
+    display: flex;
+    align-items: center;
+    padding-left: 0.5rem;
+  }
+
+  .headline {
+    margin-top: 2.2rem;
+    margin-bottom: 0;
+    padding-left: 0.5rem;
+
+    h2 {
+      margin: 0;
+      font-size: 2.25rem;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: $color-text-main;
+
+      .highlight {
+        color: $color-primary-ink;
+      }
+    }
+
+    .subtitle {
+      margin: 0.75rem 0 0;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: $color-text-sub;
+    }
+  }
+
+  // Footer text nestled deeply inside the inner soft-peach dune
+  .sidebar-footer {
+    margin-top: auto;
+    margin-bottom: 0.25rem;
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    width: max-content;
+    gap: 0.2rem;
+    font-size: 0.82rem;
+    position: relative;
+    left: 4rem;
+    z-index: 2;
+
+    .footer-label {
+      color: #644a35;
+      font-weight: 500;
+    }
+
+    .footer-link {
+      color: $color-primary-ink;
+      font-weight: 700;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}
+
+/* ================= Right Panel ================= */
+.auth-content {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3.5rem 1rem;
+  background-color: $color-bg-card; // Pure White #FFFFFF
+  box-sizing: border-box;
+
+  @media (max-width: 860px) {
+    padding: 2.5rem 1.5rem;
+  }
+}

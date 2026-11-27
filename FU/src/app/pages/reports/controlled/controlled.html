@@ -1,0 +1,213 @@
+<section class="inv-page">
+  <div class="inv-toolbar">
+    <div class="inv-chips" role="group" aria-label="Register period">
+      @for (option of periodOptions; track option.value) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="period() === option.value"
+          [attr.aria-pressed]="period() === option.value"
+          (click)="setPeriod(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      }
+    </div>
+
+    <div class="inv-chips" role="group" aria-label="Controlled schedule">
+      <button
+        type="button"
+        class="inv-chip"
+        [class.inv-chip--active]="schedule() === 'all'"
+        [attr.aria-pressed]="schedule() === 'all'"
+        (click)="setSchedule('all')"
+      >
+        All schedules <span class="inv-chip__count">{{ counts().all }}</span>
+      </button>
+      @for (option of scheduleFilters; track option) {
+        <button
+          type="button"
+          class="inv-chip"
+          [class.inv-chip--active]="schedule() === option"
+          [attr.aria-pressed]="schedule() === option"
+          (click)="setSchedule(option)"
+        >
+          {{ option }} <span class="inv-chip__count">{{ counts()[option] }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        aria-label="Search controlled register"
+        placeholder="Medicine, patient, pharmacist, Rx…"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <span class="inv-toolbar__spacer"></span>
+    <app-button variant="outline" size="sm" (click)="exportCsv()">
+      <svg lucideDownload [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
+      Export CSV
+    </app-button>
+  </div>
+
+  <article class="inv-panel">
+    <div class="inv-panel__head">
+      <div>
+        <p class="inv-panel__title">Controlled substances register</p>
+        <p class="inv-panel__meta">
+          Schedule II–IV movements retained for EFDA inspection. Open a row for the sealed
+          audit record.
+        </p>
+      </div>
+      <span class="inv-panel__meta">
+        {{ summary().entries }} entries · {{ summary().dispensedUnits }} dispensed ·
+        {{ summary().returnedUnits }} returned
+      </span>
+    </div>
+
+    @if (rows().length > 0) {
+      <div class="inv-table-wrap">
+        <table class="inv-table inv-table--hover inv-table--clickable aud-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Schedule</th>
+              <th scope="col">Movement</th>
+              <th scope="col">Patient</th>
+              <th scope="col">Pharmacist</th>
+              <th scope="col">Rx</th>
+              <th scope="col" class="aud-num">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.id) {
+              <tr tabindex="0" (click)="view(row)" (keydown.enter)="view(row)">
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ formatStamp(row.loggedAt) }}</strong>
+                    <small>{{ timeOf(row.loggedAt) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.medicine?.brand ?? 'Unknown item' }}</strong>
+                    <small>{{ row.medicine?.generic }} · {{ row.medicine?.strength }}</small>
+                  </div>
+                </td>
+                <td>
+                  <app-badge size="sm" [variant]="scheduleTone(row.schedule)">
+                    {{ row.schedule }}
+                  </app-badge>
+                </td>
+                <td>
+                  <div class="inv-tagrow aud-move">
+                    <app-badge size="sm" [variant]="directionTone(row.direction)">
+                      {{ row.direction }}
+                    </app-badge>
+                    <strong>{{ row.qty }}</strong>
+                  </div>
+                </td>
+                <td>
+                  <div class="inv-med">
+                    <strong>{{ row.patient?.name ?? '—' }}</strong>
+                    <small>{{ row.patient?.code }}</small>
+                  </div>
+                </td>
+                <td>{{ row.pharmacist }}</td>
+                <td class="inv-mono">{{ row.prescriptionNumber }}</td>
+                <td class="aud-num">{{ row.balanceAfter }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="inv-empty">No controlled movements match these filters.</p>
+    }
+  </article>
+</section>
+
+<app-drawer
+  [open]="!!selected()"
+  [title]="selected()?.medicine?.brand ?? 'Controlled entry'"
+  [subtitle]="selected() ? selected()!.prescriptionNumber + ' · ' + formatStamp(selected()!.loggedAt) : ''"
+  eyebrow="Audit record"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as row) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon aud-icon">
+        <svg lucideShieldAlert [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-detail-head__body">
+        <h3>{{ row.medicine?.brand ?? 'Controlled item' }}</h3>
+        <p>
+          {{ row.medicine?.generic }} · {{ row.medicine?.strength }} ·
+          {{ row.medicine?.form }}
+        </p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="scheduleTone(row.schedule)">
+            {{ row.schedule }}
+          </app-badge>
+          <app-badge size="sm" [variant]="directionTone(row.direction)">
+            {{ row.direction }} {{ row.qty }}
+          </app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Movement</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Logged</dt>
+          <dd>{{ formatStamp(row.loggedAt) }} · {{ timeOf(row.loggedAt) }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Quantity</dt>
+          <dd>{{ row.qty }} units {{ row.direction.toLowerCase() }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Balance after</dt>
+          <dd>{{ row.balanceAfter }} units</dd>
+        </div>
+        <div class="inv-fact"><dt>Pharmacist</dt><dd>{{ row.pharmacist }}</dd></div>
+        <div class="inv-fact"><dt>Prescriber</dt><dd>{{ row.doctorName }}</dd></div>
+        <div class="inv-fact">
+          <dt>Dispense reference</dt>
+          <dd>{{ row.dispenseId ? row.dispenseId.toUpperCase() : 'Register only' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Patient</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact"><dt>Name</dt><dd>{{ row.patient?.name ?? '—' }}</dd></div>
+        <div class="inv-fact"><dt>File number</dt><dd>{{ row.patient?.code }}</dd></div>
+        <div class="inv-fact"><dt>Phone</dt><dd>{{ row.patient?.phone }}</dd></div>
+        <div class="inv-fact"><dt>Prescription</dt><dd>{{ row.prescriptionNumber }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Remarks</h3></div>
+      <p class="aud-note">{{ row.note || 'No remarks recorded on this entry.' }}</p>
+    </section>
+
+    <p class="aud-seal">
+      Sealed entry · retained 5 years · available to EFDA inspectors on request.
+    </p>
+
+    <div class="inv-drawer-actions">
+      <app-button size="sm" variant="secondary" (click)="close()">Close</app-button>
+    </div>
+  }
+</app-drawer>

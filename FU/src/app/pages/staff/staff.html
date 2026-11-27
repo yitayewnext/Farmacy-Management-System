@@ -1,0 +1,102 @@
+<section class="inv-shell">
+  <header class="inv-header">
+    <div>
+      <p class="inv-eyebrow">People &amp; accountability</p>
+      <h1>Staff, roles &amp; access</h1>
+      <p class="inv-sub">
+        Role-based access, cashier shifts and pharmacist credentials across every branch.
+      </p>
+    </div>
+  </header>
+
+  <div class="inv-kpis">
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--success">
+        <svg lucideUsers [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Active staff</p>
+        <p class="inv-kpi__value">{{ store.activeStaff().length }}</p>
+        <p class="inv-kpi__hint">
+          {{ store.suspendedStaff().length }} suspended ·
+          {{ store.invitedStaff().length }} invited
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span class="inv-kpi__icon inv-kpi__icon--info">
+        <svg lucideClock [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">On shift now</p>
+        <p class="inv-kpi__value">{{ store.openShifts().length }}</p>
+        <p class="inv-kpi__hint">{{ formatMoney(store.openFloat()) }} float in drawers</p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--warning]="store.varianceShiftsToday() > 0"
+      >
+        <svg lucideWallet [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Drawer variance</p>
+        <p class="inv-kpi__value">{{ formatMoney(store.varianceToday()) }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.varianceShiftsToday() > 0"
+        >
+          @if (store.varianceShiftsToday() > 0) {
+            {{ store.varianceShiftsToday() }} shift flagged today
+          } @else {
+            All drawers balanced
+          }
+        </p>
+      </div>
+    </article>
+
+    <article class="inv-kpi">
+      <span
+        class="inv-kpi__icon"
+        [class.inv-kpi__icon--danger]="store.expiredLicenses().length > 0"
+      >
+        <svg lucideBadgeCheck [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
+      </span>
+      <div class="inv-kpi__body">
+        <p class="inv-kpi__label">Licenses due</p>
+        <p class="inv-kpi__value">{{ store.licensesDue() }}</p>
+        <p
+          class="inv-kpi__hint"
+          [class.inv-kpi__hint--danger]="store.expiredLicenses().length > 0"
+        >
+          {{ store.expiredLicenses().length }} expired ·
+          {{ store.expiringLicenses().length }} expiring soon
+        </p>
+      </div>
+    </article>
+  </div>
+
+  <nav class="inv-tabs" aria-label="Staff sections">
+    <a routerLink="directory" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Directory
+      <span class="inv-tab__count">{{ store.staff().length }}</span>
+    </a>
+    <a routerLink="roles" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Roles
+      <span class="inv-tab__count">{{ store.roles().length }}</span>
+    </a>
+    <a routerLink="shifts" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Shifts
+      <span class="inv-tab__count">{{ store.shifts().length }}</span>
+    </a>
+    <a routerLink="credentials" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+      Credentials
+      <span class="inv-tab__count">{{ store.licenses().length }}</span>
+    </a>
+  </nav>
+
+  <router-outlet />
+</section>

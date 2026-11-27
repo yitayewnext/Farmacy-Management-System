@@ -1,0 +1,38 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.inv-table th:last-child,
+.inv-table td:last-child {
+  text-align: right;
+}
+
+.batches__search {
+  flex: 0 1 250px;
+  height: 36px;
+}
+
+.batches__row--expired {
+  background: #fef7f7;
+}
+
+.batches__row--expired:hover {
+  background: #fdeeee;
+}
+
+.batches__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.batches__form .inv-drawer-actions {
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .batches__search {
+    flex-basis: 100%;
+  }
+}
