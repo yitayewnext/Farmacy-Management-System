@@ -1,3 +1,4 @@
+@if (store.error()) { <p role="alert">{{ store.error() }}</p> }
 <section class="inv-page">
   @if (notice(); as message) {
     <div class="inv-flash inv-flash--success" role="status">
@@ -59,7 +60,7 @@
       </app-button>
     } @else {
       <app-badge variant="warning" size="sm" [dot]="true">Open · live figures</app-badge>
-      <app-button size="sm" (click)="closeDay()">
+      <app-button size="sm" [disabled]="store.busy() || !store.hasPreview(date())" (click)="closeDay()">
         <svg lucideLockKeyhole [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
         Close day
       </app-button>

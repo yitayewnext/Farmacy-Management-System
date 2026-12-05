@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideCreditCard,
@@ -6,6 +6,7 @@ import {
   LucideShieldCheck,
   LucideWallet
 } from '@lucide/angular';
+import { ApiSessionStore } from '../../core/api/api-session';
 import { BillingStore } from '../../core/billing';
 import { DayCloseStore } from '../../core/day-close';
 import { formatMoney } from '../../core/inventory';
@@ -28,6 +29,12 @@ import { formatMoney } from '../../core/inventory';
 export class BillingComponent {
   readonly formatMoney = formatMoney;
   readonly close = inject(DayCloseStore);
+  private readonly session = inject(ApiSessionStore);
+  readonly financeAllowed = computed(() => this.session.user()?.permissions.includes("reports.financial"));
 
-  constructor(public store: BillingStore) {}
+  constructor(public store: BillingStore) {
+    void store.load();
+    void store.inventory.load();
+    void this.close.load();
+  }
 }

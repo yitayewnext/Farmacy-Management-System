@@ -1,15 +1,16 @@
 import {
   Component,
   ElementRef,
-  Injector,
   computed,
   inject,
   signal,
   viewChild
 } from '@angular/core';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, map, of, switchMap, timer } from 'rxjs';
 import { Router } from '@angular/router';
 import { LucideSearch, LucideX } from '@lucide/angular';
-import type { GlobalSearchService, SearchGroupKey, SearchResult } from '../../core/search';
+import { GlobalSearchService, type SearchGroupKey, type SearchResult, type SearchGroup } from '../../core/search';
 
 const MONOGRAMS: Record<SearchGroupKey, string> = {
   patients: 'PT',
@@ -37,7 +38,7 @@ const MONOGRAMS: Record<SearchGroupKey, string> = {
 })
 export class GlobalSearchComponent {
   private readonly router = inject(Router);
-  private readonly injector = inject(Injector);
+  private readonly search = inject(GlobalSearchService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -48,10 +49,8 @@ export class GlobalSearchComponent {
   readonly ready = signal(false);
 
   readonly minLength = 2;
-  readonly groups = computed(() => {
-    const search = this.search;
-    return this.ready() && search ? search.search(this.query()) : [];
-  });
+  readonly groups = signal<SearchGroup[]>([]);
+  readonly searchError = signal(false);
   readonly flat = computed<SearchResult[]>(() =>
     this.groups().flatMap((group) => group.results)
   );
@@ -64,19 +63,36 @@ export class GlobalSearchComponent {
     return result ? this.resultDomId(result) : null;
   });
 
-  private search: GlobalSearchService | null = null;
-  private loadingSearch = false;
   private focusToken = 0;
 
+  constructor() {
+    toObservable(this.query).pipe(
+      switchMap((query) => {
+        this.groups.set([]);
+        this.ready.set(false);
+        this.searchError.set(false);
+        if (query.trim().length < this.minLength) return of({ groups: [], error: false });
+        return timer(180).pipe(
+          switchMap(() => this.search.search(query)),
+          map((groups) => ({ groups, error: false })),
+          catchError(() => of({ groups: [], error: true }))
+        );
+      }),
+      takeUntilDestroyed()
+    ).subscribe(({ groups, error }) => {
+      this.groups.set(groups);
+      this.searchError.set(error);
+      this.ready.set(true);
+    });
+  }
+
   onInput(value: string): void {
-    this.ensureSearch();
     this.query.set(value);
     this.activeIndex.set(0);
     this.panelOpen.set(true);
   }
 
   onFocus(): void {
-    this.ensureSearch();
     this.panelOpen.set(true);
   }
 
@@ -179,25 +195,9 @@ export class GlobalSearchComponent {
     });
   }
 
-  // The index touches every store, so it ships as a lazy chunk and loads on first use
-  // instead of pulling billing, procurement and branch data into the initial bundle.
-  private ensureSearch(): void {
-    if (this.search || this.loadingSearch) return;
-    this.loadingSearch = true;
-    void import('../../core/search')
-      .then((module) => {
-        this.search = this.injector.get(module.GlobalSearchService);
-        this.ready.set(true);
-      })
-      .catch(() => {
-        this.loadingSearch = false;
-      });
-  }
-
   private focusField(): void {
     const input = this.field()?.nativeElement;
     if (!input) return;
-    this.ensureSearch();
     this.panelOpen.set(true);
     input.focus();
     input.select();

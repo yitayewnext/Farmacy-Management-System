@@ -1,3 +1,5 @@
+using FFS.Infrastructure.Models.Billing;
+
 namespace FFS.Infrastructure.Models.Dispensing;
 
 public sealed class Dispense : AuditableEntity
@@ -17,6 +19,8 @@ public sealed class Dispense : AuditableEntity
     public decimal Tax { get; set; }
     public decimal Total { get; set; }
     public string Note { get; set; } = string.Empty;
+
+    public Invoice? Invoice { get; set; }
 
     public ICollection<DispenseLine> Lines { get; set; } = [];
 }

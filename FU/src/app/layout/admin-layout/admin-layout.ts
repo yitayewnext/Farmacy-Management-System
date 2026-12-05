@@ -58,6 +58,7 @@ export class AdminLayoutComponent implements OnDestroy {
 
   constructor() {
     this.narrow.addEventListener('change', this.onViewportChange);
+    this.settings.load().pipe(takeUntilDestroyed()).subscribe();
 
     this.router.events
       .pipe(

@@ -303,6 +303,9 @@
     }
 
     <div class="inv-drawer-actions">
+      @if (order.status === "draft" && !cancelOpen) {
+        <app-button [disabled]="store.busy()" (click)="sendOrder(order)">Mark as sent</app-button>
+      }
       @if (store.isOutstanding(order) && !cancelOpen) {
         <app-button size="md" (click)="receive(order)">
           <svg lucideTruck [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>

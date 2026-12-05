@@ -47,7 +47,7 @@ public sealed class ReportService(
                 return new DailySalesDto
                 {
                     Date = date,
-                    Revenue = day.Sum(x => x.Quantity * x.UnitPrice),
+                    Revenue = day.Sum(x => x.LineTotal),
                     Units = day.Sum(x => x.Quantity)
                 };
             })
@@ -595,7 +595,7 @@ public sealed class ReportService(
             .Select(row => new SalesLine(
                 row.MedicineId,
                 row.Quantity,
-                row.UnitPrice,
+                row.LineTotal,
                 row.CostPrice,
                 row.Category,
                 row.Schedule,
@@ -612,7 +612,7 @@ public sealed class ReportService(
 
         foreach (var line in lines)
         {
-            revenue += line.Quantity * line.UnitPrice;
+            revenue += line.LineTotal;
             cost += line.Quantity * line.CostPrice;
             units += line.Quantity;
         }
@@ -693,7 +693,7 @@ public sealed class ReportService(
     private sealed record SalesLine(
         Guid MedicineId,
         int Quantity,
-        decimal UnitPrice,
+        decimal LineTotal,
         decimal CostPrice,
         string Category,
         string Schedule,

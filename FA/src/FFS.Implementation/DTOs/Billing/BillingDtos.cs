@@ -106,6 +106,9 @@ public sealed class StockAllocationDto
 
 public sealed class InvoiceDto
 {
+    public decimal Discount { get; init; }
+    public string DiscountReason { get; init; } = string.Empty;
+    public Guid? DispenseId { get; init; }
     public Guid Id { get; init; }
     public string Number { get; init; } = string.Empty;
     public Guid BranchId { get; init; }
@@ -135,12 +138,15 @@ public sealed class InvoiceDto
 
 public sealed class InvoiceLineRequest
 {
+    public string? QuantityUnit { get; set; }
     public Guid MedicineId { get; set; }
     public int Quantity { get; set; }
 }
 
 public sealed class CreateInvoiceRequest
 {
+    public decimal Discount { get; set; }
+    public string? DiscountReason { get; set; }
     public Guid? BranchId { get; set; }
     public Guid? CustomerId { get; set; }
     public string? WalkInName { get; set; }

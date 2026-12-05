@@ -92,10 +92,16 @@ export class ReportRecallComponent {
     this.notice.set(null);
   }
 
-  quarantine(): void {
+  async quarantine(): Promise<void> {
     const result = this.recall();
     if (!result) return;
-    const count = this.store.quarantineBatch(result.batchNo);
+    let count: number;
+    try {
+      count = await this.store.quarantineBatch(result.batchNo);
+    } catch (error) {
+      this.notice.set(error instanceof Error ? error.message : "Could not quarantine this batch.");
+      return;
+    }
     this.notice.set(
       `${count} shelf ${count === 1 ? 'batch' : 'batches'} of ${result.batchNo} quarantined.`
     );

@@ -1,5 +1,17 @@
-import { Injectable, computed, signal } from '@angular/core';
-import { CURRENT_USER } from './user';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { Observable, catchError, defer, finalize, forkJoin, map, of, tap } from 'rxjs';
+import { ApiClient } from './api/api-client';
+import { ApiProblem } from './api/api-problem';
+import { ApiSessionStore } from './api/api-session';
+import type {
+  NotificationPreferencesDto,
+  OrganizationSettingsDto,
+  UpdateFinanceRequest,
+  UpdateMyProfileRequest,
+  UpdatePharmacyRequest,
+  UpdatePreferencesRequest,
+  UserProfileDto
+} from './api/generated.models';
 
 export interface UserProfile {
   name: string;
@@ -60,7 +72,7 @@ export interface FinanceSettings {
   receiptFooter: string;
 }
 
-export type LicenseStatus = 'valid' | 'expiring' | 'expired';
+export type LicenseStatus = 'valid' | 'expiring' | 'expired' | 'missing';
 
 interface OrgSettings {
   pharmacy: PharmacyProfile;
@@ -68,18 +80,9 @@ interface OrgSettings {
   lastBackupAt: string | null;
 }
 
-export const ORG_STORAGE_KEY = 'ap-org-settings';
 export const LICENSE_WARNING_DAYS = 60;
 
-const PROFILE_SEED: UserProfile = {
-  ...CURRENT_USER,
-  phone: '+251 91 234 5678',
-  joinedOn: '2024-02-12',
-  lastSignIn: '2026-11-19',
-  location: 'Central warehouse · Addis Ababa',
-};
-
-const NOTIFICATION_SEED: NotificationPrefs = {
+const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   lowStock: true,
   expiry: true,
   transfers: true,
@@ -89,83 +92,169 @@ const NOTIFICATION_SEED: NotificationPrefs = {
   weeklyReport: false,
 };
 
-const SECURITY_SEED: SecurityPrefs = {
+const DEFAULT_SECURITY: SecurityPrefs = {
   sessionTimeout: 30,
-  lastPasswordChange: '2026-08-02',
+  lastPasswordChange: '',
 };
 
-const PHARMACY_SEED: PharmacyProfile = {
-  legalName: 'FFS Distribution PLC',
-  tradingName: 'FFS',
-  tin: '0009876543',
-  licenseNumber: 'EFDA/PH/2019/0417',
-  licenseExpiresAt: '2027-03-31',
-  phone: '+251 11 555 0199',
-  email: 'operations@ffs.et',
-  address: 'Bole Sub-city, Woreda 03, Addis Ababa',
-};
-
-const FINANCE_SEED: FinanceSettings = {
-  vatRate: 15,
-  currency: 'Br',
-  rounding: 'none',
-  invoicePrefix: 'INV-2026-',
-  invoiceNext: 435,
-  receiptPrefix: 'RCT-2026-',
-  receiptNext: 1208,
-  receiptFooter: 'Thank you for choosing FFS. Dispensed medicines cannot be returned.',
+const DEFAULT_ORG: OrgSettings = {
+  pharmacy: {
+    legalName: '', tradingName: '', tin: '', licenseNumber: '',
+    licenseExpiresAt: '', phone: '', email: '', address: ''
+  },
+  finance: {
+    vatRate: 15, currency: 'Br', rounding: 'none', invoicePrefix: 'INV-',
+    invoiceNext: 1, receiptPrefix: 'RCT-', receiptNext: 1, receiptFooter: ''
+  },
+  lastBackupAt: null
 };
 
 @Injectable({ providedIn: 'root' })
 export class SettingsStore {
-  private readonly profileState = signal<UserProfile>(PROFILE_SEED);
-  private readonly notificationState = signal<NotificationPrefs>(NOTIFICATION_SEED);
-  private readonly securityState = signal<SecurityPrefs>(SECURITY_SEED);
-  private readonly orgState = signal<OrgSettings>(loadOrgSettings());
+  private readonly injector = inject(Injector);
+  private readonly session = inject(ApiSessionStore);
+  private readonly orgState = signal<{ userId: string | undefined; settings: OrgSettings } | null>(null);
+  private readonly prefsState = signal<{ userId: string | undefined; prefs: NotificationPreferencesDto } | null>(null);
+  private readonly org = computed(() => {
+    const current = this.orgState();
+    return current && current.userId === this.session.user()?.id ? current.settings : DEFAULT_ORG;
+  });
+  private readonly prefs = computed(() => {
+    const current = this.prefsState();
+    return current && current.userId === this.session.user()?.id ? current.prefs : null;
+  });
+  private readonly draftCounters = signal({ invoices: 0, receipts: 0 });
+  readonly loading = signal(false);
+  readonly loadError = signal('');
 
-  readonly profile = this.profileState.asReadonly();
-  readonly notifications = this.notificationState.asReadonly();
-  readonly security = this.securityState.asReadonly();
-  readonly pharmacy = computed(() => this.orgState().pharmacy);
-  readonly finance = computed(() => this.orgState().finance);
-  readonly lastBackupAt = computed(() => this.orgState().lastBackupAt);
-  readonly licenseDaysLeft = computed(() => daysUntil(this.orgState().pharmacy.licenseExpiresAt));
+  readonly profile = computed<UserProfile>(() => {
+    const user = this.session.user();
+    return {
+      name: user?.name ?? '',
+      firstName: user?.name.split(/\s+/)[0] ?? '',
+      role: user?.roleName ?? '',
+      email: user?.email ?? '',
+      phone: user?.phone ?? '',
+      avatar: '/images/avatar.jpg',
+      joinedOn: user?.startedAt ?? '',
+      lastSignIn: user?.lastActiveAt ?? '',
+      location: user?.branchName ?? ''
+    };
+  });
+  readonly notifications = computed<NotificationPrefs>(() => {
+    const prefs = this.prefs();
+    if (!prefs) return DEFAULT_NOTIFICATIONS;
+    const { lowStock, expiry, transfers, claims, requisitions, dailySummary, weeklyReport } = prefs;
+    return { lowStock, expiry, transfers, claims, requisitions, dailySummary, weeklyReport };
+  });
+  readonly security = computed<SecurityPrefs>(() => {
+    const prefs = this.prefs();
+    return prefs
+      ? { sessionTimeout: prefs.sessionTimeoutMinutes, lastPasswordChange: prefs.lastPasswordChangeAt ?? '' }
+      : DEFAULT_SECURITY;
+  });
+  readonly pharmacy = computed(() => this.org().pharmacy);
+  readonly finance = computed(() => this.org().finance);
+  readonly lastBackupAt = computed(() => this.org().lastBackupAt);
+  readonly licenseDaysLeft = computed(() => daysUntil(this.pharmacy().licenseExpiresAt));
   readonly licenseStatus = computed<LicenseStatus>(() => {
+    if (!this.pharmacy().licenseExpiresAt) return 'missing';
     const days = this.licenseDaysLeft();
     if (days < 0) return 'expired';
     return days <= LICENSE_WARNING_DAYS ? 'expiring' : 'valid';
   });
 
   readonly enabledNotifications = computed(
-    () => Object.values(this.notificationState()).filter(Boolean).length,
+    () => Object.values(this.notifications()).filter(Boolean).length,
   );
-  readonly notificationTotal = computed(() => Object.keys(this.notificationState()).length);
+  readonly notificationTotal = computed(() => Object.keys(this.notifications()).length);
 
-  updateProfile(patch: Partial<UserProfile>): void {
-    this.profileState.update((profile) => ({ ...profile, ...patch }));
+  load(): Observable<void> {
+    return defer(() => {
+      if (this.loading()) return of(undefined);
+      this.loading.set(true);
+      this.loadError.set('');
+      return forkJoin([this.loadOrganization(), this.loadPreferences()]).pipe(
+        map(() => undefined),
+        catchError((error: unknown) => {
+          this.loadError.set(error instanceof ApiProblem ? error.message : 'Could not load settings.');
+          return of(undefined);
+        }),
+        finalize(() => this.loading.set(false))
+      );
+    });
   }
 
-  toggleNotification(key: NotificationKey): void {
-    this.notificationState.update((prefs) => ({ ...prefs, [key]: !prefs[key] }));
+  loadOrganization(): Observable<OrganizationSettingsDto> {
+    return this.acceptOrganization(this.api.get<OrganizationSettingsDto>('settings'));
   }
 
-  updateSecurity(patch: Partial<SecurityPrefs>): void {
-    this.securityState.update((prefs) => ({ ...prefs, ...patch }));
+  loadPreferences(): Observable<NotificationPreferencesDto> {
+    return this.acceptPreferences(this.api.get<NotificationPreferencesDto>('settings/preferences'));
   }
 
-  updatePharmacy(patch: Partial<PharmacyProfile>): void {
-    this.orgState.update((org) => ({ ...org, pharmacy: { ...org.pharmacy, ...patch } }));
-    this.persistOrg();
+  updateProfile(draft: UpdateMyProfileRequest): Observable<UserProfileDto> {
+    return this.api.put<UserProfileDto>('settings/profile', draft).pipe(tap((user) => {
+      const session = this.session.session();
+      if (session?.user.id === user.id) this.session.update({ ...session, user });
+    }));
   }
 
-  updateFinance(patch: Partial<FinanceSettings>): void {
-    this.orgState.update((org) => ({ ...org, finance: { ...org.finance, ...patch } }));
-    this.persistOrg();
+  toggleNotification(key: NotificationKey): Observable<NotificationPreferencesDto> {
+    const prefs = this.notifications();
+    return this.savePreferences({ ...prefs, [key]: !prefs[key] }, this.security().sessionTimeout);
   }
 
-  recordBackup(at = new Date().toISOString()): void {
-    this.orgState.update((org) => ({ ...org, lastBackupAt: at }));
-    this.persistOrg();
+  updateSecurity(patch: Pick<SecurityPrefs, 'sessionTimeout'>): Observable<NotificationPreferencesDto> {
+    return this.savePreferences(this.notifications(), patch.sessionTimeout);
+  }
+
+  updatePharmacy(patch: Partial<PharmacyProfile>): Observable<OrganizationSettingsDto> {
+    const pharmacy = { ...this.pharmacy(), ...patch };
+    const request: UpdatePharmacyRequest = {
+      ...pharmacy,
+      licenseExpiresAt: pharmacy.licenseExpiresAt || null
+    };
+    return this.acceptOrganization(this.api.put<OrganizationSettingsDto>('settings/pharmacy', request));
+  }
+
+  updateFinance(patch: Partial<FinanceSettings>): Observable<OrganizationSettingsDto> {
+    const request: UpdateFinanceRequest = { ...this.finance(), ...patch };
+    return this.acceptOrganization(this.api.put<OrganizationSettingsDto>('settings/finance', request));
+  }
+
+  private get api(): ApiClient {
+    return this.injector.get(ApiClient);
+  }
+
+  private savePreferences(prefs: NotificationPrefs, sessionTimeoutMinutes: number) {
+    const request: UpdatePreferencesRequest = { ...prefs, sessionTimeoutMinutes };
+    return this.acceptPreferences(
+      this.api.put<NotificationPreferencesDto>('settings/preferences', request)
+    );
+  }
+
+  private acceptPreferences(source: Observable<NotificationPreferencesDto>) {
+    const userId = this.session.user()?.id;
+    return source.pipe(tap((prefs) => {
+      if (this.session.user()?.id === userId) this.prefsState.set({ userId, prefs });
+    }));
+  }
+
+  private acceptOrganization(source: Observable<OrganizationSettingsDto>) {
+    const userId = this.session.user()?.id;
+    return source.pipe(tap((org) => {
+      if (this.session.user()?.id !== userId) return;
+      this.orgState.set({
+        userId,
+        settings: {
+          pharmacy: { ...org.pharmacy, licenseExpiresAt: org.pharmacy.licenseExpiresAt ?? '' },
+          finance: { ...org.finance, rounding: roundingMode(org.finance.rounding) },
+          lastBackupAt: org.lastBackupAt
+        }
+      });
+      this.draftCounters.set({ invoices: 0, receipts: 0 });
+    }));
   }
 
   roundMoney(value: number): number {
@@ -187,34 +276,34 @@ export class SettingsStore {
 
   nextInvoiceNumber(): string {
     const finance = this.finance();
-    return this.documentNumber(finance.invoicePrefix, finance.invoiceNext);
+    return this.documentNumber(finance.invoicePrefix, finance.invoiceNext + this.draftCounters().invoices);
   }
 
   nextReceiptNumber(): string {
     const finance = this.finance();
-    return this.documentNumber(finance.receiptPrefix, finance.receiptNext);
+    return this.documentNumber(finance.receiptPrefix, finance.receiptNext + this.draftCounters().receipts);
   }
 
   takeInvoiceNumber(): string {
-    const finance = this.finance();
-    const number = this.documentNumber(finance.invoicePrefix, finance.invoiceNext);
-    this.updateFinance({ invoiceNext: Math.max(finance.invoiceNext, 1) + 1 });
+    const number = this.nextInvoiceNumber();
+    this.draftCounters.update((counters) => ({ ...counters, invoices: counters.invoices + 1 }));
     return number;
   }
 
   takeReceiptNumber(): string {
-    const finance = this.finance();
-    const number = this.documentNumber(finance.receiptPrefix, finance.receiptNext);
-    this.updateFinance({ receiptNext: Math.max(finance.receiptNext, 1) + 1 });
+    const number = this.nextReceiptNumber();
+    this.draftCounters.update((counters) => ({ ...counters, receipts: counters.receipts + 1 }));
     return number;
   }
 
-  private persistOrg(): void {
-    try {
-      localStorage.setItem(ORG_STORAGE_KEY, JSON.stringify(this.orgState()));
-    } catch {
-      // Storage can be unavailable (private mode); settings stay in memory.
-    }
+}
+
+function roundingMode(value: string): RoundingMode {
+  switch (value) {
+    case '0.05': case '0.10': case '0.50': case '1':
+      return value;
+    default:
+      return 'none';
   }
 }
 
@@ -245,25 +334,4 @@ function daysUntil(date: string): number {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return Math.round((target.getTime() - today.getTime()) / 86_400_000);
-}
-
-function loadOrgSettings(): OrgSettings {
-  const seed = (): OrgSettings => ({
-    pharmacy: { ...PHARMACY_SEED },
-    finance: { ...FINANCE_SEED },
-    lastBackupAt: null,
-  });
-
-  try {
-    const raw = localStorage.getItem(ORG_STORAGE_KEY);
-    if (!raw) return seed();
-    const parsed = JSON.parse(raw) as Partial<OrgSettings>;
-    return {
-      pharmacy: { ...PHARMACY_SEED, ...parsed.pharmacy },
-      finance: { ...FINANCE_SEED, ...parsed.finance },
-      lastBackupAt: parsed.lastBackupAt ?? null,
-    };
-  } catch {
-    return seed();
-  }
 }

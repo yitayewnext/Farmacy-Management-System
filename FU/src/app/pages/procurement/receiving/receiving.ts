@@ -228,13 +228,13 @@ export class ProcurementReceivingComponent {
     return line.qty * line.unitCost;
   }
 
-  saveReceipt(): void {
+  async saveReceipt(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const receipt = this.store.receiveDelivery(this.draft);
+    const receipt = await this.store.receiveDelivery(this.draft);
     if (!receipt) return;
 
     this.newOpen = false;

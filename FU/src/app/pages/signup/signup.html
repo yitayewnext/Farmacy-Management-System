@@ -42,9 +42,10 @@
         name="fullName"
         placeholder="Enter your full name"
         autocomplete="name"
-        [error]="attempted() ? errors().fullName : ''"
+        [error]="attempted() ? errorFor('fullName') : ''"
         [hasPrefix]="true"
         shape="md"
+        [disabled]="submitting()"
         [(value)]="fullName"
       >
         <svg lucideUser [size]="16"></svg>
@@ -57,9 +58,10 @@
         name="email"
         placeholder="Enter your Email Address"
         autocomplete="email"
-        [error]="attempted() ? errors().email : ''"
+        [error]="attempted() ? errorFor('email') : ''"
         [hasPrefix]="true"
         shape="md"
+        [disabled]="submitting()"
         [(value)]="email"
       >
         <svg
@@ -92,9 +94,10 @@
         name="password"
         placeholder="Create a password"
         autocomplete="new-password"
-        [error]="attempted() ? errors().password : ''"
+        [error]="attempted() ? errorFor('password') : ''"
         [hasPrefix]="true"
         shape="md"
+        [disabled]="submitting()"
         [(value)]="password"
       >
         <svg
@@ -132,16 +135,17 @@
         name="phone"
         placeholder="Enter your Phone Number"
         autocomplete="tel"
-        [error]="attempted() ? errors().phone : ''"
+        [error]="attempted() ? errorFor('phone') : ''"
         [hasPrefix]="true"
         shape="md"
+        [disabled]="submitting()"
         [(value)]="phone"
       >
         <svg lucidePhone [size]="16"></svg>
       </app-input>
 
       <label class="check">
-        <input type="checkbox" [(ngModel)]="agreed" name="agreed" />
+        <input type="checkbox" [(ngModel)]="agreed" name="agreed" [disabled]="submitting()" />
         <span></span>
         <p>
           I agree to the <b>Terms & Condition</b> and <em>Privacy Policy</em>
@@ -151,11 +155,17 @@
         <p class="signup__error">{{ errors().agreed }}</p>
       }
 
+      @if (serverError()) {
+        <p class="signup__error" role="alert">{{ serverError() }}</p>
+      }
+
       <app-button
         class="signup-submit"
         type="submit"
         size="lg"
         [fullWidth]="true"
+        [loading]="submitting()"
+        loadingText="Sending request..."
       >
         Request Access →
       </app-button>

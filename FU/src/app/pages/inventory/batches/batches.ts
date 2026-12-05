@@ -167,13 +167,14 @@ export class InventoryBatchesComponent {
     return 'Quarantine';
   }
 
-  toggleQuarantine(batch: Batch): void {
+  async toggleQuarantine(batch: Batch): Promise<void> {
     if (this.toggleDisabled(batch)) return;
 
     const next = !batch.quarantined;
-    this.store.setQuarantined(batch.id, next);
+    const updated = await this.store.setQuarantined(batch.id, next);
+    if (!updated) return;
     this.selected.update((current) =>
-      current && current.id === batch.id ? { ...current, quarantined: next } : current
+      current && current.id === batch.id ? updated : current
     );
     this.notice.set({
       message: next
@@ -201,12 +202,15 @@ export class InventoryBatchesComponent {
     return index >= 0 ? `${index + 1} of ${list.length}` : '—';
   }
 
+  get selectedMedicine() { return this.store.medicineById(this.draft.medicineId); }
+
   get batchValid(): boolean {
     return (
       !!this.draft.medicineId &&
       !!this.draft.expiry &&
-      daysUntil(this.draft.expiry) >= 0 &&
-      this.draft.qty > 0
+      !!this.draft.batchNo.trim() &&
+      daysUntil(this.draft.expiry) > 0 &&
+      Number.isInteger(this.draft.qty) && this.draft.qty > 0
     );
   }
 
@@ -220,13 +224,13 @@ export class InventoryBatchesComponent {
     this.receiveOpen = false;
   }
 
-  saveBatch(): void {
+  async saveBatch(): Promise<void> {
     if (!this.batchValid) {
       this.receiveSubmitted = true;
       return;
     }
 
-    const batch = this.store.addBatch({ ...this.draft });
+    const batch = await this.store.addBatch({ ...this.draft });
     if (!batch) return;
 
     const medicine = this.store.medicineById(batch.medicineId);
@@ -255,6 +259,8 @@ export class InventoryBatchesComponent {
       batchNo: '',
       expiry: isoDaysFromNow(365),
       qty: 0,
+      unitCost: 0,
+      quantityUnit: 'unit',
       location: ''
     };
   }

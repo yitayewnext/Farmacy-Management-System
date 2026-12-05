@@ -91,8 +91,8 @@ entity, e.g. `AppUser.cs`) with `Implementation/Interfaces/Auth/IAuthRepositorie
 `Implementation/Interfaces/Finance/IFinanceRepositories.cs`, plus the matching EF
 configurations in `Infrastructure/DataContexts/Configurations/` and the adapters in
 `Implementation/Services/{Auth,Finance}/`.
-Migration `20261125141303_SplitIdentityAndFinanceSchemas` moves the eight tables with
-`ALTER SCHEMA … TRANSFER`, so existing data and foreign keys are preserved.
+Migration `20261127085917_InitialCreate` creates the identity and finance tables in their
+respective schemas.
 
 Staff and role services still live in `Implementation/Services/Core` and are registered
 against the Auth ports; moving those files is a folder change with no schema impact.

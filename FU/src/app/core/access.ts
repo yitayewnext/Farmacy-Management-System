@@ -8,14 +8,14 @@ import type { Permission } from './staff';
 export const SECTION_PERMISSIONS = {
   home: [],
   inventory: ['drugs.add', 'adjustments.approve', 'stock.audit', 'grn.receive'],
-  branches: ['stock.audit', 'adjustments.approve', 'staff.manage'],
+  branches: ['branches.manage', 'stock.audit', 'adjustments.approve', 'staff.manage'],
   procurement: ['grn.receive', 'orders.raise', 'adjustments.approve'],
   dispensing: ['prescriptions.verify', 'pos.sales', 'drawer.manage', 'refunds.record'],
-  billing: ['reports.financial'],
+  billing: ['reports.financial', 'pos.sales', 'refunds.record'],
   staff: ['staff.manage'],
   analytics: ['reports.financial'],
   reports: ['reports.financial', 'controlled.oversee', 'stock.audit', 'audit.export'],
-  setting: ['settings.manage']
+  setting: []
 } satisfies Record<string, Permission[]>;
 
 export type SectionKey = keyof typeof SECTION_PERMISSIONS;

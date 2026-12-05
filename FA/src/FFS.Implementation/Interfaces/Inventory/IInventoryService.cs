@@ -36,6 +36,7 @@ public interface IInventoryService
         CancellationToken cancellationToken);
 
     Task<BatchDto> CreateBatchAsync(CreateBatchRequest request, CancellationToken cancellationToken);
+    Task<BatchDto> SetBatchQuarantineAsync(Guid id, bool quarantined, CancellationToken cancellationToken);
 
     Task<PagedResult<StockAdjustmentDto>> ListAdjustmentsAsync(
         PageRequest page,

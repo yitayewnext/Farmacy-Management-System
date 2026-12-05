@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -14,9 +14,8 @@ import {
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
-import { expiryHint, formatDate, formatMoney, formatStamp, isoDaysFromNow } from '../../../core/inventory';
+import { expiryHint, formatDate, formatMoney, formatStamp } from '../../../core/inventory';
 import {
-  BRANCHES,
   CashShift,
   STAFF_ROLES,
   StaffDraft,
@@ -61,9 +60,10 @@ export class StaffDirectoryComponent {
   readonly roleFilter = signal<RoleFilter>('all');
   readonly selectedId = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly credential = signal<{ name: string; password: string } | null>(null);
 
   readonly roles = STAFF_ROLES;
-  readonly branches = BRANCHES;
+  readonly branches = computed(() => this.store.branches().filter((branch) => branch.state === 'active'));
   readonly roleShort = ROLE_SHORT;
   readonly formatDate = formatDate;
   readonly formatStamp = formatStamp;
@@ -74,6 +74,7 @@ export class StaffDirectoryComponent {
   addSubmitted = false;
   draft: StaffDraft = this.emptyDraft();
   roleChoice: StaffRole = 'Dispensing Pharmacist / Cashier';
+  branchChoice = '';
 
   readonly counts = computed<Record<RoleFilter, number>>(() => {
     const counts: Record<RoleFilter, number> = {
@@ -120,11 +121,15 @@ export class StaffDirectoryComponent {
   });
 
   constructor(private readonly route: ActivatedRoute) {
-    const staffId = this.route.snapshot.queryParamMap.get('staff');
-    if (staffId) {
+    let staffId = this.route.snapshot.queryParamMap.get('staff');
+    effect(() => {
+      if (!staffId) return;
       const member = this.store.staffById(staffId);
-      if (member) this.select(member);
-    }
+      if (member) {
+        staffId = null;
+        this.select(member);
+      }
+    });
   }
 
   get selectedMember(): StaffMember | undefined {
@@ -152,7 +157,11 @@ export class StaffDirectoryComponent {
   }
 
   get draftValid(): boolean {
-    return this.draft.name.trim().length > 0 && this.draft.phone.trim().length > 0;
+    return this.draft.name.trim().length > 0
+      && this.draft.phone.trim().length > 0
+      && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.draft.email.trim())
+      && (this.draft.role === 'Super Admin' || !!this.draft.branchId)
+      && (!this.draft.licenseNumber.trim() || !!this.draft.licenseExpiresAt);
   }
 
   initials(name: string): string {
@@ -175,6 +184,7 @@ export class StaffDirectoryComponent {
   select(member: StaffMember): void {
     this.selectedId.set(member.id);
     this.roleChoice = member.role;
+    this.branchChoice = member.branchId ?? '';
   }
 
   view(member: StaffMember): void {
@@ -189,34 +199,26 @@ export class StaffDirectoryComponent {
     this.notice.set(null);
   }
 
-  saveRole(): void {
+  async saveRole(): Promise<void> {
     const member = this.selectedMember;
-    if (!member || member.role === this.roleChoice) return;
-    this.store.updateRole(member.id, this.roleChoice);
-    const permissions = this.store.roleByName(this.roleChoice)?.permissions.length ?? 0;
-    this.notice.set(
-      `${member.name} moved to ${this.roleChoice} · ${permissions} permissions apply immediately.`
-    );
+    if (!member || (this.roleChoice !== 'Super Admin' && !this.branchChoice)) return;
+    const updated = await this.store.updateRole(member, this.roleChoice, this.branchChoice || null);
+    if (updated) this.notice.set(`Role and branch saved for ${updated.name}.`);
   }
 
-  toggleStatus(): void {
+  async toggleStatus(): Promise<void> {
     const member = this.selectedMember;
     if (!member) return;
 
-    if (member.status === 'Active') {
-      this.store.setStatus(member.id, 'Suspended');
-      this.notice.set(`${member.name} suspended — counters and the back office are locked out.`);
-      return;
-    }
-
-    this.store.setStatus(member.id, 'Active');
-    this.notice.set(`${member.name} reactivated — access restored at ${member.branch}.`);
+    const status = member.status === 'Active' ? 'Suspended' : 'Active';
+    const updated = await this.store.setStatus(member.id, status);
+    if (updated) this.notice.set(`${updated.name} is now ${updated.status.toLowerCase()}.`);
   }
 
-  renew(): void {
+  async renew(): Promise<void> {
     const member = this.selectedMember;
     if (!member) return;
-    const updated = this.store.renewLicense(member.id);
+    const updated = await this.store.renewLicense(member.id);
     if (!updated) return;
     this.notice.set(
       `${updated.licenseNumber} renewed to ${formatDate(updated.licenseExpiresAt)} · verified today.`
@@ -233,6 +235,7 @@ export class StaffDirectoryComponent {
   }
 
   openAdd(): void {
+    this.store.actionError.set('');
     this.draft = this.emptyDraft();
     this.addSubmitted = false;
     this.addOpen = true;
@@ -242,36 +245,29 @@ export class StaffDirectoryComponent {
     this.addOpen = false;
   }
 
-  saveStaff(): void {
+  async saveStaff(): Promise<void> {
     if (!this.draftValid) {
       this.addSubmitted = true;
       return;
     }
-    if (this.draft.licenseNumber.trim() && !this.draft.licenseExpiresAt) {
-      this.draft.licenseExpiresAt = isoDaysFromNow(365);
-    }
-
-    const member = this.store.addStaff(this.draft);
-    if (!member) {
-      this.addSubmitted = true;
-      return;
-    }
+    const result = await this.store.addStaff(this.draft);
+    if (!result) return;
 
     this.addOpen = false;
     this.addSubmitted = false;
-    this.notice.set(
-      `${member.name} added as ${member.role} at ${member.branch} · invite sent to ${
-        member.email || member.phone
-      }.`
-    );
-    this.select(member);
+    this.notice.set(`Account created for ${result.staff.name}.`);
+    if (result.temporaryPassword) {
+      this.credential.set({ name: result.staff.name, password: result.temporaryPassword });
+    } else {
+      this.select(result.staff);
+    }
   }
 
   private emptyDraft(): StaffDraft {
     return {
       name: '',
       role: 'Dispensing Pharmacist / Cashier',
-      branch: 'Bole',
+      branchId: this.branches()[0]?.id ?? '',
       phone: '',
       email: '',
       licenseNumber: '',

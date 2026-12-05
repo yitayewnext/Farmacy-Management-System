@@ -233,6 +233,7 @@ public sealed class DispenseRepository(FFSDbContext db) : IDispenseRepository
     private IQueryable<Dispense> DetailedQuery() =>
         db.Dispenses
             .AsNoTracking()
+            .Include(x => x.Invoice)
             .Include(x => x.Patient)
             .Include(x => x.Prescription)
             .Include(x => x.Lines)

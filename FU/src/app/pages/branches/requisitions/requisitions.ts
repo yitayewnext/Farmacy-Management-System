@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -73,13 +74,7 @@ export class BranchesRequisitionsComponent {
   draft: RequisitionDraft = this.emptyDraft();
 
   constructor() {
-    this.route.queryParamMap.subscribe((params) => {
-      const requisitionId = params.get('requisition');
-      const requisition = requisitionId
-        ? this.store.requisitions().find((item) => item.id === requisitionId)
-        : undefined;
-      if (requisition) this.openDetail(requisition);
-    });
+    focusRecord(this.route, 'requisition', this.store.requisitions, (record) => this.openDetail(record));
   }
 
   readonly rows = computed(() => {
@@ -95,7 +90,7 @@ export class BranchesRequisitionsComponent {
           .map((line) => this.store.medicineById(line.medicineId)?.brand ?? '')
           .join(' ');
         return [
-          requisition.id,
+          requisition.number,
           this.store.branchName(requisition.branchId),
           requisition.requestedBy,
           requisition.note,
@@ -181,16 +176,16 @@ export class BranchesRequisitionsComponent {
     return qty <= this.availableFromWarehouse(medicineId);
   }
 
-  approve(requisition: Requisition): void {
-    this.apply(this.store.approveRequisition(requisition.id));
+  async approve(requisition: Requisition): Promise<void> {
+    this.apply(await this.store.approveRequisition(requisition.id));
   }
 
-  reject(requisition: Requisition): void {
-    this.apply(this.store.rejectRequisition(requisition.id));
+  async reject(requisition: Requisition): Promise<void> {
+    this.apply(await this.store.rejectRequisition(requisition.id));
   }
 
-  fulfil(requisition: Requisition): void {
-    this.apply(this.store.fulfilRequisition(requisition.id));
+  async fulfil(requisition: Requisition): Promise<void> {
+    this.apply(await this.store.fulfilRequisition(requisition.id));
   }
 
   openForm(): void {
@@ -215,7 +210,7 @@ export class BranchesRequisitionsComponent {
     this.draft.lines = this.draft.lines.filter((_, slot) => slot !== index);
   }
 
-  saveRequisition(): void {
+  async saveRequisition(): Promise<void> {
     this.submitted = true;
     this.formError = this.validateDraft();
     if (this.formError) return;
@@ -224,7 +219,7 @@ export class BranchesRequisitionsComponent {
       .filter((line) => line.qty > 0)
       .map((line) => ({ medicineId: line.medicineId, qty: Math.round(line.qty) }));
 
-    const result = this.store.createRequisition({ ...this.draft, lines });
+    const result = await this.store.createRequisition({ ...this.draft, lines });
     if (!result.ok) {
       this.formError = result.message;
       return;
@@ -260,7 +255,7 @@ export class BranchesRequisitionsComponent {
       branchId: activeBranch?.id ?? '',
       urgency: 'Routine',
       note: '',
-      lines: [{ medicineId: 'med-03', qty: 0 }]
+      lines: [{ medicineId: '', qty: 0 }]
     };
   }
 }

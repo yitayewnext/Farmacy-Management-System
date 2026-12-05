@@ -112,6 +112,8 @@ public sealed class DispenseDto
     public Guid Id { get; init; }
     public string Number { get; init; } = string.Empty;
     public string ReceiptNumber { get; init; } = string.Empty;
+    public Guid? InvoiceId { get; init; }
+    public string? InvoiceNumber { get; init; }
     public Guid PrescriptionId { get; init; }
     public string PrescriptionNumber { get; init; } = string.Empty;
     public Guid PatientId { get; init; }

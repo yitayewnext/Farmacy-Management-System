@@ -6,7 +6,7 @@ namespace FFS.Implementation.Interfaces.Platform;
 public sealed record SalesLineRow(
     Guid MedicineId,
     int Quantity,
-    decimal UnitPrice,
+    decimal LineTotal,
     decimal CostPrice,
     string Category,
     string Schedule,

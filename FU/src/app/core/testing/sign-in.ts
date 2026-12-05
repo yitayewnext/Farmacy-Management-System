@@ -1,7 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { ApiSessionStore } from '../api/api-session';
 import type { AuthSession } from '../api/auth.models';
-import type { StaffRole } from '../staff';
+import { PERMISSION_LABELS, type Permission, type StaffRole } from '../staff';
+
+const PERMISSIONS: Record<StaffRole, string[]> = {
+  'Super Admin': Object.keys(PERMISSION_LABELS),
+  'Chief Pharmacist': [
+    'reports.financial', 'audit.export', 'prescriptions.verify', 'controlled.oversee',
+    'drugs.add', 'adjustments.approve', 'grn.receive', 'orders.raise', 'stock.audit', 'refunds.record'
+  ] satisfies Permission[],
+  'Dispensing Pharmacist / Cashier': [
+    'prescriptions.verify', 'pos.sales', 'drawer.manage', 'refunds.record'
+  ] satisfies Permission[],
+  'Store Manager': ['grn.receive', 'orders.raise', 'stock.audit'] satisfies Permission[]
+};
 
 interface TestProfile {
   id: string;
@@ -64,7 +76,7 @@ export function signInAs(role: StaffRole = 'Super Admin'): AuthSession {
       twoFactorEnabled: false,
       lastActiveAt: null,
       startedAt: '2026-01-01',
-      permissions: []
+      permissions: PERMISSIONS[role]
     }
   };
 

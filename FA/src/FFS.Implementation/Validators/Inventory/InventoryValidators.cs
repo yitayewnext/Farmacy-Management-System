@@ -30,6 +30,8 @@ public sealed class MedicineRequestValidator : AbstractValidator<MedicineRequest
         RuleFor(x => x.ReorderMax)
             .GreaterThanOrEqualTo(x => x.ReorderMin)
             .WithMessage("The maximum reorder level must be at least the minimum.");
+        RuleFor(x => x.UnitsPerPack).InclusiveBetween(1, 10000);
+        RuleFor(x => x.PacksPerBox).InclusiveBetween(1, 10000);
         RuleFor(x => x.UnitPrice).GreaterThanOrEqualTo(0m);
         RuleFor(x => x.CostPrice).GreaterThanOrEqualTo(0m);
         RuleFor(x => x.LeadTimeDays).GreaterThanOrEqualTo(0);

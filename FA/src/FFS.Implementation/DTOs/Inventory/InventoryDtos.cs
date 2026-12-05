@@ -14,6 +14,8 @@ public sealed class MedicineDto
     public string Barcode { get; init; } = string.Empty;
     public int ReorderMin { get; init; }
     public int ReorderMax { get; init; }
+    public int UnitsPerPack { get; init; }
+    public int PacksPerBox { get; init; }
     public decimal UnitPrice { get; init; }
     public decimal CostPrice { get; init; }
     public Guid? PreferredSupplierId { get; init; }
@@ -49,6 +51,8 @@ public class MedicineRequest
     public string Barcode { get; set; } = string.Empty;
     public int ReorderMin { get; set; }
     public int ReorderMax { get; set; }
+    public int? UnitsPerPack { get; set; }
+    public int? PacksPerBox { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal CostPrice { get; set; }
     public Guid? PreferredSupplierId { get; set; }
@@ -94,6 +98,7 @@ public sealed class BatchDto
 
 public sealed class CreateBatchRequest
 {
+    public string? QuantityUnit { get; set; }
     public Guid MedicineId { get; set; }
     public Guid? BranchId { get; set; }
     public string BatchNo { get; set; } = string.Empty;
@@ -104,6 +109,8 @@ public sealed class CreateBatchRequest
     public Guid? SupplierId { get; set; }
     public string? Note { get; set; }
 }
+
+public sealed record SetBatchQuarantineRequest(bool Quarantined);
 
 public sealed class StockAdjustmentDto
 {

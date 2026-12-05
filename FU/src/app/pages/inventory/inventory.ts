@@ -1,5 +1,6 @@
 import {
   Component,
+  inject,
   ElementRef,
   OnDestroy,
   ViewChild
@@ -24,7 +25,6 @@ import {
   InventoryStore,
   Medicine,
   MedicineDraft,
-  SUPPLIERS,
   THERAPEUTIC_CLASSES,
   daysUntil,
   expiryHint,
@@ -32,6 +32,9 @@ import {
   formatMoney,
   formatPrice
 } from '../../core/inventory';
+
+import { ApiSessionStore } from '../../core/api/api-session';
+import { ProcurementStore } from '../../core/procurement';
 
 @Component({
   selector: 'app-inventory',
@@ -62,7 +65,10 @@ export class InventoryComponent implements OnDestroy {
   readonly store: InventoryStore;
   readonly forms = DOSAGE_FORMS;
   readonly classes = THERAPEUTIC_CLASSES;
-  readonly suppliers = SUPPLIERS;
+  private readonly procurement = inject(ProcurementStore);
+  private readonly session = inject(ApiSessionStore);
+  readonly canCount = () => this.session.user()?.permissions.includes('stock.audit');
+  readonly suppliers = this.procurement.activeSuppliers;
 
   readonly formatMoney = formatMoney;
   readonly formatPrice = formatPrice;
@@ -82,6 +88,8 @@ export class InventoryComponent implements OnDestroy {
 
   constructor(store: InventoryStore) {
     this.store = store;
+    void store.load();
+    void this.procurement.load();
   }
 
   ngOnDestroy(): void {
@@ -114,20 +122,21 @@ export class InventoryComponent implements OnDestroy {
       !!draft.generic.trim() &&
       !!draft.brand.trim() &&
       !!draft.strength.trim() &&
-      draft.onHand >= 0 &&
+      Number.isInteger(draft.onHand) && draft.onHand >= 0 &&
+      (draft.onHand === 0 || (!!draft.openingBatchNo?.trim() && !!draft.openingExpiry && daysUntil(draft.openingExpiry) > 0)) &&
       draft.reorderMin >= 0 &&
       draft.reorderMax > draft.reorderMin &&
       draft.unitPrice >= 0
     );
   }
 
-  saveMedicine(): void {
+  async saveMedicine(): Promise<void> {
     if (!this.draftValid) {
       this.addSubmitted = true;
       return;
     }
 
-    const medicine = this.store.addMedicine({
+    const medicine = await this.store.addMedicine({
       ...this.draft,
       generic: this.draft.generic.trim(),
       brand: this.draft.brand.trim(),
@@ -138,6 +147,7 @@ export class InventoryComponent implements OnDestroy {
       storage: this.draft.storage.trim()
     });
 
+    if (!medicine) return;
     this.addOpen = false;
     this.addSubmitted = false;
     this.draft = this.emptyDraft();
@@ -197,7 +207,12 @@ export class InventoryComponent implements OnDestroy {
       reorderMin: 100,
       reorderMax: 400,
       unitPrice: 0,
-      supplier: 'EPSA',
+      supplier: '',
+      supplierId: null,
+      costPrice: 0,
+      controlledSchedule: '',
+      unitsPerPack: 1,
+      packsPerBox: 1,
       leadTimeDays: 7,
       shelf: '',
       storage: '15–30 °C'

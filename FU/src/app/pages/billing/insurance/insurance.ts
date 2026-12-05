@@ -214,9 +214,9 @@ export class BillingInsuranceComponent {
     this.notice.set(null);
   }
 
-  quickVerify(policy: Policy): void {
+  async quickVerify(policy: Policy): Promise<void> {
     const wasExpired = this.store.policyStatus(policy) === 'Expired';
-    if (!this.store.verifyPolicy(policy.id)) return;
+    if (!await this.store.verifyPolicy(policy.id)) return;
     this.notice.set(
       wasExpired
         ? `${policy.number} renewed for 12 months — coverage reactivated for ${this.customerName(
@@ -266,8 +266,8 @@ export class BillingInsuranceComponent {
     if (payer) this.policyDraft.copay = payer.defaultCopay;
   }
 
-  savePolicy(): void {
-    const policy = this.store.addPolicy(this.policyDraft);
+  async savePolicy(): Promise<void> {
+    const policy = await this.store.addPolicy(this.policyDraft);
     if (!policy) {
       this.policySubmitted = true;
       return;
@@ -291,8 +291,8 @@ export class BillingInsuranceComponent {
     this.payerOpen = false;
   }
 
-  savePayer(): void {
-    const payer = this.store.addPayer(this.payerDraft);
+  async savePayer(): Promise<void> {
+    const payer = await this.store.addPayer(this.payerDraft);
     if (!payer) {
       this.payerSubmitted = true;
       return;

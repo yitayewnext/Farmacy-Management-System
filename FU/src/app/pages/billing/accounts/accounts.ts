@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -139,11 +140,7 @@ export class BillingAccountsComponent {
     private readonly route: ActivatedRoute,
     private readonly router: Router
   ) {
-    this.route.queryParamMap.subscribe((params) => {
-      const accountId = params.get('account');
-      const account = accountId ? this.store.accountById(accountId) : undefined;
-      if (account) this.select(account);
-    });
+    focusRecord(this.route, 'account', this.store.accounts, (record) => this.select(record));
   }
 
   get selectedAccount(): CustomerAccount | undefined {
@@ -271,6 +268,7 @@ export class BillingAccountsComponent {
   }
 
   select(account: CustomerAccount): void {
+    void this.store.loadChronic(account.id);
     this.selectedAccountId.set(account.id);
     this.chronicOpen = false;
     this.chronicSubmitted = false;
@@ -306,14 +304,14 @@ export class BillingAccountsComponent {
     this.chronicDraft.refillEveryDays = Math.max(Math.round(Number(value) || 0), 0);
   }
 
-  saveChronic(): void {
+  async saveChronic(): Promise<void> {
     const account = this.selectedAccount;
     if (!account || !this.chronicValid) {
       this.chronicSubmitted = true;
       return;
     }
 
-    const med = this.store.addChronicMedication(account.id, this.chronicDraft);
+    const med = await this.store.addChronicMedication(account.id, this.chronicDraft);
     if (!med) {
       this.chronicSubmitted = true;
       return;
@@ -329,9 +327,9 @@ export class BillingAccountsComponent {
     );
   }
 
-  markRefilled(med: ChronicMedication): void {
+  async markRefilled(med: ChronicMedication): Promise<void> {
     const account = this.selectedAccount;
-    if (!account || !this.store.markRefilled(med.id)) return;
+    if (!account || !(await this.store.markRefilled(med.id))) return;
 
     const updated = this.store.chronicFor(account.id).find((item) => item.id === med.id);
     this.notice.set(
@@ -345,11 +343,11 @@ export class BillingAccountsComponent {
     this.payment.amount = Math.max(0, Math.round(Number(value) || 0));
   }
 
-  recordPayment(): void {
+  async recordPayment(): Promise<void> {
     const account = this.selectedAccount;
     if (!account) return;
 
-    const payment = this.store.recordAccountPayment(account.id, this.payment);
+    const payment = await this.store.recordAccountPayment(account.id, this.payment);
     if (!payment) {
       this.paymentError = true;
       return;
@@ -462,13 +460,13 @@ export class BillingAccountsComponent {
     this.newOpen = false;
   }
 
-  saveAccount(): void {
+  async saveAccount(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const account = this.store.addAccount(this.draft);
+    const account = await this.store.addAccount(this.draft);
     if (!account) {
       this.newSubmitted = true;
       return;

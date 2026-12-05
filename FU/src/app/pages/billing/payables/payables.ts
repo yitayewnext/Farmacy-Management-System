@@ -22,6 +22,8 @@ import {
 } from '../../../core/day-close';
 import { formatDate, formatMoney } from '../../../core/inventory';
 
+import { ProcurementStore } from '../../../core/procurement';
+
 type PayableFilter = 'all' | 'balance' | 'overdue' | 'due' | 'settled';
 
 interface FilterOption {
@@ -48,6 +50,9 @@ interface FilterOption {
 })
 export class BillingPayablesComponent {
   readonly store = inject(DayCloseStore);
+  private readonly supplierStore = inject(ProcurementStore);
+
+  constructor() { void this.supplierStore.load(); }
   private readonly documents = inject(DocumentService);
 
   readonly filter = signal<PayableFilter>('balance');
@@ -162,13 +167,13 @@ export class BillingPayablesComponent {
     this.patchPayment({ amount: this.selected()?.balance ?? 0 });
   }
 
-  recordPayment(): void {
+  async recordPayment(): Promise<void> {
     const row = this.selected();
     if (!row) return;
     this.submitted.set(true);
     if (!this.paymentValid()) return;
 
-    const payment = this.store.recordSupplierPayment(row.supplier.id, this.payment());
+    const payment = await this.store.recordSupplierPayment(row.supplier.id, this.payment());
     if (!payment) {
       this.submitted.set(true);
       return;

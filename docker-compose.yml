@@ -1,0 +1,24 @@
+services:
+  api:
+    build: ./FA
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: "Server=196.190.251.194,1433;Database=FFS;User Id=${HOST_SQL_USER:?Set HOST_SQL_USER in .env};Password=${HOST_SQL_PASSWORD:?Set HOST_SQL_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      # Only use startup migrations with the new, empty FFS database.
+      Database__ApplyMigrationsOnStartup: "true"
+      Storage__RootPath: /app/App_Data/uploads
+    ports:
+      - "1645:8080"
+    volumes:
+      - uploads:/app/App_Data/uploads
+
+  ui:
+    build: ./FU
+    ports:
+      - "1644:80"
+    depends_on:
+      - api
+
+volumes:
+  uploads:

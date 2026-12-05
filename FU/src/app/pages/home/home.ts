@@ -135,6 +135,7 @@ export class HomeComponent {
   });
 
   constructor() {
+    void this.reports.load();
     this.applySeries('6d');
   }
 
@@ -259,7 +260,7 @@ export class HomeComponent {
       let total = 0;
       for (const line of this.reports.salesLedger()) {
         const at = Date.parse(line.at);
-        if (at >= bucket.start && at < bucket.end) total += line.qty * line.unitPrice;
+        if (at >= bucket.start && at < bucket.end) total += (line.lineTotal ?? line.qty * line.unitPrice);
       }
       return Math.round(total * 100) / 100;
     });

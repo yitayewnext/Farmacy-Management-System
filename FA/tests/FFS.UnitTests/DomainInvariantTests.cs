@@ -16,6 +16,19 @@ public sealed class DomainInvariantTests
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void Invoice_allocates_discount_and_recalculates_tax_in_cents()
+    {
+        var invoice = new Invoice { Subtotal = 10m, TaxRate = 15m, Tax = 1.5m };
+        invoice.Lines.Add(new InvoiceLine { Quantity = 1, UnitPrice = 5m, LineTotal = 5m });
+        invoice.Lines.Add(new InvoiceLine { Quantity = 1, UnitPrice = 5m, LineTotal = 5m });
+        invoice.ApplyDiscount(0.67m, "Approved price adjustment");
+        invoice.ApplyCoverage(null);
+        invoice.Lines.Sum(line => line.LineTotal).Should().Be(9.33m);
+        invoice.Tax.Should().Be(1.40m);
+        invoice.PatientDue.Should().Be(10.73m);
+    }
+
+    [Fact]
     public void Claim_submit_requires_draft_and_stamps_time()
     {
         var claim = new Claim { Claimed = 100m };

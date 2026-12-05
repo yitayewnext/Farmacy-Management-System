@@ -91,6 +91,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(x => x.Number).HasMaxLength(40).IsRequired();
         builder.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Subtotal).HasPrecision(18, 2);
+        builder.Property(x => x.DiscountReason).HasMaxLength(500);
         builder.Property(x => x.TaxRate).HasPrecision(5, 2);
         builder.Property(x => x.Tax).HasPrecision(18, 2);
         builder.Property(x => x.Coverage).HasPrecision(18, 2);
@@ -100,6 +101,8 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(x => x.VoidReason).HasMaxLength(1000);
         builder.HasIndex(x => x.Number).IsUnique();
         builder.HasIndex(x => new { x.BranchId, x.IssuedAt });
+        builder.HasOne(x => x.Dispense).WithOne(x => x.Invoice)
+            .HasForeignKey<Invoice>(x => x.DispenseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.CustomerId, x.Paid });
         builder.HasOne<Branch>()
             .WithMany()

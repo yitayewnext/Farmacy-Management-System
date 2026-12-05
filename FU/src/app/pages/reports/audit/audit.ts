@@ -3,7 +3,6 @@ import { LucideDownload, LucideFileClock, LucideSearch } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
-import { downloadCsv } from '../../../core/csv';
 import { REPORT_PERIODS } from '../../../core/reports';
 import {
   AUDIT_CATEGORY_LABELS,
@@ -12,7 +11,7 @@ import {
   AuditSeverity,
   AuditStore
 } from '../../../core/audit';
-import { formatDate, formatStamp } from '../../../core/inventory';
+import { formatDate, formatStamp, isoDaysFromNow } from '../../../core/inventory';
 
 type AuditPeriod = 'all' | 30 | 90 | 365;
 type CategoryFilter = 'all' | AuditCategory;
@@ -24,6 +23,7 @@ interface PeriodOption {
 
 const CATEGORY_ORDER: AuditCategory[] = [
   'controlled',
+  'clinical',
   'pricing',
   'write-off',
   'finance',
@@ -77,6 +77,7 @@ export class ReportAuditComponent {
     const counts: Record<CategoryFilter, number> = {
       all: 0,
       controlled: 0,
+      clinical: 0,
       pricing: 0,
       'write-off': 0,
       finance: 0,
@@ -158,31 +159,15 @@ export class ReportAuditComponent {
     return 'neutral';
   }
 
+  constructor() { void this.store.load(); }
+
   exportCsv(): void {
-    downloadCsv(
-      'audit-trail.csv',
-      [
-        'Timestamp',
-        'Actor',
-        'Role',
-        'Category',
-        'Severity',
-        'Action',
-        'Entity',
-        'Reference',
-        'Detail'
-      ],
-      this.rows().map((entry) => [
-        entry.at,
-        entry.actor,
-        entry.role,
-        this.categoryLabel(entry.category),
-        entry.severity,
-        entry.action,
-        entry.entity,
-        entry.reference,
-        entry.detail
-      ])
-    );
+    const period = this.period();
+    void this.store.export({
+      from: period === 'all' ? undefined : isoDaysFromNow(-period),
+      category: this.category() === 'all' ? undefined : this.category(),
+      search: this.query().trim() || undefined
+    });
   }
+
 }

@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { AdminLayoutComponent } from './layout/admin-layout/admin-layout';
 import { REPORT_PERMISSIONS, SECTION_PERMISSIONS } from './core/access';
 import { authGuard, guestGuard, permissionGuard } from './core/auth.guard';
+import { bootstrapGuard, setupGuard } from './core/bootstrap.guard';
 
 export const routes: Routes = [
   {
@@ -11,13 +12,18 @@ export const routes: Routes = [
   },
   {
     path: 'login',
-    canActivate: [guestGuard],
+    canActivate: [bootstrapGuard, guestGuard],
     loadComponent: () => import('./pages/login/login').then((m) => m.LoginComponent)
   },
   {
     path: 'signup',
-    canActivate: [guestGuard],
+    canActivate: [bootstrapGuard, guestGuard],
     loadComponent: () => import('./pages/signup/signup').then((m) => m.SignupComponent)
+  },
+  {
+    path: 'setup',
+    canActivate: [setupGuard],
+    loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupComponent)
   },
   {
     path: '',
@@ -49,6 +55,12 @@ export const routes: Routes = [
               import('./pages/inventory/batches/batches').then(
                 (m) => m.InventoryBatchesComponent
               )
+          },
+          {
+            path: 'stock-counts',
+            canActivate: [permissionGuard],
+            data: { permissions: ['stock.audit'] },
+            loadComponent: () => import('./pages/inventory/stock-counts/stock-counts').then((m) => m.StockCountsComponent)
           },
           {
             path: 'reorder',
@@ -163,6 +175,13 @@ export const routes: Routes = [
               import('./pages/dispensing/returns/returns').then(
                 (m) => m.DispensingReturnsComponent
               )
+          },
+          {
+            path: 'shifts',
+            canActivate: [permissionGuard],
+            data: { permissions: ['drawer.manage'] },
+            loadComponent: () =>
+              import('./pages/staff/shifts/shifts').then((m) => m.StaffShiftsComponent)
           }
         ]
       },
@@ -202,11 +221,15 @@ export const routes: Routes = [
           },
           {
             path: 'close',
+            canActivate: [permissionGuard],
+            data: { permissions: ['reports.financial'] },
             loadComponent: () =>
               import('./pages/billing/close/close').then((m) => m.BillingCloseComponent)
           },
           {
             path: 'expenses',
+            canActivate: [permissionGuard],
+            data: { permissions: ['reports.financial'] },
             loadComponent: () =>
               import('./pages/billing/expenses/expenses').then(
                 (m) => m.BillingExpensesComponent
@@ -214,6 +237,8 @@ export const routes: Routes = [
           },
           {
             path: 'payables',
+            canActivate: [permissionGuard],
+            data: { permissions: ['reports.financial'] },
             loadComponent: () =>
               import('./pages/billing/payables/payables').then(
                 (m) => m.BillingPayablesComponent
@@ -251,6 +276,13 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./pages/staff/credentials/credentials').then(
                 (m) => m.StaffCredentialsComponent
+              )
+          },
+          {
+            path: 'registrations',
+            loadComponent: () =>
+              import('./pages/staff/registrations/registrations').then(
+                (m) => m.StaffRegistrationsComponent
               )
           }
         ]

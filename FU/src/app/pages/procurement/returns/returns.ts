@@ -159,6 +159,7 @@ export class ProcurementReturnsComponent {
   }
 
   view(item: PurchaseReturn): void {
+    this.creditNote = "";
     this.selected.set(item);
   }
 
@@ -189,13 +190,13 @@ export class ProcurementReturnsComponent {
     this.draft.reason = reason;
   }
 
-  saveReturn(): void {
+  async saveReturn(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const record = this.store.logReturn(this.draft);
+    const record = await this.store.logReturn(this.draft);
     if (!record) return;
 
     const medicine = this.inventory.medicineById(record.medicineId);
@@ -205,7 +206,7 @@ export class ProcurementReturnsComponent {
     this.notice.set(
       `${record.qty} units of ${medicine?.brand ?? 'medicine'} returned to ${this.supplierName(
         record
-      )} — ${record.creditNote} raised for ${formatMoney(
+      )} — credit pending for ${formatMoney(
         this.store.returnTotal(record)
       )}.`
     );
@@ -288,10 +289,13 @@ export class ProcurementReturnsComponent {
     });
   }
 
-  markCredited(item: PurchaseReturn): void {
-    this.store.markCredited(item.id);
-    const updated = this.store.returns().find((entry) => entry.id === item.id);
-    if (updated) this.selected.set(updated);
+  creditNote = "";
+
+  async markCredited(item: PurchaseReturn): Promise<void> {
+    const updated = await this.store.markCredited(item.id, this.creditNote);
+    if (!updated) return;
+    this.creditNote = "";
+    this.selected.set(updated);
     this.notice.set(`${item.creditNote} marked as credited by ${this.supplierName(item)}.`);
   }
 

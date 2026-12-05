@@ -71,9 +71,15 @@ export class BillingCloseComponent {
   readonly recent = computed(() => this.store.closes());
   readonly yesterday = computed(() => isoDaysFromNow(-1));
 
+  constructor() {
+    void this.store.loadPreview(this.date());
+    this.store.loadDrawers();
+  }
+
   setDate(value: string): void {
     if (!value) return;
     this.date.set(value);
+    void this.store.loadPreview(value);
     this.counted.set(null);
     this.notes.set('');
     this.reopenReason.set('');
@@ -107,10 +113,10 @@ export class BillingCloseComponent {
     this.reopenReason.set('');
   }
 
-  closeDay(): void {
-    const close = this.store.closeDay(this.date(), this.effectiveCounted(), this.notes());
+  async closeDay(): Promise<void> {
+    const close = await this.store.closeDay(this.date(), this.effectiveCounted(), this.notes());
     if (!close) {
-      this.notice.set('This business day is already closed.');
+      this.notice.set(this.store.error() || 'Could not close the business day.');
       return;
     }
     this.counted.set(close.snapshot.drawerCounted);
@@ -121,8 +127,8 @@ export class BillingCloseComponent {
     );
   }
 
-  reopen(): void {
-    if (!this.store.reopenDay(this.date(), this.reopenReason())) return;
+  async reopen(): Promise<void> {
+    if (!await this.store.reopenDay(this.date(), this.reopenReason())) return;
     this.reopenOpen.set(false);
     this.notice.set(`${this.close()?.zNumber} reopened for corrections.`);
   }

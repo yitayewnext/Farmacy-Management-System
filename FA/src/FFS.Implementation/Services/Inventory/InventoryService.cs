@@ -155,6 +155,8 @@ public sealed class InventoryService(
             Barcode = barcode,
             ReorderMin = request.ReorderMin,
             ReorderMax = request.ReorderMax,
+            UnitsPerPack = request.UnitsPerPack ?? 1,
+            PacksPerBox = request.PacksPerBox ?? 1,
             UnitPrice = request.UnitPrice,
             CostPrice = request.CostPrice,
             PreferredSupplierId = request.PreferredSupplierId,
@@ -250,6 +252,8 @@ public sealed class InventoryService(
         medicine.Barcode = barcode;
         medicine.ReorderMin = request.ReorderMin;
         medicine.ReorderMax = request.ReorderMax;
+        medicine.UnitsPerPack = request.UnitsPerPack ?? medicine.UnitsPerPack;
+        medicine.PacksPerBox = request.PacksPerBox ?? medicine.PacksPerBox;
         medicine.UnitPrice = request.UnitPrice;
         medicine.CostPrice = request.CostPrice;
         medicine.PreferredSupplierId = request.PreferredSupplierId;
@@ -370,6 +374,7 @@ public sealed class InventoryService(
             throw new ValidationAppException("supplierId", "Choose an existing supplier.");
         }
 
+        var quantity = InventoryQuantity.ToBase(medicine, request.Quantity, request.QuantityUnit);
         var batch = new Batch
         {
             MedicineId = medicine.Id,
@@ -377,8 +382,8 @@ public sealed class InventoryService(
             SupplierId = request.SupplierId,
             BatchNo = request.BatchNo.Trim(),
             Expiry = request.Expiry,
-            ReceivedQty = request.Quantity,
-            QuantityOnHand = request.Quantity,
+            ReceivedQty = quantity,
+            QuantityOnHand = quantity,
             UnitCost = request.UnitCost,
             Location = request.Location.Trim(),
             ReceivedAt = clock.UtcNow,
@@ -400,6 +405,31 @@ public sealed class InventoryService(
             cancellationToken);
 
         return MapBatch(batch, batch.SupplierId is { } id ? supplierNames.GetValueOrDefault(id) : null);
+    }
+
+    public async Task<BatchDto> SetBatchQuarantineAsync(
+        Guid id, bool quarantined, CancellationToken cancellationToken)
+    {
+        var batch = await batches.FindByIdAsync(id, tracking: true, cancellationToken)
+            ?? throw new AppNotFoundException("The batch was not found.");
+        ServiceHelpers.ResolveBranch(currentUser, batch.BranchId);
+
+        if (!quarantined && batch.Expiry < clock.Today)
+        {
+            throw new BusinessRuleAppException("Expired stock cannot be released from quarantine.");
+        }
+
+        if (batch.Quarantined != quarantined)
+        {
+            batch.Quarantined = quarantined;
+            audit.Write(quarantined ? "Batch quarantined" : "Batch released", "Batch", id.ToString(),
+                quarantined ? "Batch blocked from dispensing." : "Batch released from quarantine.",
+                AuditCategories.Facility, AuditSeverities.Warning, batch.BatchNo);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        var detail = await GetMedicineAsync(batch.MedicineId, batch.BranchId, cancellationToken);
+        return detail.Batches.First(item => item.Id == id);
     }
 
     public async Task<PagedResult<StockAdjustmentDto>> ListAdjustmentsAsync(
@@ -740,6 +770,8 @@ public sealed class InventoryService(
             Barcode = medicine.Barcode,
             ReorderMin = medicine.ReorderMin,
             ReorderMax = medicine.ReorderMax,
+            UnitsPerPack = medicine.UnitsPerPack,
+            PacksPerBox = medicine.PacksPerBox,
             UnitPrice = medicine.UnitPrice,
             CostPrice = medicine.CostPrice,
             PreferredSupplierId = medicine.PreferredSupplierId,

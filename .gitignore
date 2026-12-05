@@ -6,3 +6,4 @@
 **/logs/
 **/TestResults/
 **/coverage/
+.env

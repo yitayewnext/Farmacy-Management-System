@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -77,13 +78,7 @@ export class BranchesTransfersComponent {
   draft: TransferDraft = this.emptyDraft();
 
   constructor() {
-    this.route.queryParamMap.subscribe((params) => {
-      const transferId = params.get('transfer');
-      const transfer = transferId
-        ? this.store.transfers().find((item) => item.id === transferId)
-        : undefined;
-      if (transfer) this.openDetail(transfer);
-    });
+    focusRecord(this.route, 'transfer', this.store.transfers, (record) => this.openDetail(record));
   }
 
   readonly rows = computed(() => {
@@ -99,7 +94,7 @@ export class BranchesTransfersComponent {
           .map((line) => this.store.medicineById(line.medicineId)?.brand ?? '')
           .join(' ');
         return [
-          transfer.id,
+          transfer.number,
           this.store.branchName(transfer.fromId),
           this.store.branchName(transfer.toId),
           transfer.carrier,
@@ -173,20 +168,20 @@ export class BranchesTransfersComponent {
     );
   }
 
-  approve(transfer: StockTransfer): void {
-    this.apply(this.store.approveTransfer(transfer.id));
+  async approve(transfer: StockTransfer): Promise<void> {
+    this.apply(await this.store.approveTransfer(transfer.id));
   }
 
-  dispatch(transfer: StockTransfer): void {
-    this.apply(this.store.dispatchTransfer(transfer.id));
+  async dispatch(transfer: StockTransfer): Promise<void> {
+    this.apply(await this.store.dispatchTransfer(transfer.id));
   }
 
-  receive(transfer: StockTransfer): void {
-    this.apply(this.store.receiveTransfer(transfer.id));
+  async receive(transfer: StockTransfer): Promise<void> {
+    this.apply(await this.store.receiveTransfer(transfer.id));
   }
 
-  decline(transfer: StockTransfer): void {
-    this.apply(this.store.declineTransfer(transfer.id));
+  async decline(transfer: StockTransfer): Promise<void> {
+    this.apply(await this.store.declineTransfer(transfer.id));
   }
 
   openForm(): void {
@@ -239,7 +234,7 @@ export class BranchesTransfersComponent {
         'Value'
       ],
       this.rows().map((transfer) => [
-        transfer.id,
+        transfer.number,
         this.store.branchName(transfer.fromId),
         this.store.branchName(transfer.toId),
         transfer.status,
@@ -282,7 +277,7 @@ export class BranchesTransfersComponent {
 
     this.documents.print({
       kind: 'Transfer note',
-      title: transfer.id,
+      title: transfer.number,
       subtitle: `${from} → ${to}`,
       fields,
       sections: [
@@ -307,11 +302,11 @@ export class BranchesTransfersComponent {
           : [])
       ],
       signatures: ['Dispatched by', 'Received by', 'Carrier'],
-      footer: `Transfer ${transfer.id} · ${from} to ${to}.`
+      footer: `Transfer ${transfer.number} · ${from} to ${to}.`
     });
   }
 
-  saveTransfer(): void {
+  async saveTransfer(): Promise<void> {
     this.submitted = true;
     this.formError = this.validateDraft();
     if (this.formError) return;
@@ -320,7 +315,7 @@ export class BranchesTransfersComponent {
       .filter((line) => line.qty > 0)
       .map((line) => ({ medicineId: line.medicineId, qty: Math.round(line.qty) }));
 
-    const result = this.store.createTransfer({ ...this.draft, lines });
+    const result = await this.store.createTransfer({ ...this.draft, lines });
     if (!result.ok) {
       this.formError = result.message;
       return;
@@ -369,7 +364,7 @@ export class BranchesTransfersComponent {
       toId: activeBranch?.id ?? 'br-01',
       carrier: TRANSFER_CARRIERS[0],
       note: '',
-      lines: [{ medicineId: 'med-03', qty: 0 }]
+      lines: [{ medicineId: '', qty: 0 }]
     };
   }
 }

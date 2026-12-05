@@ -1,5 +1,6 @@
 using FFS.Shared.Exceptions;
 using FFS.Infrastructure.Models.Inventory;
+using FFS.Infrastructure.Models.Dispensing;
 using FFS.Shared.Constants;
 using FFS.Shared.Domain;
 
@@ -9,6 +10,8 @@ public sealed class Invoice : AuditableEntity
 {
     public string Number { get; set; } = string.Empty;
     public Guid BranchId { get; set; }
+    public Guid? DispenseId { get; set; }
+    public Dispense? Dispense { get; set; }
     public Guid? CustomerId { get; set; }
     public CustomerAccount? Customer { get; set; }
     public string CustomerName { get; set; } = string.Empty;
@@ -17,6 +20,8 @@ public sealed class Invoice : AuditableEntity
     public Guid? PolicyId { get; set; }
     public Policy? Policy { get; set; }
     public decimal Subtotal { get; set; }
+    public decimal Discount { get; set; }
+    public string DiscountReason { get; set; } = string.Empty;
     public decimal TaxRate { get; set; }
     public decimal Tax { get; set; }
     public decimal Coverage { get; set; }
@@ -74,6 +79,36 @@ public sealed class Invoice : AuditableEntity
         }
 
         Subtotal = MoneyMath.Round(Lines.Sum(x => x.LineTotal));
+        Tax = MoneyMath.TaxOn(Subtotal, TaxRate);
+    }
+
+    public void ApplyDiscount(decimal amount, string reason)
+    {
+        if (amount == 0m) return;
+        if (amount != MoneyMath.Round(amount) || amount < 0m || amount > Subtotal)
+        {
+            throw new DomainValidationException("discount", "Enter a discount in cents between zero and the subtotal.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+        {
+            throw new DomainValidationException("discountReason", "Enter a discount reason up to 500 characters.");
+        }
+
+        var gross = Subtotal;
+        var cumulative = 0m;
+        var allocated = 0m;
+        foreach (var line in Lines)
+        {
+            cumulative += line.LineTotal;
+            var target = MoneyMath.Round(amount * (cumulative / gross));
+            line.LineTotal -= target - allocated;
+            allocated = target;
+        }
+
+        Discount = amount;
+        DiscountReason = reason.Trim();
+        Subtotal -= amount;
         Tax = MoneyMath.TaxOn(Subtotal, TaxRate);
     }
 
@@ -139,6 +174,11 @@ public sealed class Invoice : AuditableEntity
         if (VoidedAt is not null)
         {
             throw new DomainRuleException("This invoice is already void.");
+        }
+
+        if (DispenseId is not null)
+        {
+            throw new DomainRuleException("Use the prescription return workflow for dispensing invoices.");
         }
 
         if (Paid > 0 || PaymentAllocations.Count > 0)

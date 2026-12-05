@@ -1,7 +1,15 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { Observable, firstValueFrom, forkJoin } from 'rxjs';
 import type { BadgeVariant } from '../shared/components/badge/badge';
-import { daysUntil, isoDaysFromNow } from './inventory';
-import { AuditStore } from './audit';
+import { daysUntil } from './inventory';
+import { ApiClient } from './api/api-client';
+import { ApiProblem } from './api/api-problem';
+import { ApiSessionStore } from './api/api-session';
+import type {
+  BranchDto, CloseShiftRequest, CreateStaffRequest, OpenShiftRequest, RoleDto,
+  SetRolePermissionsRequest, SetStaffStatusRequest, ShiftDto, StaffCreatedDto, StaffDto,
+  UpdateStaffRequest
+} from './api/generated.models';
 
 const DRAWER_TOLERANCE = 20;
 const LICENSE_WARNING_DAYS = 60;
@@ -18,6 +26,13 @@ export const STAFF_ROLES: StaffRole[] = [
   'Dispensing Pharmacist / Cashier',
   'Store Manager'
 ];
+
+export const STAFF_ROLE_CODES: Record<StaffRole, string> = {
+  'Super Admin': 'SuperAdmin',
+  'Chief Pharmacist': 'ChiefPharmacist',
+  'Dispensing Pharmacist / Cashier': 'DispensingPharmacist',
+  'Store Manager': 'StoreManager'
+};
 
 export type StaffStatus = 'Active' | 'Suspended' | 'Invited';
 
@@ -40,6 +55,7 @@ export type Permission =
   | 'orders.raise'
   | 'stock.audit'
   | 'pos.sales'
+  | 'billing.discount'
   | 'drawer.manage'
   | 'refunds.record';
 
@@ -57,6 +73,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'orders.raise': 'Raise supplier orders',
   'stock.audit': 'Audit stock counts',
   'pos.sales': 'Process POS sales',
+  'billing.discount': 'Apply invoice discounts',
   'drawer.manage': 'Open / close drawer',
   'refunds.record': 'Record refunds'
 };
@@ -95,14 +112,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   }
 ];
 
-export const BRANCHES = ['Bole', 'Kazanchis'];
-
 export interface StaffMember {
   id: string;
   code: string;
   name: string;
   role: StaffRole;
   branch: string;
+  branchId: string | null;
   phone: string;
   email: string;
   status: StaffStatus;
@@ -121,13 +137,19 @@ export interface RoleDefinition {
   scope: string;
   description: string;
   permissions: Permission[];
+  code: string;
+  editable: boolean;
 }
 
 export interface CashShift {
   id: string;
   number: string;
   staffId: string;
+  staffName?: string;
   branch: string;
+  expected?: number;
+  variance?: number | null;
+  status?: ShiftStatus;
   openedAt: string;
   closedAt: string | null;
   openingFloat: number;
@@ -142,7 +164,7 @@ export interface CashShift {
 export interface StaffDraft {
   name: string;
   role: StaffRole;
-  branch: string;
+  branchId: string;
   phone: string;
   email: string;
   licenseNumber: string;
@@ -155,13 +177,6 @@ export function formatTime(iso: string): string {
     hour: '2-digit',
     minute: '2-digit'
   }).format(new Date(iso));
-}
-
-function at(daysAgo: number, hour: number, minute: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - daysAgo);
-  date.setHours(hour, minute, 0, 0);
-  return date.toISOString();
 }
 
 function isToday(iso: string | null): boolean {
@@ -182,380 +197,30 @@ export function licenseState(expiresAt: string): LicenseState {
   return 'Valid';
 }
 
-const ALL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((group) => group.permissions);
-
-const ROLES: RoleDefinition[] = [
-  {
-    role: 'Super Admin',
-    rank: 1,
-    scope: 'All branches · full control',
-    description: 'Owns system configuration, staff access and financial reporting.',
-    permissions: ALL_PERMISSIONS
-  },
-  {
-    role: 'Chief Pharmacist',
-    rank: 2,
-    scope: 'All branches · clinical authority',
-    description:
-      'Approves stock adjustments, oversees controlled drugs and adds new drug items.',
-    permissions: [
-      'reports.financial',
-      'audit.export',
-      'prescriptions.verify',
-      'controlled.oversee',
-      'drugs.add',
-      'adjustments.approve',
-      'grn.receive',
-      'orders.raise',
-      'stock.audit',
-      'refunds.record'
-    ]
-  },
-  {
-    role: 'Dispensing Pharmacist / Cashier',
-    rank: 3,
-    scope: 'Assigned branch · counter desk',
-    description:
-      'Dispenses prescriptions at the counter, runs POS sales and balances the cash drawer.',
-    permissions: ['prescriptions.verify', 'pos.sales', 'drawer.manage', 'refunds.record']
-  },
-  {
-    role: 'Store Manager',
-    rank: 4,
-    scope: 'Assigned branch · store room',
-    description: 'Receives GRN deliveries, raises supplier orders and runs stock audits.',
-    permissions: ['grn.receive', 'orders.raise', 'stock.audit']
-  }
-];
-
-const STAFF: StaffMember[] = [
-  {
-    id: 'stf-01',
-    code: 'STF-001',
-    name: 'Yitayew A.',
-    role: 'Super Admin',
-    branch: 'Bole',
-    phone: '+251 91 100 0100',
-    email: 'yitayew@ffs.et',
-    status: 'Active',
-    licenseNumber: '',
-    licenseExpiresAt: '',
-    licenseVerifiedAt: '',
-    pinSetAt: at(46, 9, 12),
-    lastActiveAt: at(0, 9, 4),
-    startedAt: isoDaysFromNow(-1350),
-    note: 'System owner — holds the only super admin seat.'
-  },
-  {
-    id: 'stf-02',
-    code: 'STF-002',
-    name: 'Selamawit Girma',
-    role: 'Chief Pharmacist',
-    branch: 'Bole',
-    phone: '+251 91 233 4401',
-    email: 'selamawit@ffs.et',
-    status: 'Active',
-    licenseNumber: 'PH-2019-00412',
-    licenseExpiresAt: isoDaysFromNow(40),
-    licenseVerifiedAt: at(120, 10, 30),
-    pinSetAt: at(210, 8, 45),
-    lastActiveAt: at(0, 8, 20),
-    startedAt: isoDaysFromNow(-1980),
-    note: 'Counter sign-off for controlled substances.'
-  },
-  {
-    id: 'stf-03',
-    code: 'STF-003',
-    name: 'Kalkidan Wolde',
-    role: 'Chief Pharmacist',
-    branch: 'Kazanchis',
-    phone: '+251 92 118 7722',
-    email: 'kalkidan@ffs.et',
-    status: 'Active',
-    licenseNumber: 'PH-2020-00611',
-    licenseExpiresAt: isoDaysFromNow(75),
-    licenseVerifiedAt: at(96, 11, 5),
-    pinSetAt: at(180, 9, 30),
-    lastActiveAt: at(0, 10, 15),
-    startedAt: isoDaysFromNow(-1580),
-    note: ''
-  },
-  {
-    id: 'stf-04',
-    code: 'STF-004',
-    name: 'Dawit Mekonnen',
-    role: 'Dispensing Pharmacist / Cashier',
-    branch: 'Bole',
-    phone: '+251 91 445 9081',
-    email: 'dawit@ffs.et',
-    status: 'Active',
-    licenseNumber: 'PH-2021-00887',
-    licenseExpiresAt: isoDaysFromNow(210),
-    licenseVerifiedAt: at(64, 9, 50),
-    pinSetAt: at(150, 8, 10),
-    lastActiveAt: at(0, 8, 10),
-    startedAt: isoDaysFromNow(-1120),
-    note: 'Runs the morning drawer at Bole.'
-  },
-  {
-    id: 'stf-05',
-    code: 'STF-005',
-    name: 'Rahel Assefa',
-    role: 'Dispensing Pharmacist / Cashier',
-    branch: 'Bole',
-    phone: '+251 91 667 3345',
-    email: 'rahel@ffs.et',
-    status: 'Active',
-    licenseNumber: 'PH-2022-01102',
-    licenseExpiresAt: isoDaysFromNow(95),
-    licenseVerifiedAt: at(30, 10, 0),
-    pinSetAt: at(120, 9, 15),
-    lastActiveAt: at(0, 14, 6),
-    startedAt: isoDaysFromNow(-860),
-    note: ''
-  },
-  {
-    id: 'stf-06',
-    code: 'STF-006',
-    name: 'Hana Bekele',
-    role: 'Dispensing Pharmacist / Cashier',
-    branch: 'Bole',
-    phone: '+251 91 302 8811',
-    email: 'hana@ffs.et',
-    status: 'Suspended',
-    licenseNumber: 'PH-2018-00273',
-    licenseExpiresAt: isoDaysFromNow(-8),
-    licenseVerifiedAt: at(220, 9, 0),
-    pinSetAt: at(300, 8, 55),
-    lastActiveAt: at(2, 17, 30),
-    startedAt: isoDaysFromNow(-2300),
-    note: 'Access blocked after the 17:30 drawer shortage was escalated.'
-  },
-  {
-    id: 'stf-07',
-    code: 'STF-007',
-    name: 'Lidya Tesfaye',
-    role: 'Dispensing Pharmacist / Cashier',
-    branch: 'Kazanchis',
-    phone: '+251 92 776 4410',
-    email: 'lidya@ffs.et',
-    status: 'Active',
-    licenseNumber: 'PH-2021-00934',
-    licenseExpiresAt: isoDaysFromNow(330),
-    licenseVerifiedAt: at(48, 9, 40),
-    pinSetAt: at(140, 8, 25),
-    lastActiveAt: at(0, 8, 25),
-    startedAt: isoDaysFromNow(-940),
-    note: ''
-  },
-  {
-    id: 'stf-08',
-    code: 'STF-008',
-    name: 'Nardos Girma',
-    role: 'Dispensing Pharmacist / Cashier',
-    branch: 'Bole',
-    phone: '+251 91 588 2260',
-    email: 'nardos@ffs.et',
-    status: 'Active',
-    licenseNumber: 'PH-2023-01268',
-    licenseExpiresAt: isoDaysFromNow(140),
-    licenseVerifiedAt: at(18, 11, 20),
-    pinSetAt: at(90, 9, 5),
-    lastActiveAt: at(0, 14, 2),
-    startedAt: isoDaysFromNow(-420),
-    note: ''
-  },
-  {
-    id: 'stf-09',
-    code: 'STF-009',
-    name: 'Bereket Haile',
-    role: 'Dispensing Pharmacist / Cashier',
-    branch: 'Kazanchis',
-    phone: '+251 92 640 7735',
-    email: 'bereket@ffs.et',
-    status: 'Invited',
-    licenseNumber: '',
-    licenseExpiresAt: '',
-    licenseVerifiedAt: '',
-    pinSetAt: null,
-    lastActiveAt: null,
-    startedAt: isoDaysFromNow(4),
-    note: 'Offer accepted — license and PIN pending onboarding.'
-  },
-  {
-    id: 'stf-10',
-    code: 'STF-010',
-    name: 'Getachew Alemu',
-    role: 'Store Manager',
-    branch: 'Kazanchis',
-    phone: '+251 91 771 6644',
-    email: 'getachew@ffs.et',
-    status: 'Active',
-    licenseNumber: '',
-    licenseExpiresAt: '',
-    licenseVerifiedAt: '',
-    pinSetAt: at(160, 10, 10),
-    lastActiveAt: at(1, 16, 40),
-    startedAt: isoDaysFromNow(-1180),
-    note: ''
-  },
-  {
-    id: 'stf-11',
-    code: 'STF-011',
-    name: 'Tewodros Kebede',
-    role: 'Store Manager',
-    branch: 'Bole',
-    phone: '+251 91 913 5577',
-    email: 'tewodros@ffs.et',
-    status: 'Active',
-    licenseNumber: '',
-    licenseExpiresAt: '',
-    licenseVerifiedAt: '',
-    pinSetAt: at(130, 8, 40),
-    lastActiveAt: at(0, 13, 25),
-    startedAt: isoDaysFromNow(-760),
-    note: ''
-  }
-];
-
-const SHIFTS: CashShift[] = [
-  {
-    id: 'shf-08',
-    number: 'SHF-2026-0149',
-    staffId: 'stf-04',
-    branch: 'Bole',
-    openedAt: at(0, 8, 10),
-    closedAt: null,
-    openingFloat: 500,
-    cashSales: 3240,
-    cardSales: 4120,
-    mobileSales: 1865,
-    payouts: 120,
-    countedCash: null,
-    note: ''
-  },
-  {
-    id: 'shf-07',
-    number: 'SHF-2026-0148',
-    staffId: 'stf-07',
-    branch: 'Kazanchis',
-    openedAt: at(0, 8, 25),
-    closedAt: null,
-    openingFloat: 400,
-    cashSales: 2180,
-    cardSales: 3050,
-    mobileSales: 940,
-    payouts: 0,
-    countedCash: null,
-    note: ''
-  },
-  {
-    id: 'shf-06',
-    number: 'SHF-2026-0147',
-    staffId: 'stf-05',
-    branch: 'Bole',
-    openedAt: at(0, 7, 55),
-    closedAt: at(0, 14, 5),
-    openingFloat: 500,
-    cashSales: 4610,
-    cardSales: 5240,
-    mobileSales: 2310,
-    payouts: 250,
-    countedCash: 4860,
-    note: ''
-  },
-  {
-    id: 'shf-05',
-    number: 'SHF-2026-0146',
-    staffId: 'stf-08',
-    branch: 'Bole',
-    openedAt: at(0, 7, 58),
-    closedAt: at(0, 14, 2),
-    openingFloat: 500,
-    cashSales: 3980,
-    cardSales: 4870,
-    mobileSales: 1720,
-    payouts: 100,
-    countedCash: 4335,
-    note: 'Short by Br 45 — receipt stubs attached to drawer sheet.'
-  },
-  {
-    id: 'shf-04',
-    number: 'SHF-2026-0145',
-    staffId: 'stf-04',
-    branch: 'Bole',
-    openedAt: at(1, 8, 0),
-    closedAt: at(1, 14, 10),
-    openingFloat: 500,
-    cashSales: 5120,
-    cardSales: 4660,
-    mobileSales: 1940,
-    payouts: 300,
-    countedCash: 5400,
-    note: 'Over by Br 80 — unrecorded payout found at closing.'
-  },
-  {
-    id: 'shf-03',
-    number: 'SHF-2026-0144',
-    staffId: 'stf-07',
-    branch: 'Kazanchis',
-    openedAt: at(1, 8, 12),
-    closedAt: at(1, 14, 8),
-    openingFloat: 400,
-    cashSales: 3300,
-    cardSales: 2880,
-    mobileSales: 1100,
-    payouts: 0,
-    countedCash: 3700,
-    note: ''
-  },
-  {
-    id: 'shf-02',
-    number: 'SHF-2026-0143',
-    staffId: 'stf-06',
-    branch: 'Bole',
-    openedAt: at(2, 8, 5),
-    closedAt: at(2, 17, 30),
-    openingFloat: 500,
-    cashSales: 6240,
-    cardSales: 5110,
-    mobileSales: 2280,
-    payouts: 200,
-    countedCash: 6380,
-    note: 'Short by Br 160 — escalated to the chief pharmacist.'
-  },
-  {
-    id: 'shf-01',
-    number: 'SHF-2026-0142',
-    staffId: 'stf-05',
-    branch: 'Bole',
-    openedAt: at(3, 8, 2),
-    closedAt: at(3, 14, 0),
-    openingFloat: 500,
-    cashSales: 3870,
-    cardSales: 4310,
-    mobileSales: 1560,
-    payouts: 90,
-    countedCash: 4280,
-    note: ''
-  }
-];
-
 function sum(list: number[]): number {
   return list.reduce((total, value) => total + value, 0);
 }
 
-function pad(value: number, width: number): string {
-  return `${value}`.padStart(width, '0');
-}
-
 @Injectable({ providedIn: 'root' })
 export class StaffStore {
-  readonly staff = signal<StaffMember[]>(STAFF);
-  readonly roles = signal<RoleDefinition[]>(ROLES);
-  readonly shifts = signal<CashShift[]>(SHIFTS);
-
-  private readonly audit = inject(AuditStore);
+  private readonly injector = inject(Injector);
+  private readonly session = inject(ApiSessionStore);
+  private readonly viewerId = signal<string | null>(null);
+  private readonly staffState = signal<StaffMember[]>([]);
+  private readonly rolesState = signal<RoleDefinition[]>([]);
+  private readonly shiftsState = signal<CashShift[]>([]);
+  private readonly branchesState = signal<BranchDto[]>([]);
+  private readonly sameViewer = computed(() => this.viewerId() === (this.session.user()?.id ?? null));
+  readonly staff = computed(() => this.sameViewer() ? this.staffState() : []);
+  readonly roles = computed(() => this.sameViewer() ? this.rolesState() : []);
+  readonly shifts = computed(() => this.sameViewer() ? this.shiftsState() : []);
+  readonly branches = computed(() => this.sameViewer() ? this.branchesState() : []);
+  readonly loading = signal(false);
+  readonly loadingShifts = signal(false);
+  readonly busy = signal(false);
+  readonly loadError = signal('');
+  readonly shiftError = signal('');
+  readonly actionError = signal('');
 
   readonly permissionGroups = PERMISSION_GROUPS;
 
@@ -624,14 +289,15 @@ export class StaffStore {
   }
 
   shiftExpected(shift: CashShift): number {
-    return shift.openingFloat + shift.cashSales - shift.payouts;
+    return shift.expected ?? shift.openingFloat + shift.cashSales - shift.payouts;
   }
 
   shiftVariance(shift: CashShift): number {
-    return (shift.countedCash ?? 0) - this.shiftExpected(shift);
+    return shift.variance ?? (shift.countedCash ?? 0) - this.shiftExpected(shift);
   }
 
   shiftStatus(shift: CashShift): ShiftStatus {
+    if (shift.status) return shift.status;
     if (!shift.closedAt) return 'Open';
     return Math.abs(this.shiftVariance(shift)) > DRAWER_TOLERANCE ? 'Variance' : 'Balanced';
   }
@@ -659,101 +325,189 @@ export class StaffStore {
     return 'danger';
   }
 
-  togglePermission(role: StaffRole, permission: Permission): boolean | undefined {
-    const definition = this.roleByName(role);
-    if (!definition || role === 'Super Admin') return undefined;
-    const granted = !definition.permissions.includes(permission);
-    const permissions = granted
-      ? [...definition.permissions, permission]
-      : definition.permissions.filter((item) => item !== permission);
-    this.roles.update((list) =>
-      list.map((item) => (item.role === role ? { ...item, permissions } : item))
-    );
-    this.audit.log({
-      action: granted ? 'Role permission granted' : 'Role permission revoked',
-      entity: role,
-      detail: `${granted ? 'Granted' : 'Revoked'} '${permission}' ${
-        granted ? 'to' : 'from'
-      } the ${role} role.`,
-      category: 'staff',
-      severity: 'warning',
-      reference: 'Role matrix'
-    });
-    return granted;
+  async load(): Promise<void> {
+    const userId = this.selectViewer();
+    if (!userId || this.loading()) return;
+    this.loading.set(true);
+    this.loadError.set('');
+    try {
+      const { staff, roles, branches } = await firstValueFrom(forkJoin({
+        staff: this.api.allPages<StaffDto>('staff'),
+        roles: this.api.get<RoleDto[]>('roles'),
+        branches: this.api.get<BranchDto[]>('branches')
+      }));
+      if (this.session.user()?.id !== userId) return;
+      this.staffState.set(staff.map(mapStaff));
+      this.rolesState.set(roles.map(mapRole));
+      this.branchesState.set(branches);
+    } catch (error) {
+      this.loadError.set(message(error, 'Could not load staff and roles.'));
+    } finally {
+      this.loading.set(false);
+    }
   }
 
-  addStaff(draft: StaffDraft): StaffMember | undefined {
-    const name = draft.name.trim();
-    const phone = draft.phone.trim();
-    if (!name || !phone) return undefined;
+  async loadShifts(): Promise<void> {
+    const userId = this.selectViewer();
+    if (!userId || this.loadingShifts()) return;
+    this.loadingShifts.set(true);
+    this.shiftError.set('');
+    try {
+      const shifts = await firstValueFrom(this.api.allPages<ShiftDto>('shifts'));
+      if (this.session.user()?.id === userId) this.shiftsState.set(shifts.map(mapShift));
+    } catch (error) {
+      this.shiftError.set(message(error, 'Could not load cash drawer shifts.'));
+    } finally {
+      this.loadingShifts.set(false);
+    }
+  }
 
-    const member: StaffMember = {
-      id: `stf-${pad(this.staff().length + 1, 2)}`,
-      code: `STF-${pad(this.staff().length + 1, 3)}`,
-      name,
-      role: draft.role,
-      branch: draft.branch,
-      phone,
-      email: draft.email.trim(),
-      status: 'Active',
-      licenseNumber: draft.licenseNumber.trim(),
-      licenseExpiresAt: draft.licenseNumber.trim() ? draft.licenseExpiresAt : '',
-      licenseVerifiedAt: draft.licenseNumber.trim() ? new Date().toISOString() : '',
-      pinSetAt: null,
-      lastActiveAt: null,
-      startedAt: isoDaysFromNow(0),
-      note: draft.note.trim()
+  togglePermission(role: StaffRole, permission: Permission): Promise<RoleDefinition | null> {
+    const definition = this.roleByName(role);
+    if (!definition?.editable) return Promise.resolve(null);
+    const { permissions } = definition;
+    const request: SetRolePermissionsRequest = {
+      permissions: permissions.includes(permission)
+        ? permissions.filter((code) => code !== permission)
+        : [...permissions, permission]
     };
-    this.staff.update((list) => [...list, member]);
+    return this.mutate(
+      this.api.put<RoleDto>(`roles/${definition.code}/permissions`, request),
+      (dto) => {
+        const updated = mapRole(dto);
+        this.rolesState.update((items) => items.map((item) => item.code === dto.code ? updated : item));
+        return updated;
+      }
+    );
+  }
+
+  addStaff(draft: StaffDraft): Promise<{ staff: StaffMember; temporaryPassword: string | null } | null> {
+    const request: CreateStaffRequest = {
+      name: draft.name.trim(),
+      email: draft.email.trim(),
+      phone: draft.phone.trim(),
+      roleCode: STAFF_ROLE_CODES[draft.role],
+      branchId: draft.branchId || null,
+      licenseNumber: draft.licenseNumber.trim() || null,
+      licenseExpiresAt: draft.licenseExpiresAt || null,
+      note: draft.note.trim() || null,
+      temporaryPassword: null
+    };
+    return this.mutate(this.api.post<StaffCreatedDto>('staff', request), (created) => ({
+      staff: this.saveStaff(created.staff),
+      temporaryPassword: created.temporaryPassword
+    }));
+  }
+
+  updateRole(member: StaffMember, role: StaffRole, branchId: string | null): Promise<StaffMember | null> {
+    const { name, email, phone, licenseNumber, licenseExpiresAt, note } = member;
+    const request: UpdateStaffRequest = {
+      name, email, phone, branchId, note,
+      roleCode: STAFF_ROLE_CODES[role],
+      licenseNumber: licenseNumber || null,
+      licenseExpiresAt: licenseExpiresAt || null
+    };
+    return this.mutate(this.api.put<StaffDto>(`staff/${member.id}`, request), (dto) => this.saveStaff(dto));
+  }
+
+  setStatus(staffId: string, status: StaffStatus): Promise<StaffMember | null> {
+    const request: SetStaffStatusRequest = { status };
+    return this.mutate(this.api.post<StaffDto>(`staff/${staffId}/status`, request), (dto) => this.saveStaff(dto));
+  }
+
+  renewLicense(staffId: string): Promise<StaffMember | null> {
+    return this.mutate(this.api.post<StaffDto>(`staff/${staffId}/renew-license`), (dto) => this.saveStaff(dto));
+  }
+
+  openShift(request: OpenShiftRequest): Promise<CashShift | null> {
+    return this.mutate(this.api.post<ShiftDto>('shifts', request), (dto) => this.saveShift(dto));
+  }
+
+  reconcileShift(shiftId: string, countedCash: number, note: string): Promise<CashShift | null> {
+    const request: CloseShiftRequest = { countedCash, note: note.trim() || null };
+    return this.mutate(this.api.post<ShiftDto>(`shifts/${shiftId}/close`, request), (dto) => this.saveShift(dto));
+  }
+
+  private get api(): ApiClient {
+    return this.injector.get(ApiClient);
+  }
+
+  private selectViewer(): string | null {
+    const userId = this.session.user()?.id ?? null;
+    if (this.viewerId() !== userId) {
+      this.staffState.set([]);
+      this.rolesState.set([]);
+      this.shiftsState.set([]);
+      this.branchesState.set([]);
+      this.viewerId.set(userId);
+    }
+    return userId;
+  }
+
+  private async mutate<T, R>(request: Observable<T>, update: (dto: T) => R): Promise<R | null> {
+    if (this.busy()) return null;
+    const userId = this.selectViewer();
+    if (!userId) return null;
+    this.busy.set(true);
+    this.actionError.set('');
+    try {
+      const dto = await firstValueFrom(request);
+      return this.session.user()?.id === userId ? update(dto) : null;
+    } catch (error) {
+      this.actionError.set(message(error, 'The change could not be saved.'));
+      return null;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private saveStaff(dto: StaffDto): StaffMember {
+    const member = mapStaff(dto);
+    member.branch = this.branches().find((branch) => branch.id === member.branchId)?.name ?? member.branch;
+    this.staffState.update((items) => [member, ...items.filter((item) => item.id !== member.id)]);
     return member;
   }
 
-  updateRole(staffId: string, role: StaffRole): void {
-    this.staff.update((list) =>
-      list.map((member) => (member.id === staffId ? { ...member, role } : member))
-    );
+  private saveShift(dto: ShiftDto): CashShift {
+    const shift = mapShift(dto);
+    this.shiftsState.update((items) => [shift, ...items.filter((item) => item.id !== shift.id)]);
+    return shift;
   }
+}
 
-  setStatus(staffId: string, status: StaffStatus): void {
-    this.staff.update((list) =>
-      list.map((member) => (member.id === staffId ? { ...member, status } : member))
-    );
-  }
+function staffRole(name: string): StaffRole {
+  const role = STAFF_ROLES.find((item) => item === name);
+  if (!role) throw new Error('Unrecognized staff role.');
+  return role;
+}
 
-  renewLicense(staffId: string): StaffMember | undefined {
-    const member = this.staff().find((item) => item.id === staffId);
-    if (!member || !member.licenseNumber) return undefined;
-    const remaining = daysUntil(member.licenseExpiresAt);
-    const next = remaining > 0 ? isoDaysFromNow(remaining + 365) : isoDaysFromNow(365);
-    const updated: StaffMember = {
-      ...member,
-      licenseExpiresAt: next,
-      licenseVerifiedAt: new Date().toISOString()
-    };
-    this.staff.update((list) =>
-      list.map((item) => (item.id === staffId ? updated : item))
-    );
-    return updated;
-  }
+function mapStaff(dto: StaffDto): StaffMember {
+  const { roleName, branchName, status, licenseExpiresAt, licenseVerifiedAt, ...staff } = dto;
+  const statuses: StaffStatus[] = ['Active', 'Suspended', 'Invited'];
+  const normalizedStatus = statuses.find((value) => value.toLowerCase() === status.toLowerCase());
+  if (!normalizedStatus) throw new Error('Unrecognized staff status.');
+  return {
+    ...staff,
+    role: staffRole(roleName),
+    branch: branchName ?? '',
+    status: normalizedStatus,
+    licenseExpiresAt: licenseExpiresAt ?? '',
+    licenseVerifiedAt: licenseVerifiedAt ?? ''
+  };
+}
 
-  reconcileShift(
-    shiftId: string,
-    countedCash: number,
-    note: string
-  ): CashShift | undefined {
-    const shift = this.shifts().find((item) => item.id === shiftId);
-    if (!shift || shift.closedAt) return undefined;
-    const counted = Math.round(countedCash);
-    if (!Number.isFinite(counted) || counted < 0) return undefined;
-    const closed: CashShift = {
-      ...shift,
-      countedCash: counted,
-      closedAt: new Date().toISOString(),
-      note: note.trim() || shift.note
-    };
-    this.shifts.update((list) =>
-      list.map((item) => (item.id === shiftId ? closed : item))
-    );
-    return closed;
-  }
+function mapRole(dto: RoleDto): RoleDefinition {
+  return { ...dto, role: staffRole(dto.name), permissions: dto.permissions.filter(isPermission) };
+}
+
+function mapShift(dto: ShiftDto): CashShift {
+  const { status, branchName, ...shift } = dto;
+  const shiftStatus = status === 'Open'
+    ? 'Open'
+    : Math.abs(dto.variance ?? 0) > DRAWER_TOLERANCE ? 'Variance' : 'Balanced';
+  return { ...shift, status: shiftStatus, branch: branchName };
+}
+
+function message(error: unknown, fallback: string): string {
+  return error instanceof ApiProblem ? error.errors[0]?.message ?? error.message : fallback;
 }

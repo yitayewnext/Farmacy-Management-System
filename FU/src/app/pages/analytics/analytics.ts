@@ -16,7 +16,7 @@ import {
 } from 'ng-apexcharts';
 import { StatCardComponent } from '../../shared/components/stat-card/stat-card';
 import { InventoryStore, formatMoney, formatPrice } from '../../core/inventory';
-import { ReportsStore } from '../../core/reports';
+import { ReportsStore, type SalesLine } from '../../core/reports';
 
 type StatTone = 'up' | 'warning' | 'danger' | 'muted';
 
@@ -213,6 +213,7 @@ export class AnalyticsComponent {
   donutFill: ApexFill = { type: 'solid' };
 
   constructor() {
+    void this.reports.load();
     const daily = this.lastSevenDays();
     this.series = [{ name: 'Revenue', data: daily.data }];
     this.xaxis = { ...this.xaxis, categories: daily.categories };
@@ -226,7 +227,7 @@ export class AnalyticsComponent {
       let total = 0;
       for (const line of this.reports.salesLedger()) {
         const at = Date.parse(line.at);
-        if (at >= start && at < start + MS_DAY) total += line.qty * line.unitPrice;
+        if (at >= start && at < start + MS_DAY) total += (line.lineTotal ?? line.qty * line.unitPrice);
       }
       return {
         label: new Intl.DateTimeFormat('en-GB', {
@@ -253,12 +254,12 @@ export class AnalyticsComponent {
     });
   }
 
-  private medicineTotals(lines: { medicineId: string; qty: number; unitPrice: number }[]) {
+  private medicineTotals(lines: SalesLine[]) {
     const totals = new Map<string, { units: number; revenue: number }>();
     for (const line of lines) {
       const bucket = totals.get(line.medicineId) ?? { units: 0, revenue: 0 };
       bucket.units += line.qty;
-      bucket.revenue += line.qty * line.unitPrice;
+      bucket.revenue += (line.lineTotal ?? line.qty * line.unitPrice);
       totals.set(line.medicineId, bucket);
     }
     return totals;

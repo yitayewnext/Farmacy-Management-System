@@ -27,9 +27,8 @@ organization settings are created through the one-time bootstrap endpoint.
 FFS.slnx
 src/
   FFS.Api            presentation: controllers, middleware, auth wiring
-  FFS.Implementation application services, DTOs, validators
-  FFS.Domain         entities and aggregates, invariants, persistence ports, read models
-  FFS.Infrastructure EF Core context, configurations, repository/query adapters, storage, migrations
+  FFS.Implementation application services, DTOs, validators, persistence ports and adapters
+  FFS.Infrastructure entities, EF Core context, configurations, storage, migrations
   FFS.Shared         contracts, security primitives, constants, money math
 tests/
   FFS.UnitTests
@@ -37,9 +36,9 @@ tests/
 docs/
 ```
 
-Dependencies point inward: `Api → Implementation → Domain → Shared`, with `Api → Infrastructure`
-and `Infrastructure → Domain`. Application services depend on Domain ports and `IUnitOfWork`,
-not on `FFSDbContext`; there is no MediatR, AutoMapper or generic repository.
+The API references Implementation, Infrastructure and Shared. Implementation references
+Infrastructure and Shared. Application services use the interfaces in Implementation for
+persistence and transaction boundaries.
 
 ## Prerequisites
 
@@ -58,6 +57,54 @@ dotnet ef database update \
 # 2. Run the API (http://localhost:1645)
 dotnet run --project src/FFS.Api
 ```
+
+### Run the full stack with Docker
+
+From the repository root, create `.env` from the template if it does not already exist:
+
+```bash
+cp .env.example .env
+```
+
+In PowerShell, the equivalent is:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set `JWT_SIGNING_KEY`, `HOST_SQL_USER`, and `HOST_SQL_PASSWORD` in `.env`, then run:
+
+```bash
+docker compose up --build
+```
+
+Make sure Docker Desktop is running before starting the stack. The API connects to the SQL
+Server at `196.190.251.194:1433`, database `FFS`; Docker does not download or run a SQL Server
+container. Create the empty `FFS` database in SSMS first and ensure this SQL login can access it.
+The API applies the project's migrations to that database at startup.
+
+For short Windows commands, from the repository root use:
+
+```powershell
+dock start
+dock stop
+```
+
+`dock start` starts Docker Desktop if needed, validates the Compose configuration,
+builds the containers, and starts the stack in the background. `dock stop` removes the
+running Compose containers while preserving the uploaded-files Docker volume.
+
+Open the UI at `http://localhost:1644`. The API is also available at
+`http://localhost:1645` (Scalar: `/scalar/v1`).
+
+The SQL Server must allow TCP connections on port `1433` from your Docker host. For a remote
+server, restrict its firewall to trusted source IPs or VPN access; do not expose SQL Server
+to the entire internet. Automatic migrations are configured for the new, empty `FFS` database
+only. Do not change the connection to a database with data without backing it up and reviewing
+the migrations first. Keep SQL credentials only in the ignored `.env` file.
+
+Stop the containers with `docker compose down`. Uploaded files are kept in a Docker volume;
+the database remains on your SQL Server.
 
 The infrastructure project is used as the startup project for EF commands because it owns the
 design-time factory; see [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
@@ -103,14 +150,14 @@ contract and client usage.
 ## Tests
 
 ```bash
-# all backend tests (78 unit + 11 integration)
+# all backend tests (unit and integration)
 dotnet test FFS.slnx
 
 # Angular unit tests
 cd ../FU && npm test -- --watch=false
 ```
 
-Integration tests replace SQL Server with an in-memory SQLite database; they do not touch
+Integration tests use in-memory SQLite by default and do not touch
 LocalDB. Configure and migrate a development database separately.
 
 ## Documentation
@@ -131,3 +178,5 @@ LocalDB. Configure and migrate a development database separately.
   environment variables or a secret store, never committed. See `docs/ENVIRONMENT.md`.
 - The API never shows raw transport errors to users; all failures use the shared envelope
   with a curated message and trace id.
+
+Set `FFS_TEST_SQL_SERVER` to a SQL Server connection string to also run the integration suite against SQL Server. The test factory replaces the catalog with a unique `FFS_Test_` database, applies the EF migrations, and removes that test database when the fixture finishes. Use an isolated development SQL Server instance with permission to create test databases.

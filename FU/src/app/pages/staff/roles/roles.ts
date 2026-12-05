@@ -38,16 +38,17 @@ export class StaffRolesComponent {
   }
 
   locked(role: StaffRole): boolean {
-    return role === 'Super Admin';
+    return !this.store.roleByName(role)?.editable;
   }
 
   label(permission: Permission): string {
     return PERMISSION_LABELS[permission];
   }
 
-  toggle(role: StaffRole, permission: Permission): void {
-    const granted = this.store.togglePermission(role, permission);
-    if (granted === undefined) return;
+  async toggle(role: StaffRole, permission: Permission): Promise<void> {
+    const updated = await this.store.togglePermission(role, permission);
+    if (!updated) return;
+    const granted = updated.permissions.includes(permission);
     this.notice.set(
       `"${PERMISSION_LABELS[permission]}" ${granted ? 'granted to' : 'removed from'} ${role}.`
     );

@@ -8,7 +8,7 @@ section separators (`Jwt__SigningKey`).
 
 | Key | Default (`appsettings.json`) | Notes |
 | --- | --- | --- |
-| `ConnectionStrings:Default` | LocalDB `AddisPharma` (overridden in Development) | Required; startup fails if missing |
+| `ConnectionStrings:Default` | LocalDB `FFS` | Required; startup fails if missing |
 | `Jwt:Issuer` | `FFS.Api` | Must match between issue and validation |
 | `Jwt:Audience` | `FFS.UI` | |
 | `Jwt:SigningKey` | empty | Required, minimum 32 characters; supply as a secret |
@@ -29,7 +29,7 @@ Serilog file sink: `logs/ffs-<date>.log`, 14 files retained.
 ASPNETCORE_ENVIRONMENT=Production
 ASPNETCORE_URLS=http://0.0.0.0:8080
 
-ConnectionStrings__Default="Server=…;Database=AddisPharma;User Id=…;Password=…;Encrypt=True;TrustServerCertificate=False"
+ConnectionStrings__Default="Server=…;Database=FFS;User Id=…;Password=…;Encrypt=True;TrustServerCertificate=False"
 Jwt__SigningKey="<random 48+ character secret>"
 Jwt__Issuer="FFS.Api"
 Jwt__Audience="FFS.UI"
@@ -60,9 +60,8 @@ For multiple origins, use `Cors__AllowedOrigins__0`, `__1`, and so on.
   for a compromised key.
 - Production database access is **read-only** for this project's tooling. Any write operation
   (migration, cleanup, smoke test) requires explicit per-session authorization and a backup.
-- The current `appsettings.Development.json` connection string uses Windows authentication
-  against the local `DESKTOP-DKU7BFC` SQL Server and the `DAFTechPME` database. Update it for
-  your machine as needed; production should use a least-privilege SQL login, not `sa`/`db_owner`.
+- Local development defaults to `FFS` on SQL Server LocalDB. Set
+  `ConnectionStrings__Default` when using a different local SQL Server instance.
 
 ## Reverse proxy and TLS
 
@@ -104,3 +103,13 @@ See [MIGRATIONS.md](MIGRATIONS.md). Summary:
 - Production: reviewed idempotent script, applied during a window, never automatic.
 - No seed data. First-run initialization is `POST /api/v1/auth/bootstrap`, which disables
   itself once a user exists.
+
+## Password recovery
+
+Configure `PasswordReset__SmtpHost`, `PasswordReset__SmtpPort` (defaults to 587), `PasswordReset__FromAddress`, and `PasswordReset__PublicOrigin`. Use the HTTPS origin users open to access the UI. Set `PasswordReset__UserName` and `PasswordReset__Password` through the deployment secret store if the SMTP relay requires authentication. The SMTP connection uses STARTTLS.
+
+Provision a persistent key ring through `DataProtection__KeyDirectory` when running in containers or across instances. Use a private directory readable only by the application identity and protect it with the deployment’s volume encryption. Reset links expire in 30 minutes and completion revokes existing refresh tokens. Access tokens retain their configured expiry window. Email requests are processed in memory, so a service restart can interrupt a pending delivery.
+
+## Drug interaction data
+
+Set `DrugInteractions__CatalogPath` to a pharmacy-approved JSON file mounted read-only for the API. The document must provide `source`, `version`, and a `pairs` array. Each entry has `firstSku`, `secondSku`, `severity` (`warning` or `danger`), and `detail`. Map the source’s drug identifiers to the local medicine SKUs before deployment. The API loads and validates the file at startup. This check covers pairs within the current prescription. The pharmacist still reviews the patient’s other medicines and the full interaction reference.

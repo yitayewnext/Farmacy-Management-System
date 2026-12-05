@@ -1,4 +1,7 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { ApiClient } from './api/api-client';
+import { firstValueFrom } from 'rxjs';
+import type { QuarantineResultDto } from './api/generated.models';
 import { Batch, InventoryStore, Medicine, daysUntil } from './inventory';
 import {
   ControlledEntry,
@@ -40,6 +43,7 @@ export const BAND_HINT: Record<MovementBand, string> = {
 };
 
 export interface SalesLine {
+  lineTotal?: number;
   medicineId: string;
   qty: number;
   unitPrice: number;
@@ -187,9 +191,14 @@ function pct(margin: number, revenue: number): number {
 
 @Injectable({ providedIn: 'root' })
 export class ReportsStore {
+  private readonly api = inject(ApiClient);
   readonly inventory = inject(InventoryStore);
   readonly dispensing = inject(DispensingStore);
   readonly billing = inject(BillingStore);
+
+  async load(): Promise<void> {
+    await Promise.all([this.inventory.load(), this.dispensing.load(), this.billing.load()]);
+  }
 
   // Issued invoices are the financial sales ledger. Dispense records are stock
   // and clinical events, so adding them here would count billed sales twice.
@@ -203,6 +212,7 @@ export class ReportsStore {
           medicineId: line.medicineId,
           qty: line.qty,
           unitPrice: line.unitPrice,
+          ...(line.lineTotal === undefined ? {} : { lineTotal: line.lineTotal }),
           at: invoice.issuedAt,
           reference: invoice.number
         });
@@ -306,7 +316,7 @@ export class ReportsStore {
 
     for (const line of lines) {
       const medicine = this.inventory.medicineById(line.medicineId);
-      revenue += line.qty * line.unitPrice;
+      revenue += (line.lineTotal ?? line.qty * line.unitPrice);
       cost += line.qty * (medicine?.costPrice ?? 0);
       units += line.qty;
     }
@@ -371,7 +381,7 @@ export class ReportsStore {
         units: 0,
         medicines: new Set<string>()
       };
-      bucket.revenue += line.qty * line.unitPrice;
+      bucket.revenue += (line.lineTotal ?? line.qty * line.unitPrice);
       bucket.cost += line.qty * medicine.costPrice;
       bucket.units += line.qty;
       bucket.medicines.add(medicine.id);
@@ -425,7 +435,7 @@ export class ReportsStore {
       if (!medicine || medicine.category !== category) continue;
 
       const bucket = buckets.get(medicine.id) ?? { revenue: 0, cost: 0, units: 0 };
-      bucket.revenue += line.qty * line.unitPrice;
+      bucket.revenue += (line.lineTotal ?? line.qty * line.unitPrice);
       bucket.cost += line.qty * medicine.costPrice;
       bucket.units += line.qty;
       buckets.set(medicine.id, bucket);
@@ -612,10 +622,12 @@ export class ReportsStore {
     };
   }
 
-  quarantineBatch(batchNo: string): number {
-    const batches = this.inventory.batches().filter((batch) => batch.batchNo === batchNo);
-    for (const batch of batches) this.inventory.setQuarantined(batch.id, true);
-    return batches.length;
+  async quarantineBatch(batchNo: string): Promise<number> {
+    const result = await firstValueFrom(this.api.post<QuarantineResultDto>(
+      "reports/recall/" + encodeURIComponent(batchNo) + "/quarantine"
+    ));
+    await this.inventory.load();
+    return result.batches;
   }
 
   private dispensedUnitsFor(batchNo: string): number {

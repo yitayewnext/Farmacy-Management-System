@@ -46,7 +46,9 @@
           accounts and branch movements. Type at least {{ minLength }} characters.
         </p>
       } @else if (!ready()) {
-        <p class="gsearch__hint">Preparing search…</p>
+        <p class="gsearch__hint">Searching…</p>
+      } @else if (searchError()) {
+        <p class="gsearch__hint" role="alert">Could not search. Edit your query to retry.</p>
       } @else if (noResults()) {
         <div class="gsearch__empty">
           <strong>No matches for "{{ query().trim() }}"</strong>

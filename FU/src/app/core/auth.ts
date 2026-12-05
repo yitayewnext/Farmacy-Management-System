@@ -1,11 +1,15 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
 import { ApiProblem } from './api/api-problem';
 import { ApiSessionStore } from './api/api-session';
 import { AuthApi } from './api/auth-api';
-import type { ApiUserProfile, AuthSession } from './api/auth.models';
-import { setAuditActorProvider } from './audit';
-import { SettingsStore } from './settings';
+import type {
+  ApiUserProfile,
+  AuthSession,
+  BootstrapRequest,
+  PublicRegistrationRequest,
+  RegistrationSubmitted
+} from './api/auth.models';
 import type { Permission, StaffRole } from './staff';
 import { STAFF_ROLES, isPermission } from './staff';
 
@@ -40,7 +44,6 @@ const NETWORK_MESSAGE = 'We could not reach the server. Check your connection an
 export class AuthStore {
   private readonly api = inject(AuthApi);
   private readonly sessionStore = inject(ApiSessionStore);
-  private readonly settings = inject(SettingsStore);
   private readonly challenge = signal<{ token: string; remember: boolean } | null>(null);
 
   readonly session = this.sessionStore.session;
@@ -68,31 +71,22 @@ export class AuthStore {
 
   readonly twoFactorEnabled = computed(() => this.user()?.twoFactorEnabled ?? false);
 
-  constructor() {
-    setAuditActorProvider(() => ({
-      name: this.currentMember()?.name ?? 'System',
-      role: this.role() ?? 'Workspace'
-    }));
-
-    effect(() => {
-      const member = this.currentMember();
-      if (!member?.role) return;
-      this.settings.updateProfile({
-        name: member.name,
-        firstName: member.name.split(/\s+/)[0] ?? member.name,
-        role: member.role,
-        email: member.email
-      });
-    });
-  }
-
   isAuthenticated(): boolean {
     return this.currentMember() !== null;
   }
 
+  /**
+   * True when a session is present, even if the access token has lapsed. The
+   * API interceptor silently refreshes on 401, so a lapsed token must not bounce
+   * the user straight back to the login screen.
+   */
+  hasSession(): boolean {
+    return this.sessionStore.session() !== null;
+  }
+
   /** Drops a stored session that is no longer usable. */
   ensureValid(): boolean {
-    return this.isAuthenticated();
+    return this.hasSession();
   }
 
   login(email: string, password: string, remember: boolean): Observable<LoginResult> {
@@ -130,6 +124,32 @@ export class AuthStore {
       }),
       catchError((error: unknown) => of(this.failure(error)))
     );
+  }
+
+  /** Creates the very first Super Admin and signs them straight in. */
+  bootstrap(request: BootstrapRequest): Observable<LoginResult> {
+    return this.api.bootstrap(request).pipe(
+      map((session) => {
+        this.acceptSession(session, false);
+        return { ok: true as const };
+      }),
+      catchError((error: unknown) => of(this.failure(error)))
+    );
+  }
+
+  /** Resolves whether this workspace still needs its first administrator. */
+  bootstrapStatus(): Observable<{ ok: true; initialized: boolean } | { ok: false }> {
+    return this.api.bootstrapStatus().pipe(
+      map((status) => ({ ok: true as const, initialized: status.isInitialized })),
+      catchError(() => of({ ok: false as const }))
+    );
+  }
+
+  /** Files an access request; an administrator must approve it before sign-in works. */
+  submitRegistration(
+    request: PublicRegistrationRequest
+  ): Observable<RegistrationSubmitted> {
+    return this.api.submitRegistration(request);
   }
 
   cancelTwoFactor(): void {

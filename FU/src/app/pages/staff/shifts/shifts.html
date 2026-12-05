@@ -1,4 +1,13 @@
 <section class="inv-page">
+  @if (store.loadingShifts()) {
+    <p role="status">Loading cash drawer shifts…</p>
+  }
+  @if (store.shiftError(); as error) {
+    <div class="inv-flash inv-flash--danger" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="inv-link-btn" (click)="store.loadShifts()">Retry</button>
+    </div>
+  }
   @if (notice(); as message) {
     <div class="inv-flash inv-flash--success" role="status">
       <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
@@ -46,6 +55,9 @@
 
     <span class="inv-toolbar__spacer"></span>
     <span class="inv-toolbar__note">{{ rows().length }} shifts</span>
+    @if (auth.has('drawer.manage')) {
+      <app-button size="sm" (click)="openDrawer()">Open drawer</app-button>
+    }
   </div>
 
   <article class="inv-panel">
@@ -166,6 +178,9 @@
   (closed)="close()"
 >
   @if (selectedShift; as shift) {
+    @if (store.actionError(); as error) {
+      <p class="inv-flash inv-flash--danger" role="alert">{{ error }}</p>
+    }
     <div class="inv-detail-head">
       <span class="inv-detail-head__icon">
         <svg lucideWallet [size]="22" [strokeWidth]="1.9" aria-hidden="true"></svg>
@@ -287,7 +302,7 @@
         }
       </dl>
 
-      @if (!shift.closedAt) {
+      @if (canClose(shift)) {
         <p class="shift-warn">
           <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
           Drawer is open — count the cash, then close it to post the variance to the shift log.
@@ -302,8 +317,8 @@
                 name="counted"
                 type="number"
                 min="0"
-                step="1"
-                [(ngModel)]="counted"
+                step="0.01"
+                [ngModel]="counted"
                 (ngModelChange)="onCounted($event)"
               />
               <p class="inv-field__hint">
@@ -338,7 +353,7 @@
           }
 
           <div class="inv-drawer-actions">
-            <app-button size="md" type="submit">Close &amp; reconcile drawer</app-button>
+            <app-button size="md" type="submit" [loading]="store.busy()">Close &amp; reconcile drawer</app-button>
           </div>
         </form>
       } @else if (shift.note) {
@@ -350,4 +365,46 @@
       <app-button size="md" variant="outline" (click)="close()">Close</app-button>
     </div>
   }
+</app-drawer>
+
+<app-drawer
+  [open]="opening()"
+  title="Open cash drawer"
+  size="md"
+  (closed)="opening.set(false)"
+>
+  <form (ngSubmit)="openShift()">
+    @if (store.actionError(); as error) {
+      <p class="inv-flash inv-flash--danger" role="alert">{{ error }}</p>
+    }
+    <div class="inv-form-grid">
+      @if (auth.role() === 'Super Admin') {
+        <div class="inv-field inv-field--full">
+          <label for="shift-open-branch">Branch</label>
+          <select id="shift-open-branch" name="branch" [(ngModel)]="openingBranch" required>
+            <option value="">Choose a branch</option>
+            @for (branch of activeBranches(); track branch.id) {
+              <option [value]="branch.id">{{ branch.name }}</option>
+            }
+          </select>
+        </div>
+      }
+      <div class="inv-field">
+        <label for="shift-opening-float">Opening float</label>
+        <input id="shift-opening-float" name="float" type="number" min="0" step="0.01"
+          [(ngModel)]="openingFloat" required />
+      </div>
+      <div class="inv-field">
+        <label for="shift-opening-note">Note</label>
+        <input id="shift-opening-note" name="note" [(ngModel)]="openingNote" maxlength="500" />
+      </div>
+    </div>
+    <div class="inv-drawer-actions">
+      <app-button size="sm" type="submit" [loading]="store.busy()"
+        [disabled]="openingFloat === null || openingFloat < 0 || (auth.role() === 'Super Admin' && !openingBranch)">
+        Open drawer
+      </app-button>
+      <app-button size="sm" variant="outline" (click)="opening.set(false)">Cancel</app-button>
+    </div>
+  </form>
 </app-drawer>

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
 import {
   LucideBuilding2,
   LucideCheck,
@@ -12,24 +13,15 @@ import {
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
-import {
-  Branch,
-  BranchActionResult,
-  BranchDraft,
-  BranchStockLine,
-  BranchesStore
-} from '../../../core/branches';
+import type { BranchActionResult } from '../../../core/branches';
+import { BranchDirectoryStore, type BranchLocation, type BranchLocationDraft } from '../../../core/branch-directory';
 import { AuthStore } from '../../../core/auth';
-import { Medicine, formatDate, formatMoney, isoDaysFromNow } from '../../../core/inventory';
+import { ApiClient } from '../../../core/api/api-client';
+import { ApiProblem } from '../../../core/api/api-problem';
+import type { MedicineDto } from '../../../core/api/generated.models';
+import { formatDate, formatMoney } from '../../../core/inventory';
 
 type StateFilter = 'all' | 'active' | 'opening-soon' | 'paused';
-
-interface ShortageRow {
-  branch: Branch;
-  line: BranchStockLine;
-  medicine: Medicine | undefined;
-  shortfall: number;
-}
 
 interface Notice {
   message: string;
@@ -41,7 +33,6 @@ interface Notice {
   standalone: true,
   imports: [
     FormsModule,
-    RouterLink,
     BadgeComponent,
     ButtonComponent,
     DrawerComponent,
@@ -56,8 +47,10 @@ interface Notice {
   styleUrl: './locations.scss'
 })
 export class BranchesLocationsComponent {
-  readonly store = inject(BranchesStore);
+  readonly store = inject(BranchDirectoryStore);
   private readonly auth = inject(AuthStore);
+  private readonly api = inject(ApiClient);
+  private readonly stockRequest = new Subject<string | null>();
 
   readonly filter = signal<StateFilter>('all');
   readonly query = signal('');
@@ -70,10 +63,12 @@ export class BranchesLocationsComponent {
   readonly editingId = signal<string | null>(null);
   readonly submitted = signal(false);
   readonly formError = signal('');
-  readonly draft = signal<BranchDraft>(this.emptyDraft());
+  readonly draft = signal<BranchLocationDraft>(this.emptyDraft());
 
   readonly pauseOpen = signal(false);
-  readonly pauseReason = signal('');
+  readonly stockRows = signal<MedicineDto[]>([]);
+  readonly stockLoading = signal(false);
+  readonly stockError = signal('');
 
   readonly formatMoney = formatMoney;
   readonly formatDate = formatDate;
@@ -83,7 +78,7 @@ export class BranchesLocationsComponent {
     const query = this.query().trim().toLowerCase();
 
     return this.store
-      .branches()
+      .locations()
       .filter((branch) => filter === 'all' || branch.state === filter)
       .filter((branch) => {
         if (!query) return true;
@@ -95,54 +90,37 @@ export class BranchesLocationsComponent {
   });
 
   readonly selected = computed(
-    () => this.store.branches().find((branch) => branch.id === this.selectedId()) ?? null
+    () => this.store.locations().find((branch) => branch.id === this.selectedId()) ?? null
   );
 
-  readonly stockRows = computed(() => {
+  readonly canViewStock = computed(() => {
     const branch = this.selected();
-    if (!branch) return [];
-
-    return [...this.store.stockLinesFor(branch.id)].sort((a, b) => {
-      const aLow = a.onHand <= a.reorderMin ? 0 : 1;
-      const bLow = b.onHand <= b.reorderMin ? 0 : 1;
-      if (aLow !== bLow) return aLow - bLow;
-      const aName = this.store.medicineById(a.medicineId)?.brand ?? '';
-      const bName = this.store.medicineById(b.medicineId)?.brand ?? '';
-      return aName.localeCompare(bName);
-    });
+    return !!branch && (this.auth.role() === 'Super Admin' || this.auth.user()?.branchId === branch.id);
   });
 
-  readonly shortageRows = computed<ShortageRow[]>(() =>
-    this.store
-      .branchList()
-      .flatMap((branch) =>
-        this.store.lowStockLines(branch.id).map((line) => ({
-          branch,
-          line,
-          medicine: this.store.medicineById(line.medicineId),
-          shortfall: Math.max(line.reorderMin - line.onHand, 0)
-        }))
-      )
-      .sort((a, b) => b.shortfall - a.shortfall)
-  );
+  readonly draftValid = computed(() => !!this.draft().name.trim() && !!this.draft().code.trim());
 
-  readonly draftValid = computed(() => {
-    const draft = this.draft();
-    return [
-      draft.name,
-      draft.code,
-      draft.city,
-      draft.manager,
-      draft.phone,
-      draft.address,
-      draft.hours,
-      draft.licenceNo,
-      draft.licenceExpiry
-    ].every((value) => value.trim().length > 0);
-  });
+  constructor() {
+    this.stockRequest.pipe(
+      switchMap((branchId) => {
+        this.stockRows.set([]);
+        this.stockError.set('');
+        if (!branchId) return EMPTY;
+        this.stockLoading.set(true);
+        return this.api.allPages<MedicineDto>('inventory/medicines', { params: { branchId } }).pipe(
+          catchError((error: unknown) => {
+            this.stockError.set(error instanceof ApiProblem ? error.message : 'Could not load branch stock.');
+            return EMPTY;
+          }),
+          finalize(() => this.stockLoading.set(false))
+        );
+      }),
+      takeUntilDestroyed()
+    ).subscribe((items) => this.stockRows.set(items.filter((item) => item.batchCount > 0)));
+  }
 
   get formTitle(): string {
-    return this.editingId() ? 'Edit location' : 'Add branch';
+    return this.editingId() ? 'Edit location' : 'Add location';
   }
 
   setFilter(filter: StateFilter): void {
@@ -155,19 +133,24 @@ export class BranchesLocationsComponent {
 
   filterCount(filter: StateFilter): number {
     return this.store
-      .branches()
+      .locations()
       .filter((branch) => filter === 'all' || branch.state === filter).length;
   }
 
-  openDetail(branch: Branch): void {
+  openDetail(branch: BranchLocation): void {
     this.selectedId.set(branch.id);
     this.pauseOpen.set(false);
-    this.pauseReason.set('');
+    this.reloadStock();
   }
 
   closeDetail(): void {
     this.selectedId.set(null);
     this.pauseOpen.set(false);
+    this.stockRequest.next(null);
+  }
+
+  reloadStock(): void {
+    this.stockRequest.next(this.canViewStock() ? this.selectedId() : null);
   }
 
   dismissNotice(): void {
@@ -183,7 +166,7 @@ export class BranchesLocationsComponent {
     this.formOpen.set(true);
   }
 
-  openEdit(branch: Branch): void {
+  openEdit(branch: BranchLocation): void {
     if (!this.canManage()) return;
     this.editingId.set(branch.id);
     this.draft.set({
@@ -196,11 +179,12 @@ export class BranchesLocationsComponent {
       hours: branch.hours,
       licenceNo: branch.licenceNo,
       licenceExpiry: branch.licenceExpiry.slice(0, 10),
+      kind: branch.kind,
       state: branch.state
     });
     this.submitted.set(false);
     this.formError.set('');
-    this.selectedId.set(null);
+    this.closeDetail();
     this.formOpen.set(true);
   }
 
@@ -210,11 +194,11 @@ export class BranchesLocationsComponent {
     this.formError.set('');
   }
 
-  patchDraft(patch: Partial<BranchDraft>): void {
+  patchDraft(patch: Partial<BranchLocationDraft>): void {
     this.draft.update((draft) => ({ ...draft, ...patch }));
   }
 
-  saveBranch(): void {
+  async saveBranch(): Promise<void> {
     if (!this.canManage()) return;
     this.submitted.set(true);
     this.formError.set('');
@@ -222,8 +206,8 @@ export class BranchesLocationsComponent {
 
     const editingId = this.editingId();
     const result = editingId
-      ? this.store.updateBranch(editingId, this.draft())
-      : this.store.addBranch(this.draft());
+      ? await this.store.updateBranch(editingId, this.draft())
+      : await this.store.addBranch(this.draft());
 
     if (!result.ok) {
       this.formError.set(result.message);
@@ -233,87 +217,75 @@ export class BranchesLocationsComponent {
     this.formOpen.set(false);
     this.submitted.set(false);
     this.notice.set({ message: result.message, tone: 'success' });
-    if (result.branchId && !editingId) this.selectedId.set(result.branchId);
+    const location = this.store.locations().find((branch) => branch.id === result.branchId);
+    if (location) this.openDetail(location);
     this.draft.set(this.emptyDraft());
   }
 
   startPause(): void {
     if (!this.canManage()) return;
     this.pauseOpen.set(true);
-    this.pauseReason.set('');
   }
 
   cancelPause(): void {
     this.pauseOpen.set(false);
-    this.pauseReason.set('');
   }
 
-  confirmPause(): void {
+  async confirmPause(): Promise<void> {
     const branch = this.selected();
-    if (!branch) return;
-    this.applyState(this.store.setBranchState(branch.id, 'paused', this.pauseReason()));
+    if (!branch || !this.canManage()) return;
+    this.applyState(await this.store.setBranchState(branch.id, 'paused'));
   }
 
-  resume(branch: Branch): void {
-    this.applyState(this.store.setBranchState(branch.id, 'active'));
+  async resume(branch: BranchLocation): Promise<void> {
+    if (!this.canManage()) return;
+    this.applyState(await this.store.setBranchState(branch.id, 'active'));
   }
 
-  lowCount(branchId: string): number {
-    return this.store.lowStockLines(branchId).length;
+  units(stockUnits: number): string {
+    return new Intl.NumberFormat('en-US').format(stockUnits);
   }
 
-  units(branchId: string): string {
-    return new Intl.NumberFormat('en-US').format(this.store.unitCountOf(branchId));
-  }
-
-  stateLabel(branch: Branch): string {
+  stateLabel(branch: BranchLocation): string {
     if (branch.state === 'opening-soon') return 'Opening soon';
     if (branch.state === 'paused') return 'Paused';
     return 'Active';
   }
 
-  stateTone(branch: Branch): 'success' | 'warning' | 'neutral' {
+  stateTone(branch: BranchLocation): 'success' | 'warning' | 'neutral' {
     if (branch.state === 'opening-soon') return 'warning';
     if (branch.state === 'paused') return 'neutral';
     return 'success';
   }
 
-  lineState(line: BranchStockLine): 'out' | 'low' | 'ok' {
-    if (line.onHand <= 0) return 'out';
-    if (line.onHand <= line.reorderMin) return 'low';
+  lineState(line: MedicineDto): 'out' | 'low' | 'ok' {
+    if (line.stockState === 'out') return 'out';
+    if (line.stockState === 'low') return 'low';
     return 'ok';
   }
 
-  lineLabel(line: BranchStockLine): string {
+  lineLabel(line: MedicineDto): string {
     const state = this.lineState(line);
     if (state === 'out') return 'Out';
     if (state === 'low') return 'Below par';
     return 'In stock';
   }
 
-  lineTone(line: BranchStockLine): 'danger' | 'warning' | 'success' {
+  lineTone(line: MedicineDto): 'danger' | 'warning' | 'success' {
     const state = this.lineState(line);
     if (state === 'out') return 'danger';
     if (state === 'low') return 'warning';
     return 'success';
   }
 
-  batchSummary(line: BranchStockLine): string {
-    const batches = line.batches.filter((batch) => batch.qty > 0);
-    if (batches.length === 0) return 'No batch on record';
-    const next = [...batches].sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
-    return `${batches.length} batch${batches.length === 1 ? '' : 'es'} · next ${next.batchNo} exp ${formatDate(next.expiry)}`;
-  }
-
   private applyState(result: BranchActionResult): void {
     this.notice.set({ message: result.message, tone: result.ok ? 'success' : 'danger' });
     if (result.ok) {
       this.pauseOpen.set(false);
-      this.pauseReason.set('');
     }
   }
 
-  private emptyDraft(): BranchDraft {
+  private emptyDraft(): BranchLocationDraft {
     return {
       name: '',
       code: '',
@@ -321,9 +293,10 @@ export class BranchesLocationsComponent {
       manager: '',
       phone: '',
       address: '',
-      hours: '08:00 – 20:00',
+      hours: '',
       licenceNo: '',
-      licenceExpiry: isoDaysFromNow(365),
+      licenceExpiry: '',
+      kind: 'branch',
       state: 'active'
     };
   }

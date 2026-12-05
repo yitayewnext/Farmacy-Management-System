@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -84,11 +85,7 @@ export class DispensingPatientsComponent {
     private readonly route: ActivatedRoute,
     private readonly router: Router
   ) {
-    this.route.queryParamMap.subscribe((params) => {
-      const patientId = params.get('patient');
-      const patient = patientId ? this.store.patientById(patientId) : undefined;
-      if (patient) this.selected.set(patient);
-    });
+    focusRecord(this.route, 'patient', this.store.patients, (record) => this.selected.set(record));
     if (this.route.snapshot.queryParamMap.get('new') === '1') this.newOpen = true;
   }
 
@@ -169,7 +166,7 @@ export class DispensingPatientsComponent {
     this.newSubmitted = false;
   }
 
-  savePatient(): void {
+  async savePatient(): Promise<void> {
     if (!this.draft.name.trim() || !this.draft.phone.trim() || this.draft.age <= 0) {
       this.newSubmitted = true;
       return;
@@ -177,8 +174,8 @@ export class DispensingPatientsComponent {
 
     const editingId = this.editingId;
     const patient = editingId
-      ? this.store.updatePatient(editingId, this.draft)
-      : this.store.addPatient(this.draft);
+      ? await this.store.updatePatient(editingId, this.draft)
+      : await this.store.addPatient(this.draft);
     if (!patient) {
       this.newSubmitted = true;
       return;

@@ -1,4 +1,7 @@
 <section class="inv-page">
+  @if (store.actionError(); as error) {
+    <p class="inv-flash inv-flash--danger" role="alert">{{ error }}</p>
+  }
   @if (notice(); as message) {
     <div class="inv-flash inv-flash--success" role="status">
       <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
@@ -85,6 +88,7 @@
                         class="perm-toggle"
                         [class.perm-toggle--on]="has(column.role, permission)"
                         [attr.aria-pressed]="has(column.role, permission)"
+                        [disabled]="store.busy() || store.loading()"
                         [attr.aria-label]="
                           (has(column.role, permission) ? 'Remove ' : 'Grant ') +
                           label(permission) +

@@ -30,7 +30,7 @@ public sealed class ShiftService(
         bool openOnly,
         CancellationToken cancellationToken)
     {
-        var resolvedBranch = branchId ?? (currentUser.IsInRole(SystemRoles.SuperAdmin) ? null : currentUser.BranchId);
+        var resolvedBranch = ServiceHelpers.BranchFilter(currentUser, branchId);
         var (items, total) = await shifts.ListAsync(
             resolvedBranch,
             openOnly,

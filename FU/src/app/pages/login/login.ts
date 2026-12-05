@@ -31,6 +31,7 @@ export class LoginComponent {
   readonly info = signal('');
   readonly step = signal<'credentials' | 'code'>('credentials');
   readonly verifying = signal(false);
+  readonly submitting = signal(false);
 
   email = '';
   password = '';
@@ -49,15 +50,20 @@ export class LoginComponent {
       return;
     }
 
+    if (this.submitting()) return;
+
     this.error.set('');
     if (!this.email.trim() || !this.password) {
       this.error.set('Enter your email and password.');
       return;
     }
 
+    this.submitting.set(true);
     const result = await firstValueFrom(
       this.auth.login(this.email, this.password, this.remember)
     );
+    this.submitting.set(false);
+
     if (!result.ok) {
       if (result.twoFactor) {
         this.password = '';
@@ -75,6 +81,8 @@ export class LoginComponent {
   }
 
   async verifyCode(): Promise<void> {
+    if (this.verifying()) return;
+
     this.error.set('');
     if (!this.code.trim()) {
       this.error.set('Enter the 6-digit code from your authenticator app.');

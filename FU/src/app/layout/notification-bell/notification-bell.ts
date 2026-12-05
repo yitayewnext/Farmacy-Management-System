@@ -13,6 +13,8 @@ import { NotificationStore } from '../../core/notifications';
 export class NotificationBellComponent {
   private readonly inbox = inject(NotificationStore);
 
+  constructor() { void this.inbox.load(); }
+
   readonly unreadCount = this.inbox.unreadCount;
   readonly unreadLabel = computed(() => {
     const count = this.unreadCount();

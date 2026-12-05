@@ -53,6 +53,7 @@ public static class SystemPermissions
     public const string RaiseSupplierOrders = "orders.raise";
     public const string AuditStockCounts = "stock.audit";
     public const string ProcessPosSales = "pos.sales";
+    public const string ApplyBillingDiscount = "billing.discount";
     public const string ManageDrawer = "drawer.manage";
     public const string RecordRefunds = "refunds.record";
 
@@ -76,6 +77,7 @@ public static class SystemPermissions
         new(RaiseSupplierOrders, "Raise supplier orders", GroupSupply),
         new(AuditStockCounts, "Audit stock counts", GroupSupply),
         new(ProcessPosSales, "Process POS sales", GroupCounter),
+        new(ApplyBillingDiscount, "Apply invoice discounts", GroupCounter),
         new(ManageDrawer, "Open / close drawer", GroupCounter),
         new(RecordRefunds, "Record refunds", GroupCounter)
     ];

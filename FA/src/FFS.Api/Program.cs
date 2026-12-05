@@ -4,11 +4,16 @@ using FFS.Api.Middleware;
 using FFS.Api.OpenApi;
 using FFS.Api.Services;
 using FFS.Implementation;
+using FFS.Implementation.Services.Dispensing;
 using FFS.Infrastructure;
+using FFS.Infrastructure.DataContexts;
 using FFS.Shared.Api;
 using FFS.Shared.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,7 +32,31 @@ builder.Services.AddSingleton<ICurrentUserService, HttpContextCurrentUserService
 
 builder.Services.AddFFSInfrastructure(builder.Configuration);
 builder.Services.AddFFSApplication();
+builder.Services.AddSingleton(new DrugInteractionCatalog(builder.Configuration["DrugInteractions:CatalogPath"]));
 builder.Services.AddFFSSecurity(builder.Configuration);
+var protection = builder.Services.AddDataProtection().SetApplicationName("FFS");
+if (builder.Configuration["DataProtection:KeyDirectory"] is { Length: > 0 } keyDirectory)
+{
+    protection.PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+}
+builder.Services.AddOptions<PasswordResetOptions>().BindConfiguration("PasswordReset").Validate(
+    settings => !settings.Enabled ||
+        (Uri.TryCreate(settings.PublicOrigin, UriKind.Absolute, out var origin) &&
+         (origin.Scheme == Uri.UriSchemeHttps || (builder.Environment.IsDevelopment() && origin.IsLoopback)) &&
+         string.IsNullOrEmpty(origin.UserInfo) &&
+         !string.IsNullOrWhiteSpace(settings.FromAddress) && settings.SmtpPort is > 0 and <= 65535),
+    "Configure an HTTPS public origin and SMTP sender for password recovery.").ValidateOnStart();
+builder.Services.AddScoped<PasswordResetService>();
+builder.Services.AddSingleton<PasswordResetQueue>();
+builder.Services.AddSingleton<IPasswordResetMailer, SmtpPasswordResetMailer>();
+builder.Services.AddHostedService<PasswordResetDelivery>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("password-reset", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
+});
 
 var corsOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
@@ -69,8 +98,8 @@ builder.Services.AddFFSOpenApi();
 
 var app = builder.Build();
 
-app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseSerilogRequestLogging();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -78,6 +107,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -85,6 +115,13 @@ app.MapControllers();
 app.MapFFSOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "ok", time = DateTimeOffset.UtcNow }))
     .AllowAnonymous();
+
+if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<FFSDbContext>();
+    await dbContext.Database.MigrateAsync();
+}
 
 app.Run();
 

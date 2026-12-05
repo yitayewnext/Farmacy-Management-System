@@ -74,6 +74,14 @@ public sealed class InventoryController(IInventoryService inventory) : ApiContro
         CancellationToken cancellationToken) =>
         Envelope(await inventory.CreateBatchAsync(request, cancellationToken), "Batch added.");
 
+    [HttpPut("batches/{id:guid}/quarantine")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ApproveStockAdjustments)]
+    public async Task<ActionResult<ApiResponse<BatchDto>>> SetBatchQuarantine(
+        Guid id,
+        [FromBody] SetBatchQuarantineRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await inventory.SetBatchQuarantineAsync(id, request.Quarantined, cancellationToken));
+
     [HttpGet("adjustments")]
     public async Task<ActionResult<ApiResponse<PagedResult<StockAdjustmentDto>>>> ListAdjustments(
         [FromQuery] PageRequest page,

@@ -12,7 +12,7 @@ import { RouterLink } from '@angular/router';
         <span></span>
         <span></span>
       </span>
-      Dashboard
+      FFS
     </a>
   `,
   styles: `

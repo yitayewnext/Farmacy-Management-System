@@ -94,6 +94,25 @@ public sealed class ApiEndpointTests : IClassFixture<FFSApiFactory>
     }
 
     [Fact]
+    public async Task Cashier_cannot_request_shift_history_for_another_branch()
+    {
+        using var admin = await AdminAsync();
+        var (created, branch) = await SendAsync(admin, HttpMethod.Post, "/api/v1/branches", new
+        {
+            name = "Shift scope branch",
+            code = "SHIFT-SCOPE"
+        });
+        created.StatusCode.Should().Be(HttpStatusCode.OK);
+        var branchId = branch.RootElement.GetProperty("data").GetProperty("id").GetGuid();
+
+        using var staff = await StaffAsync();
+        var (rejected, body) = await SendAsync(staff, HttpMethod.Get, $"/api/v1/shifts?branchId={branchId}");
+
+        rejected.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        body.RootElement.GetProperty("success").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Admin_profile_reports_role_and_branch()
     {
         using var client = await AdminAsync();

@@ -7,6 +7,7 @@ import {
   LucideWallet
 } from '@lucide/angular';
 import { StaffStore } from '../../core/staff';
+import { RegistrationStore } from '../../core/registrations';
 import { formatMoney } from '../../core/inventory';
 
 @Component({
@@ -26,5 +27,17 @@ import { formatMoney } from '../../core/inventory';
 })
 export class StaffComponent {
   readonly store = inject(StaffStore);
+  readonly registrations = inject(RegistrationStore);
   readonly formatMoney = formatMoney;
+
+  constructor() {
+    this.registrations.load();
+    void this.store.load();
+    void this.store.loadShifts();
+  }
+
+  reload(): void {
+    void this.store.load();
+    void this.store.loadShifts();
+  }
 }

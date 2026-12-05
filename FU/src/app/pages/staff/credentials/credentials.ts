@@ -92,14 +92,12 @@ export class StaffCredentialsComponent {
 
   constructor(private readonly route: ActivatedRoute) {
     const staffId = this.route.snapshot.queryParamMap.get('staff');
-    if (staffId) {
-      const member = this.store.staffById(staffId);
-      if (member?.licenseNumber) this.select(member);
-    }
+    this.selectedId.set(staffId);
   }
 
   get selectedMember(): StaffMember | undefined {
-    return this.store.staffById(this.selectedId());
+    const member = this.store.staffById(this.selectedId());
+    return member?.licenseNumber ? member : undefined;
   }
 
   setQuery(value: string): void {
@@ -131,10 +129,10 @@ export class StaffCredentialsComponent {
     return formatDate(isoDaysFromNow(remaining > 0 ? remaining + 365 : 365));
   }
 
-  renew(): void {
+  async renew(): Promise<void> {
     const member = this.selectedMember;
     if (!member) return;
-    const updated = this.store.renewLicense(member.id);
+    const updated = await this.store.renewLicense(member.id);
     if (!updated) return;
     this.notice.set(
       `${updated.licenseNumber} renewed to ${formatDate(

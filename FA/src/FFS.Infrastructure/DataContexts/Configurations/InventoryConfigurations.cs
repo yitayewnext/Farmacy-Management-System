@@ -20,6 +20,8 @@ public sealed class MedicineConfiguration : IEntityTypeConfiguration<Medicine>
         builder.Property(x => x.ControlledSchedule).HasMaxLength(20);
         builder.Property(x => x.Sku).HasMaxLength(40).IsRequired();
         builder.Property(x => x.Barcode).HasMaxLength(80);
+        builder.Property(x => x.UnitsPerPack).HasDefaultValue(1);
+        builder.Property(x => x.PacksPerBox).HasDefaultValue(1);
         builder.Property(x => x.UnitPrice).HasPrecision(18, 2);
         builder.Property(x => x.CostPrice).HasPrecision(18, 4);
         builder.Property(x => x.Shelf).HasMaxLength(40);
@@ -83,5 +85,30 @@ public sealed class StockAdjustmentConfiguration : IEntityTypeConfiguration<Stoc
             .WithMany()
             .HasForeignKey(x => x.BranchId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class StockCountConfiguration : IEntityTypeConfiguration<StockCount>
+{
+    public void Configure(EntityTypeBuilder<StockCount> builder)
+    {
+        builder.ToTable("StockCounts", DbSchemas.Inventory);
+        builder.Property(x => x.Number).HasMaxLength(30).IsRequired();
+        builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Note).HasMaxLength(500);
+        builder.HasIndex(x => x.Number).IsUnique();
+        builder.HasIndex(x => new { x.BranchId, x.CreatedAt });
+        builder.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.StockCountId);
+    }
+}
+
+public sealed class StockCountLineConfiguration : IEntityTypeConfiguration<StockCountLine>
+{
+    public void Configure(EntityTypeBuilder<StockCountLine> builder)
+    {
+        builder.ToTable("StockCountLines", DbSchemas.Inventory);
+        builder.HasIndex(x => new { x.StockCountId, x.BatchId }).IsUnique();
+        builder.HasOne(x => x.Batch).WithMany().HasForeignKey(x => x.BatchId).OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -1,0 +1,317 @@
+<div class="inv-panel">
+  @if (store.error(); as error) {
+    <div class="reg-error" role="alert">
+      <svg lucideAlertTriangle [size]="16" [strokeWidth]="2" aria-hidden="true"></svg>
+      <span>{{ error }}</span>
+      <button type="button" class="reg-error__retry" (click)="refresh()">Retry</button>
+    </div>
+  }
+
+  @if (notice(); as message) {
+    <div class="inv-flash inv-flash--success" role="status">
+      <svg lucideCheck [size]="16" [strokeWidth]="2.4" aria-hidden="true"></svg>
+      <span>{{ message }}</span>
+      <button type="button" class="reg-flash__close" aria-label="Dismiss" (click)="dismissNotice()">
+        <svg lucideX [size]="14" [strokeWidth]="2.4"></svg>
+      </button>
+    </div>
+  }
+
+  <div class="inv-toolbar">
+    <div class="inv-search">
+      <svg lucideSearch [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
+      <input
+        type="search"
+        placeholder="Search by name, email or phone"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+      />
+    </div>
+
+    <select
+      class="inv-select"
+      aria-label="Filter by status"
+      [value]="filter()"
+      (change)="setFilter($any($event.target).value)"
+    >
+      @for (status of statusFilters; track status) {
+        <option [value]="status">
+          {{ status === 'all' ? 'All requests' : status }}
+          ({{ counts()[status] }})
+        </option>
+      }
+    </select>
+
+    <span class="inv-toolbar__spacer"></span>
+
+    <button type="button" class="reg-refresh" [disabled]="store.loading()" (click)="refresh()">
+      <svg lucideRefreshCw [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+      {{ store.loading() ? 'Loading…' : 'Refresh' }}
+    </button>
+  </div>
+
+  <div class="inv-table-wrap">
+    <table class="inv-table inv-table--hover reg-table">
+      <thead>
+        <tr>
+          <th>Applicant</th>
+          <th>Contact</th>
+          <th>Requested</th>
+          <th>Status</th>
+          <th class="reg-table__actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (rows().length === 0) {
+          <tr>
+            <td colspan="5">
+              <div class="inv-empty">
+                @if (store.loading() && !store.loaded()) {
+                  <strong>Loading requests…</strong>
+                } @else if (query() || filter() !== 'all') {
+                  <strong>No matching requests</strong>
+                  <span>Try a different search or status filter.</span>
+                } @else {
+                  <strong>No access requests yet</strong>
+                  <span>
+                    Requests submitted from the public sign-up page appear here for review.
+                  </span>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+
+        @for (item of rows(); track item.id) {
+          <tr [class.reg-row--muted]="item.status !== 'Pending'">
+            <td>
+              <div class="inv-med">
+                <strong>{{ item.fullName }}</strong>
+                <small>{{ item.email }}</small>
+              </div>
+            </td>
+            <td>{{ item.phone || '—' }}</td>
+            <td>
+              <div class="inv-med">
+                <strong>{{ item.createdAt ? formatDate(item.createdAt) : '—' }}</strong>
+                @if (item.decidedAt) {
+                  <small>Decided {{ formatStamp(item.decidedAt) }}</small>
+                }
+              </div>
+            </td>
+            <td>
+              <app-badge size="sm" [variant]="statusVariant(item.status)">
+                {{ item.status }}
+              </app-badge>
+            </td>
+            <td class="reg-table__actions">
+              @if (item.status === 'Pending') {
+                <div class="reg-actions">
+                  <button type="button" class="reg-action reg-action--approve" (click)="approve(item)">
+                    <svg lucideUserCheck [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+                    Approve
+                  </button>
+                  <button type="button" class="reg-action reg-action--reject" (click)="reject(item)">
+                    <svg lucideUserX [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+                    Reject
+                  </button>
+                </div>
+              } @else {
+                <span class="reg-decided">
+                  {{ item.reason || 'No note recorded' }}
+                </span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<app-drawer
+  [open]="!!selected()"
+  eyebrow="Access request"
+  [title]="selected()?.fullName ?? 'Registration'"
+  [subtitle]="selected()?.email ?? ''"
+  size="md"
+  (closed)="close()"
+>
+  @if (selected(); as item) {
+    <div class="inv-detail-head">
+      <span class="inv-detail-head__icon reg-avatar">{{ initials(item.fullName) }}</span>
+      <div class="inv-detail-head__body">
+        <h3>{{ item.fullName }}</h3>
+        <p>Requested {{ item.createdAt ? formatStamp(item.createdAt) : 'recently' }}</p>
+        <div class="inv-tagrow">
+          <app-badge size="sm" [variant]="statusVariant(item.status)">{{ item.status }}</app-badge>
+        </div>
+      </div>
+    </div>
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Applicant</h3></div>
+      <dl class="inv-facts">
+        <div class="inv-fact">
+          <dt>Email</dt>
+          <dd>{{ item.email }}</dd>
+        </div>
+        <div class="inv-fact">
+          <dt>Phone</dt>
+          <dd>{{ item.phone || '—' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    @if (!canApprove()) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Decision</h3></div>
+        <p class="reg-note">
+          This request was already {{ item.status.toLowerCase() }}
+          @if (item.decidedAt) {
+            on {{ formatStamp(item.decidedAt) }}
+          }.
+          @if (item.reason) {
+            <br /><strong>Note:</strong> {{ item.reason }}
+          }
+        </p>
+      </section>
+    } @else {
+      <div class="reg-modes" role="tablist" aria-label="Decision">
+        <button
+          type="button"
+          role="tab"
+          class="reg-mode"
+          [class.reg-mode--active]="mode() === 'approve'"
+          [attr.aria-selected]="mode() === 'approve'"
+          (click)="setMode('approve')"
+        >
+          Approve
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="reg-mode reg-mode--danger"
+          [class.reg-mode--active]="mode() === 'reject'"
+          [attr.aria-selected]="mode() === 'reject'"
+          (click)="setMode('reject')"
+        >
+          Reject
+        </button>
+      </div>
+
+      <form (ngSubmit)="confirm()" novalidate>
+        @if (mode() === 'approve') {
+          <section class="inv-section">
+            <div class="inv-section__head"><h3>Role</h3></div>
+
+            <label class="reg-field">
+              <span>Assign role</span>
+              <select
+                class="inv-select"
+                name="roleCode"
+                [(ngModel)]="roleCode"
+              >
+                @for (role of roles; track role.code) {
+                  <option [value]="role.code">{{ role.label }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="reg-field">
+              <span>
+                Branch
+                @if (branchRequired()) {
+                  <em>*</em>
+                } @else {
+                  <em class="reg-optional">(not required for Super Admin)</em>
+                }
+              </span>
+              <select
+                class="inv-select"
+                name="branchId"
+                [(ngModel)]="branchId"
+                [disabled]="!branchRequired()"
+              >
+                @if (store.assignableBranches().length === 0) {
+                  <option value="">No branches available</option>
+                }
+                @for (branch of store.assignableBranches(); track branch.id) {
+                  <option [value]="branch.id">{{ branch.name }} · {{ branch.code }}</option>
+                }
+              </select>
+            </label>
+          </section>
+
+          <section class="inv-section">
+            <div class="inv-section__head"><h3>Temporary password</h3></div>
+            <p class="reg-note">
+              The applicant signs in with this password. Ask them to change it from Settings
+              after their first sign-in.
+            </p>
+
+            <label class="reg-field">
+              <span>Temporary password <em>*</em></span>
+              <input
+                class="reg-input"
+                type="text"
+                name="temporaryPassword"
+                autocomplete="new-password"
+                placeholder="At least 8 characters"
+                [(ngModel)]="temporaryPassword"
+              />
+            </label>
+            @if (temporaryPassword && !passwordValid()) {
+              <p class="reg-field__error">Use at least 8 characters.</p>
+            }
+          </section>
+        }
+
+        <section class="inv-section">
+          <div class="inv-section__head">
+            <h3>{{ mode() === 'approve' ? 'Note (optional)' : 'Reason' }}</h3>
+          </div>
+          <label class="reg-field">
+            <textarea
+              class="reg-input reg-input--area"
+              name="reason"
+              rows="3"
+              [placeholder]="
+                mode() === 'approve'
+                  ? 'Anything the team should know about this account'
+                  : 'Tell the applicant why the request was declined'
+              "
+              [(ngModel)]="reason"
+            ></textarea>
+          </label>
+        </section>
+
+        @if (decisionError()) {
+          <p class="reg-alert" role="alert">{{ decisionError() }}</p>
+        }
+
+        <div class="reg-drawer-actions">
+          <app-button
+            type="button"
+            variant="outline"
+            size="md"
+            [disabled]="submitting()"
+            (click)="close()"
+          >
+            Cancel
+          </app-button>
+          <app-button
+            type="submit"
+            size="md"
+            [variant]="mode() === 'approve' ? 'primary' : 'danger'"
+            [disabled]="mode() === 'approve' && !approveValid()"
+            [loading]="submitting()"
+            [loadingText]="mode() === 'approve' ? 'Approving…' : 'Rejecting…'"
+          >
+            {{ mode() === 'approve' ? 'Approve & create account' : 'Reject request' }}
+          </app-button>
+        </div>
+      </form>
+    }
+  }
+</app-drawer>

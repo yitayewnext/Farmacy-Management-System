@@ -30,7 +30,7 @@ function profile(overrides: Partial<ApiUserProfile> = {}): ApiUserProfile {
     twoFactorEnabled: false,
     lastActiveAt: null,
     startedAt: '2026-01-01',
-    permissions: [],
+    permissions: ['settings.manage'],
     ...overrides
   };
 }
@@ -96,7 +96,7 @@ describe('AuthStore', () => {
     expect(result).toEqual({ ok: true });
     expect(auth.isAuthenticated()).toBe(true);
     expect(auth.role()).toBe('Super Admin');
-    expect(auth.has('Manage system settings')).toBe(true);
+    expect(auth.has('settings.manage')).toBe(true);
     expect(localStorage.getItem(API_SESSION_KEY)).toBeTruthy();
   });
 
@@ -238,6 +238,118 @@ describe('AuthStore', () => {
 
     expect(await pending).toEqual({ ok: true });
     expect(auth.twoFactorEnabled()).toBe(false);
+  });
+
+  it('submits a public registration request without a bearer token', async () => {
+    const pending = firstValueFrom(
+      auth.submitRegistration({
+        fullName: 'Hanna T.',
+        email: 'hanna@ffs.et',
+        phone: '+251 911 111 111',
+        password: 'Secret#2026'
+      })
+    );
+
+    const request = http.expectOne(`${API}/auth/registrations`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    expect(request.request.body).toEqual({
+      fullName: 'Hanna T.',
+      email: 'hanna@ffs.et',
+      phone: '+251 911 111 111',
+      password: 'Secret#2026'
+    });
+
+    request.flush(envelope({ id: 'req-1', status: 'Pending' }));
+
+    expect(await pending).toEqual({ id: 'req-1', status: 'Pending' });
+  });
+
+  it('reports the server message when a registration email is already taken', async () => {
+    const pending = firstValueFrom(
+      auth.submitRegistration({
+        fullName: 'Hanna T.',
+        email: 'taken@ffs.et',
+        phone: '+251 911 111 111',
+        password: 'Secret#2026'
+      })
+    );
+
+    const request = http.expectOne(`${API}/auth/registrations`);
+    request.flush(
+      {
+        success: false,
+        data: null,
+        message: 'An account or pending request already uses this email.',
+        errors: null,
+        traceId: null
+      },
+      { status: 409, statusText: 'Conflict' }
+    );
+
+    await expect(pending).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('creates the first administrator and stores the session', async () => {
+    const pending = firstValueFrom(
+      auth.bootstrap({
+        pharmacyLegalName: 'Abebe Pharmacy PLC',
+        pharmacyTradingName: '',
+        tin: '',
+        licenseNumber: '',
+        phone: '',
+        email: 'owner@ffs.et',
+        address: '',
+        branchName: 'Bole Main',
+        branchCode: 'BR-01',
+        city: 'Addis Ababa',
+        adminName: 'Yitayew A.',
+        adminEmail: 'owner@ffs.et',
+        adminPassword: 'Admin#2026'
+      })
+    );
+
+    const request = http.expectOne(`${API}/auth/bootstrap`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    request.flush(envelope(session({ email: 'owner@ffs.et' })));
+
+    expect(await pending).toEqual({ ok: true });
+    expect(auth.hasSession()).toBe(true);
+    expect(auth.isAuthenticated()).toBe(true);
+  });
+
+  it('reads the bootstrap status without a bearer token', async () => {
+    const pending = firstValueFrom(auth.bootstrapStatus());
+
+    const request = http.expectOne(`${API}/auth/bootstrap/status`);
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    request.flush(envelope({ isInitialized: false, userCount: 0 }));
+
+    expect(await pending).toEqual({ ok: true, initialized: false });
+  });
+
+  it('treats a lapsed access token as a live session so the interceptor can refresh', () => {
+    localStorage.setItem(
+      API_SESSION_KEY,
+      JSON.stringify({
+        ...session(),
+        accessTokenExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+        remember: true
+      })
+    );
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([authInterceptor, apiErrorInterceptor])),
+        provideHttpClientTesting()
+      ]
+    });
+    const store = TestBed.inject(AuthStore);
+
+    expect(store.isAuthenticated()).toBe(true);
+    expect(store.ensureValid()).toBe(true);
   });
 
   it('enforces section access from the role matrix', () => {

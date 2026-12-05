@@ -9,6 +9,9 @@
     </div>
   </header>
 
+  @if (store.loading()) { <p role="status">Loading billing…</p> }
+  @if (store.error()) { <p role="alert">{{ store.error() }} <button type="button" (click)="store.load()">Reload billing</button></p> }
+
   <div class="inv-kpis">
     <article class="inv-kpi">
       <span class="inv-kpi__icon inv-kpi__icon--success">
@@ -92,6 +95,7 @@
       Accounts
       <span class="inv-tab__count">{{ store.accounts().length }}</span>
     </a>
+    @if (financeAllowed()) {
     <a routerLink="close" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
       Daily close
       <span class="inv-tab__count">{{ close.closes().length }}</span>
@@ -104,6 +108,7 @@
       Payables
       <span class="inv-tab__count">{{ close.supplierLedger().length }}</span>
     </a>
+    }
   </nav>
 
   <router-outlet />

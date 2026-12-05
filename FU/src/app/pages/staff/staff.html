@@ -9,6 +9,16 @@
     </div>
   </header>
 
+  @if (store.loading() || store.loadingShifts()) {
+    <p role="status">Loading staff and shifts…</p>
+  }
+  @if (store.loadError() || store.shiftError(); as error) {
+    <div class="inv-flash inv-flash--danger" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="inv-link-btn" (click)="reload()">Retry</button>
+    </div>
+  }
+
   <div class="inv-kpis">
     <article class="inv-kpi">
       <span class="inv-kpi__icon inv-kpi__icon--success">
@@ -95,6 +105,21 @@
     <a routerLink="credentials" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
       Credentials
       <span class="inv-tab__count">{{ store.licenses().length }}</span>
+    </a>
+    <a
+      routerLink="registrations"
+      routerLinkActive="inv-tab--active"
+      ariaCurrentWhenActive="page"
+      class="inv-tab"
+    >
+      Access requests
+      @if (registrations.pendingCount() > 0) {
+        <span class="inv-tab__count inv-tab__count--attention">
+          {{ registrations.pendingCount() }}
+        </span>
+      } @else {
+        <span class="inv-tab__count">0</span>
+      }
     </a>
   </nav>
 

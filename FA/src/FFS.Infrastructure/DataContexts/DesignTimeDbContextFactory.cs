@@ -9,7 +9,7 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<FFS
     {
         var connectionString =
             Environment.GetEnvironmentVariable("ADDISPHARMA_CONNECTION")
-            ?? "Server=(localdb)\\MSSQLLocalDB;Database=AddisPharma;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
+            ?? "Server=(localdb)\\MSSQLLocalDB;Database=FFS;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
 
         var options = new DbContextOptionsBuilder<FFSDbContext>()
             .UseSqlServer(connectionString, sql =>

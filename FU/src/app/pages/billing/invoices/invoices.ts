@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -30,7 +31,7 @@ import {
   Policy,
   StockShortage
 } from '../../../core/billing';
-import { formatDate, formatMoney, formatPrice, formatStamp } from '../../../core/inventory';
+import { baseUnits, formatDate, formatMoney, formatPrice, formatStamp, type QuantityUnit } from '../../../core/inventory';
 
 type InvoiceFilter = 'all' | InvoiceStatus;
 
@@ -138,11 +139,7 @@ export class BillingInvoicesComponent {
     private readonly route: ActivatedRoute,
     private readonly router: Router
   ) {
-    this.route.queryParamMap.subscribe((params) => {
-      const invoiceId = params.get('invoice');
-      const invoice = invoiceId ? this.store.invoiceById(invoiceId) : undefined;
-      if (invoice) this.select(invoice);
-    });
+    focusRecord(this.route, 'invoice', this.store.invoices, (record) => this.select(record));
 
     const params = this.route.snapshot.queryParamMap;
     if (params.get('new') === '1') {
@@ -214,12 +211,17 @@ export class BillingInvoicesComponent {
     return this.store.vatRate();
   }
 
+  get discount(): number {
+    const amount = this.draft.discount ?? 0;
+    return Number.isFinite(amount) ? Math.max(0, Math.min(amount, this.subtotal)) : 0;
+  }
+
   get vatAmount(): number {
-    return this.store.taxOn(this.subtotal);
+    return this.store.taxOn(this.subtotal - this.discount);
   }
 
   get invoiceTotal(): number {
-    return Math.round((this.subtotal + this.vatAmount) * 100) / 100;
+    return Math.round((this.subtotal - this.discount + this.vatAmount) * 100) / 100;
   }
 
   get coverage(): number {
@@ -242,6 +244,8 @@ export class BillingInvoicesComponent {
   }
 
   get draftValid(): boolean {
+    const amount = this.draft.discount ?? 0;
+    if (amount < 0 || amount > this.subtotal || (amount > 0 && !this.draft.discountReason?.trim())) return false;
     const account = this.accountSelected;
     const named = !!account || !!this.draft.walkInName.trim();
     const lines = this.draft.lines.filter(
@@ -342,11 +346,11 @@ export class BillingInvoicesComponent {
     this.voidError = null;
   }
 
-  confirmVoid(): void {
+  async confirmVoid(): Promise<void> {
     const invoice = this.selectedInvoice;
     if (!invoice) return;
 
-    const voided = this.store.voidInvoice(invoice.id, this.voidReason);
+    const voided = await this.store.voidInvoice(invoice.id, this.voidReason);
     if (!voided) {
       this.voidError = this.store.voidBlockReason(invoice) ?? 'The invoice could not be voided.';
       return;
@@ -426,17 +430,17 @@ export class BillingInvoicesComponent {
     line.qty = Math.max(Math.round(Number(value) || 0), 0);
   }
 
-  lineTotal(line: InvoiceLine | { medicineId: string; qty: number }): number {
+  lineTotal(line: InvoiceLine | { medicineId: string; qty: number; quantityUnit?: QuantityUnit }): number {
     const medicine = this.store.inventory.medicineById(line.medicineId);
     if (!medicine || line.qty <= 0) return 0;
-    return medicine.unitPrice * line.qty;
+    return medicine.unitPrice * baseUnits(line.qty, medicine, 'quantityUnit' in line ? line.quantityUnit : 'unit');
   }
 
   onPayAmount(value: number): void {
     this.payment.amount = Math.max(0, Math.round(Number(value) || 0));
   }
 
-  saveInvoice(): void {
+  async saveInvoice(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
@@ -447,7 +451,7 @@ export class BillingInvoicesComponent {
       return;
     }
 
-    const invoice = this.store.addInvoice(this.draft);
+    const invoice = await this.store.addInvoice(this.draft);
     if (!invoice) {
       this.newSubmitted = true;
       return;
@@ -551,7 +555,8 @@ export class BillingInvoicesComponent {
         {
           heading: 'Summary',
           fields: [
-            { label: 'Subtotal', value: formatMoney(invoice.subtotal) },
+            ...(invoice.discount ? [{ label: 'Discount', value: formatPrice(invoice.discount) }] : []),
+            { label: 'Net subtotal', value: formatMoney(invoice.subtotal) },
             ...(invoice.tax > 0
               ? [{ label: `VAT (${invoice.taxRate}%)`, value: formatMoney(invoice.tax) }]
               : []),
@@ -636,11 +641,11 @@ export class BillingInvoicesComponent {
     });
   }
 
-  recordPayment(): void {
+  async recordPayment(): Promise<void> {
     const invoice = this.selectedInvoice;
     if (!invoice) return;
 
-    const payment = this.store.recordInvoicePayment(invoice.id, this.payment);
+    const payment = await this.store.recordInvoicePayment(invoice.id, this.payment);
     if (!payment) {
       this.paymentError = true;
       return;

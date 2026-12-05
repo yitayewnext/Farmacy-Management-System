@@ -189,7 +189,7 @@ export class DispensingReturnsComponent {
     this.notice.set(null);
   }
 
-  openNew(patientId = ''): void {
+  async openNew(patientId = ''): Promise<void> {
     const previousDisposition = this.draft.disposition;
     this.draft = this.emptyDraft();
     this.draft.disposition = previousDisposition;
@@ -197,6 +197,7 @@ export class DispensingReturnsComponent {
     this.itemKey = '';
     if (patientId) {
       this.draft.patientId = patientId;
+      await this.store.loadReturnables(patientId);
       const first = this.store.returnableItems(patientId)[0];
       if (first) this.applyItem(first);
     }
@@ -207,11 +208,13 @@ export class DispensingReturnsComponent {
     this.newOpen = false;
   }
 
-  onPatientChange(patientId: string): void {
+  async onPatientChange(patientId: string): Promise<void> {
     this.draft.patientId = patientId;
     this.draft.medicineId = '';
     this.draft.batchId = '';
     this.itemKey = '';
+    await this.store.loadReturnables(patientId);
+    if (this.draft.patientId !== patientId) return;
     const first = this.store.returnableItems(patientId)[0];
     if (first) this.applyItem(first);
   }
@@ -234,13 +237,13 @@ export class DispensingReturnsComponent {
     this.draft.disposition = disposition;
   }
 
-  saveReturn(): void {
+  async saveReturn(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const record = this.store.logReturn(this.draft);
+    const record = await this.store.logReturn(this.draft);
     if (!record) {
       this.newSubmitted = true;
       return;

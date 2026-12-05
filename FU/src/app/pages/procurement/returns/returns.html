@@ -133,7 +133,7 @@
                       <button
                         type="button"
                         class="inv-link-btn"
-                        (click)="$event.stopPropagation(); markCredited(item)"
+                        (click)="$event.stopPropagation(); view(item)"
                       >
                         Mark credited
                       </button>
@@ -224,7 +224,9 @@
 
     <div class="inv-drawer-actions">
       @if (item.status === 'pending') {
-        <app-button size="md" (click)="markCredited(item)">Mark credited</app-button>
+        <label for="received-credit-note">Supplier credit note</label>
+        <input id="received-credit-note" [(ngModel)]="creditNote" />
+        <app-button size="md" [disabled]="!creditNote.trim() || store.busy()" (click)="markCredited(item)">Mark credited</app-button>
       }
       <app-button size="md" variant="outline" (click)="printCreditNote(item)">
         <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>

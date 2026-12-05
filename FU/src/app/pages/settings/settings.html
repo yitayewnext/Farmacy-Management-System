@@ -7,6 +7,16 @@
     </div>
   </header>
 
+  @if (store.loading()) {
+    <p role="status">Loading settings…</p>
+  }
+  @if (store.loadError(); as error) {
+    <div class="inv-flash inv-flash--danger" role="alert">
+      {{ error }}
+      <app-button variant="outline" size="sm" (click)="reload()">Retry</app-button>
+    </div>
+  }
+
   @if (notice()) {
     <div class="inv-flash inv-flash--success" role="status">
       <svg lucideShieldCheck [size]="16"></svg>
@@ -21,7 +31,7 @@
           <svg lucideBuilding2 [size]="20"></svg>
         </span>
         <div>
-          <h2>{{ store.pharmacy().tradingName }}</h2>
+          <h2>{{ store.pharmacy().tradingName || store.pharmacy().legalName || 'Pharmacy' }}</h2>
           <p>{{ store.pharmacy().legalName }} · TIN {{ store.pharmacy().tin }}</p>
         </div>
       </div>
@@ -55,10 +65,11 @@
       </div>
       <div class="inv-fact">
         <dt>Next invoice</dt>
-        <dd>{{ store.nextInvoiceNumber() }}</dd>
+        <dd>{{ store.documentNumber(store.finance().invoicePrefix, store.finance().invoiceNext) }}</dd>
       </div>
     </dl>
 
+    @if (canManage()) {
     <div class="set-org__actions">
       <app-button variant="outline" size="sm" (click)="openPharmacy()">
         <svg lucideBuilding2 [size]="14"></svg>
@@ -69,6 +80,7 @@
         Finance &amp; receipts
       </app-button>
     </div>
+    }
   </article>
 
   <div class="set-grid">
@@ -127,6 +139,7 @@
       </header>
 
       <div class="set-menu">
+        @if (canManage()) {
         <button type="button" class="set-row" (click)="openPharmacy()">
           <span class="set-row__icon">
             <svg lucideBuilding2 [size]="17"></svg>
@@ -153,6 +166,8 @@
           <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
         </button>
 
+        }
+        @if (canExport()) {
         <button type="button" class="set-row" (click)="openBackup()">
           <span class="set-row__icon">
             <svg lucideDatabase [size]="17"></svg>
@@ -165,6 +180,7 @@
           <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
         </button>
 
+        }
         <button type="button" class="set-row" (click)="openProfile()">
           <span class="set-row__icon">
             <svg lucideUserRound [size]="17"></svg>
@@ -232,6 +248,12 @@
   </article>
 </section>
 
+<ng-template #requestStatus>
+  @if (actionError(); as error) {
+    <p class="inv-flash inv-flash--danger" role="alert">{{ error }}</p>
+  }
+</ng-template>
+
 <app-drawer
   eyebrow="Account setting"
   title="Edit profile"
@@ -240,6 +262,7 @@
   [open]="drawer() === 'profile'"
   (closed)="closeDrawer()"
 >
+  <ng-container [ngTemplateOutlet]="requestStatus" />
   <form (ngSubmit)="saveProfile()" novalidate>
     <div class="inv-form-grid">
       <div
@@ -296,7 +319,7 @@
     </div>
 
     <div class="inv-drawer-actions">
-      <app-button type="submit" size="sm">Save changes</app-button>
+      <app-button type="submit" size="sm" [loading]="busy()">Save changes</app-button>
       <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
     </div>
   </form>
@@ -310,6 +333,7 @@
   [open]="drawer() === 'notifications'"
   (closed)="closeDrawer()"
 >
+  <ng-container [ngTemplateOutlet]="requestStatus" />
   <div class="set-options">
     @for (row of notificationRows; track row.key) {
       <div class="set-option">
@@ -324,6 +348,7 @@
           [class.set-switch--on]="store.notifications()[row.key]"
           [attr.aria-checked]="store.notifications()[row.key]"
           [attr.aria-label]="row.title"
+          [disabled]="busy() || store.loading() || !!store.loadError()"
           (click)="toggleNotification(row.key)"
         >
           <span></span>
@@ -331,11 +356,6 @@
       </div>
     }
   </div>
-
-  <p class="set-note">
-    Alerts arrive in-app and by email. Urgent requisitions always notify the branch manager, even
-    when alerts are off.
-  </p>
 
   <div class="inv-drawer-actions">
     <app-button size="sm" (click)="finishNotifications()">Done</app-button>
@@ -350,6 +370,7 @@
   [open]="drawer() === 'security'"
   (closed)="closeDrawer()"
 >
+  <ng-container [ngTemplateOutlet]="requestStatus" />
   <form (ngSubmit)="updatePassword()" novalidate>
     <div class="inv-form-grid">
       <div
@@ -578,6 +599,7 @@
         <select
           class="inv-select set-select"
           [ngModel]="store.security().sessionTimeout"
+          [disabled]="busy() || store.loading() || !!store.loadError()"
           (ngModelChange)="setSessionTimeout($event)"
           aria-label="Auto sign-out"
         >
@@ -609,6 +631,7 @@
   [open]="drawer() === 'pharmacy'"
   (closed)="closeDrawer()"
 >
+  <ng-container [ngTemplateOutlet]="requestStatus" />
   <form (ngSubmit)="savePharmacy()" novalidate>
     <div class="inv-form-grid">
       <div
@@ -745,7 +768,7 @@
     </p>
 
     <div class="inv-drawer-actions">
-      <app-button type="submit" size="sm">Save changes</app-button>
+      <app-button type="submit" size="sm" [loading]="busy()">Save changes</app-button>
       <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
     </div>
   </form>
@@ -759,6 +782,7 @@
   [open]="drawer() === 'finance'"
   (closed)="closeDrawer()"
 >
+  <ng-container [ngTemplateOutlet]="requestStatus" />
   <form (ngSubmit)="saveFinance()" novalidate>
     <div class="inv-form-grid">
       <div
@@ -943,7 +967,7 @@
     </div>
 
     <div class="inv-drawer-actions">
-      <app-button type="submit" size="sm">Save changes</app-button>
+      <app-button type="submit" size="sm" [loading]="busy()">Save changes</app-button>
       <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
     </div>
   </form>
@@ -957,18 +981,20 @@
   [open]="drawer() === 'backup'"
   (closed)="closeDrawer()"
 >
+  <ng-container [ngTemplateOutlet]="requestStatus" />
+  @if (backupPreview(); as preview) {
   <div class="inv-detail-head">
     <span class="inv-detail-head__icon">
       <svg lucideDatabase [size]="22"></svg>
     </span>
     <div class="inv-detail-head__body">
-      <h3>{{ backupTotal() }} records ready</h3>
+      <h3>{{ preview.totalRecords }} records ready</h3>
       <p>Settings, staff, inventory, branches, procurement, billing, finance and dispensing.</p>
     </div>
   </div>
 
   <div class="set-backup-grid">
-    @for (group of backupSummary(); track group.label) {
+    @for (group of preview.sections; track group.label) {
       <div class="set-backup-item">
         <span>{{ group.label }}</span>
         <strong>{{ group.count }}</strong>
@@ -980,8 +1006,11 @@
     Last backup: {{ lastBackupLabel() }}. The file is a JSON snapshot — keep it somewhere safe.
   </p>
 
+  } @else if (busy()) {
+    <p role="status">Preparing backup preview…</p>
+  }
   <div class="inv-drawer-actions">
-    <app-button size="sm" (click)="downloadBackup()">
+    <app-button size="sm" [disabled]="!backupPreview()" [loading]="busy()" (click)="downloadBackup()">
       <svg lucideDownload [size]="14"></svg>
       Download backup
     </app-button>

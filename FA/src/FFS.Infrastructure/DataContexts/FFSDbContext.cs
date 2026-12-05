@@ -9,6 +9,7 @@ using FFS.Infrastructure.Models.Inventory;
 using FFS.Infrastructure.Models.Platform;
 using FFS.Infrastructure.Models.Procurement;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace FFS.Infrastructure.DataContexts;
 
@@ -29,6 +30,7 @@ public sealed class FFSDbContext(DbContextOptions<FFSDbContext> options)
 
     public DbSet<Medicine> Medicines => Set<Medicine>();
     public DbSet<Batch> Batches => Set<Batch>();
+    public DbSet<StockCount> StockCounts => Set<StockCount>();
     public DbSet<StockAdjustment> StockAdjustments => Set<StockAdjustment>();
 
     public DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
@@ -86,8 +88,21 @@ public sealed class FFSDbContext(DbContextOptions<FFSDbContext> options)
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FFSDbContext).Assembly);
 
+        var sqlite = Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite";
+        var utcTicks = new ValueConverter<DateTimeOffset, long>(
+            timestamp => timestamp.UtcTicks, ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
+
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
+            if (sqlite)
+            {
+                foreach (var property in entityType.GetProperties().Where(property =>
+                    (Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) == typeof(DateTimeOffset)))
+                {
+                    property.SetValueConverter(utcTicks);
+                }
+            }
+
             var version = entityType.FindProperty(nameof(IVersioned.Version));
             if (version is not null)
             {

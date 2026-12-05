@@ -164,13 +164,13 @@ export class InventoryReorderComponent {
     this.selection.set([]);
   }
 
-  generatePo(): void {
+  async generatePo(): Promise<void> {
     const selected = this.store
       .reorderRows()
       .filter((row) => this.selection().includes(row.medicine.id));
     if (selected.length === 0) return;
 
-    const created = this.procurement.createFromReorder(
+    const created = await this.procurement.createFromReorder(
       selected.map((row) => ({
         medicine: row.medicine,
         suggestedQty: row.suggestedQty
@@ -178,7 +178,8 @@ export class InventoryReorderComponent {
     );
     if (created.length === 0) return;
 
-    this.selection.set([]);
+    const createdMedicines = new Set(created.flatMap((order) => order.lines.map((line) => line.medicineId)));
+    this.selection.update((ids) => ids.filter((id) => !createdMedicines.has(id)));
 
     if (created.length === 1) {
       const order = created[0];
@@ -188,7 +189,7 @@ export class InventoryReorderComponent {
           supplier?.name ?? 'supplier'
         } — ${order.lines.length} line${
           order.lines.length === 1 ? '' : 's'
-        } · ${formatMoney(this.procurement.orderTotal(order))}. Sent to the supplier.`,
+        } · ${formatMoney(this.procurement.orderTotal(order))}. Draft saved.`,
         tone: 'success'
       });
       return;
@@ -201,7 +202,7 @@ export class InventoryReorderComponent {
     this.notice.set({
       message: `${created.length} purchase orders raised across ${
         created.length
-      } suppliers · ${formatMoney(total)}. Sent for supplier confirmation.`,
+      } suppliers · ${formatMoney(total)}. Drafts saved.`,
       tone: 'success'
     });
   }
@@ -230,24 +231,24 @@ export class InventoryReorderComponent {
   }
 
   get adjustValid(): boolean {
-    return !!this.draft.medicineId && this.draft.qty > 0;
+    return !!this.draft.medicineId && !!this.draft.batchId && Number.isInteger(this.draft.qty) && this.draft.qty > 0;
   }
 
-  saveAdjustment(): void {
+  async saveAdjustment(): Promise<void> {
     if (!this.adjustValid) {
       this.adjustSubmitted = true;
       return;
     }
 
     const medicine = this.store.medicineById(this.draft.medicineId);
-    const adjustment = this.store.logAdjustment({ ...this.draft });
+    const adjustment = await this.store.logAdjustment({ ...this.draft });
     if (!adjustment || !medicine) return;
 
     this.adjustOpen = false;
     this.adjustSubmitted = false;
     this.draft = this.emptyDraft();
     this.notice.set({
-      message: `${adjustment.qty} units of ${medicine.brand} removed — ${adjustment.reason}. Stock on hand is now ${medicine.onHand - adjustment.qty}.`,
+      message: `${adjustment.qty} units of ${medicine.brand} removed — ${adjustment.reason}.`,
       tone: 'success'
     });
   }

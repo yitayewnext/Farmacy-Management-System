@@ -148,6 +148,9 @@
   size="md"
   (closed)="close()"
 >
+  @if (store.actionError(); as error) {
+    <p class="inv-flash inv-flash--danger" role="alert">{{ error }}</p>
+  }
   @if (selectedMember; as member) {
     <div class="inv-detail-head">
       <span class="inv-detail-head__icon staff-avatar">{{ initials(member.name) }}</span>
@@ -220,18 +223,26 @@
               <option [value]="role">{{ role }}</option>
             }
           </select>
-          <p class="inv-field__hint">
-            Permission changes apply on the next request — no re-login needed.
-          </p>
+        </div>
+        <div class="inv-field inv-field--full">
+          <label for="staff-role-branch">Assigned branch</label>
+          <select id="staff-role-branch" [(ngModel)]="branchChoice">
+            <option value="">Choose a branch</option>
+            @for (branch of branches(); track branch.id) {
+              <option [value]="branch.id">{{ branch.name }}</option>
+            }
+          </select>
         </div>
       </div>
       <div class="inv-drawer-actions">
         <app-button
           size="sm"
-          [disabled]="member.role === roleChoice"
+          [disabled]="(member.role === roleChoice && (member.branchId ?? '') === branchChoice)
+            || (roleChoice !== 'Super Admin' && !branchChoice)"
+          [loading]="store.busy()"
           (click)="saveRole()"
         >
-          Save role
+          Save role and branch
         </app-button>
         @if (member.status === 'Active') {
           <app-button size="sm" variant="danger" (click)="toggleStatus()">
@@ -337,9 +348,12 @@
   (closed)="closeAdd()"
 >
   <form (ngSubmit)="saveStaff()" novalidate>
+    @if (store.actionError(); as error) {
+      <p class="inv-flash inv-flash--danger" role="alert">{{ error }}</p>
+    }
     @if (addSubmitted && !draftValid) {
       <div class="inv-form-error" role="alert">
-        <span>Enter the staff name and phone number before sending the invite.</span>
+        <span>Enter the name, phone, email and assigned branch. Enter the expiry date if you provide a licence number.</span>
       </div>
     }
 
@@ -362,7 +376,6 @@
           placeholder="+251 9…"
           [(ngModel)]="draft.phone"
         />
-        <p class="inv-field__hint">Used for the invite SMS and counter sign-in.</p>
       </div>
       <div class="inv-field">
         <label for="staff-add-role">Role</label>
@@ -374,14 +387,15 @@
       </div>
       <div class="inv-field">
         <label for="staff-branch">Branch</label>
-        <select id="staff-branch" name="branch" [(ngModel)]="draft.branch">
-          @for (branch of branches; track branch) {
-            <option [value]="branch">{{ branch }}</option>
+        <select id="staff-branch" name="branch" [(ngModel)]="draft.branchId">
+          <option value="">Choose a branch</option>
+          @for (branch of branches(); track branch.id) {
+            <option [value]="branch.id">{{ branch.name }}</option>
           }
         </select>
       </div>
       <div class="inv-field inv-field--full">
-        <label for="staff-email">Email</label>
+        <label for="staff-email">Email<span class="inv-field__required">*</span></label>
         <input
           id="staff-email"
           name="email"
@@ -408,7 +422,6 @@
           type="date"
           [(ngModel)]="draft.licenseExpiresAt"
         />
-        <p class="inv-field__hint">Defaults to 12 months from today when left empty.</p>
       </div>
       <div class="inv-field inv-field--full">
         <label for="staff-add-note">Note</label>
@@ -422,11 +435,27 @@
     </div>
 
     <div class="inv-drawer-actions">
-      <app-button size="md" type="submit">
+      <app-button size="md" type="submit" [loading]="store.busy()">
         <svg lucideUserPlus [size]="15" [strokeWidth]="2.2" aria-hidden="true"></svg>
         Create account
       </app-button>
       <app-button size="md" variant="outline" (click)="closeAdd()">Cancel</app-button>
     </div>
   </form>
+</app-drawer>
+
+<app-drawer
+  [open]="!!credential()"
+  title="Temporary password"
+  subtitle="Share this password privately with the new staff member."
+  size="md"
+  (closed)="credential.set(null)"
+>
+  @if (credential(); as account) {
+    <p>{{ account.name }}</p>
+    <p><code>{{ account.password }}</code></p>
+    <div class="inv-drawer-actions">
+      <app-button size="sm" (click)="credential.set(null)">Done</app-button>
+    </div>
+  }
 </app-drawer>

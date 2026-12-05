@@ -27,6 +27,7 @@ public static class DocumentDefaults
     public const string Policy = "Policy";
     public const string Account = "Account";
     public const string Supplier = "Supplier";
+    public const string StockCount = "StockCount";
     public const string StockAdjustment = "StockAdjustment";
     public const string Transfer = "Transfer";
     public const string Requisition = "Requisition";
@@ -55,6 +56,7 @@ public static class DocumentDefaults
             [Policy] = new(Policy, "POL-{year}-", 1, 4),
             [Account] = new(Account, "ACC-", 1001, 4),
             [Supplier] = new(Supplier, "SUP-", 1, 3),
+            [StockCount] = new(StockCount, "CNT-{year}-", 1, 5),
             [StockAdjustment] = new(StockAdjustment, "ADJ-", 1, 4),
             [Transfer] = new(Transfer, "TRF-{year}-", 1, 4),
             [Requisition] = new(Requisition, "REQ-{year}-", 1, 4)

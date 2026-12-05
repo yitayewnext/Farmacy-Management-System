@@ -10,6 +10,9 @@ import {
   ProcurementStore
 } from '../../core/procurement';
 import { formatMoney } from '../../core/inventory';
+import { inject } from '@angular/core';
+import { InventoryStore } from '../../core/inventory';
+
 @Component({
   selector: 'app-procurement',
   standalone: true,
@@ -38,5 +41,8 @@ export class ProcurementComponent {
     new Intl.NumberFormat('en-US').format(this.receiptUnits())
   );
 
-  constructor(public store: ProcurementStore) {}
+  constructor(public store: ProcurementStore) {
+    void store.load();
+    void inject(InventoryStore).load();
+  }
 }

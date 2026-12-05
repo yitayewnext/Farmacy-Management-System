@@ -32,7 +32,7 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
             .Select(x => new SalesLineRow(
                 x.MedicineId,
                 x.Quantity,
-                x.UnitPrice,
+                x.LineTotal,
                 x.Medicine.CostPrice,
                 x.Medicine.Category,
                 x.Medicine.Schedule,

@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -80,11 +81,7 @@ export class ProcurementOrdersComponent {
       this.openNew(supplierId);
     }
 
-    this.route.queryParamMap.subscribe((next) => {
-      const poId = next.get('po');
-      const order = poId ? this.store.orderById(poId) : undefined;
-      if (order) this.selected.set(order);
-    });
+    focusRecord(this.route, 'po', this.store.orders, (record) => this.selected.set(record));
   }
 
   readonly rows = computed<PurchaseOrder[]>(() => {
@@ -213,11 +210,11 @@ export class ProcurementOrdersComponent {
     this.cancelError = null;
   }
 
-  confirmCancel(): void {
+  async confirmCancel(): Promise<void> {
     const order = this.selected();
     if (!order) return;
 
-    const updated = this.store.cancelOrder(order.id, this.cancelReason);
+    const updated = await this.store.cancelOrder(order.id, this.cancelReason);
     if (!updated) {
       this.cancelError = this.store.cancelBlockReason(order) ?? 'The order could not be cancelled.';
       return;
@@ -284,13 +281,20 @@ export class ProcurementOrdersComponent {
     return line.orderedQty * line.unitCost;
   }
 
-  saveOrder(): void {
+  async sendOrder(order: PurchaseOrder): Promise<void> {
+    const updated = await this.store.sendOrder(order.id);
+    if (!updated) return;
+    this.selected.set(updated);
+    this.notice.set(order.number + " marked as sent.");
+  }
+
+  async saveOrder(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const order = this.store.createPo(this.draft);
+    const order = await this.store.createPo(this.draft);
     if (!order) return;
 
     this.newOpen = false;
@@ -300,7 +304,7 @@ export class ProcurementOrdersComponent {
         order.lines.length
       } line${order.lines.length === 1 ? '' : 's'} · ${formatMoney(
         this.store.orderTotal(order)
-      )}. Sent for supplier confirmation.`
+      )}. Draft saved.`
     );
   }
 

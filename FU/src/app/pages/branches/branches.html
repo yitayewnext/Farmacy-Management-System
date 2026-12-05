@@ -9,6 +9,9 @@
     </div>
   </header>
 
+  @if (store.loading()) { <p role="status">Loading branch operations…</p> }
+  @if (store.error()) { <p role="alert">{{ store.error() }} <button type="button" (click)="store.load()">Reload branch operations</button></p> }
+
   <div class="inv-kpis">
     <article class="inv-kpi">
       <span class="inv-kpi__icon inv-kpi__icon--info">
@@ -16,9 +19,9 @@
       </span>
       <div class="inv-kpi__body">
         <p class="inv-kpi__label">Branches online</p>
-        <p class="inv-kpi__value">{{ store.activeBranchCount() }}</p>
+        <p class="inv-kpi__value">{{ directory.activeCount() }}</p>
         <p class="inv-kpi__hint">
-          {{ store.openingSoonCount() }} opening soon · {{ store.branchList().length }} total
+          {{ directory.openingSoonCount() }} opening soon · {{ directory.branches().length }} total
         </p>
       </div>
     </article>
@@ -64,8 +67,8 @@
       </span>
       <div class="inv-kpi__body">
         <p class="inv-kpi__label">Network stock value</p>
-        <p class="inv-kpi__value">{{ formatMoney(store.networkValue()) }}</p>
-        <p class="inv-kpi__hint">{{ formatMoney(store.branchValue()) }} held at branches</p>
+        <p class="inv-kpi__value">{{ formatMoney(directory.networkValue()) }}</p>
+        <p class="inv-kpi__hint">{{ formatMoney(directory.branchValue()) }} held at branches</p>
       </div>
     </article>
   </div>
@@ -73,7 +76,7 @@
   <nav class="inv-tabs" aria-label="Branch network sections">
     <a routerLink="locations" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
       Locations
-      <span class="inv-tab__count">{{ store.branches().length }}</span>
+      <span class="inv-tab__count">{{ directory.locations().length }}</span>
     </a>
     <a routerLink="transfers" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
       Stock transfers

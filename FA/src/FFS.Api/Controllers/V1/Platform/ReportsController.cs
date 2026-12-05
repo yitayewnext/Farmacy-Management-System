@@ -82,6 +82,7 @@ public sealed class ReportsController(IReportService reports) : ApiControllerBas
     }
 
     [HttpPost("recall/{batchNo}/quarantine")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ApproveStockAdjustments)]
     public async Task<ActionResult<ApiResponse<QuarantineResultDto>>> Quarantine(
         string batchNo,
         [FromQuery] Guid? branchId,

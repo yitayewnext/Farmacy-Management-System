@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -111,11 +112,7 @@ export class BillingClaimsComponent {
     private readonly route: ActivatedRoute,
     private readonly router: Router
   ) {
-    this.route.queryParamMap.subscribe((params) => {
-      const claimId = params.get('claim');
-      const claim = claimId ? this.store.claimById(claimId) : undefined;
-      if (claim) this.select(claim);
-    });
+    focusRecord(this.route, 'claim', this.store.claims, (record) => this.select(record));
   }
 
   get selectedClaim(): Claim | undefined {
@@ -184,18 +181,18 @@ export class BillingClaimsComponent {
     });
   }
 
-  submitClaim(): void {
+  async submitClaim(): Promise<void> {
     const claim = this.selectedClaim;
     if (!claim) return;
-    if (this.store.submitClaim(claim.id)) {
+    if (await this.store.submitClaim(claim.id)) {
       this.notice.set(`${claim.number} submitted to ${this.payerName(claim)} for ${formatMoney(claim.claimed)}.`);
     }
   }
 
-  startReview(): void {
+  async startReview(): Promise<void> {
     const claim = this.selectedClaim;
     if (!claim) return;
-    if (this.store.startClaimReview(claim.id)) {
+    if (await this.store.startClaimReview(claim.id)) {
       this.notice.set(`${claim.number} moved to payer review.`);
     }
   }
@@ -204,14 +201,14 @@ export class BillingClaimsComponent {
     this.approvalAmount = Math.max(0, Math.round(Number(value) || 0));
   }
 
-  approve(): void {
+  async approve(): Promise<void> {
     const claim = this.selectedClaim;
     if (!claim) return;
     if (this.approvalAmount <= 0 || this.approvalAmount > claim.claimed) {
       this.approvalError = true;
       return;
     }
-    if (!this.store.approveClaim(claim.id, this.approvalAmount)) {
+    if (!await this.store.approveClaim(claim.id, this.approvalAmount)) {
       this.approvalError = true;
       return;
     }
@@ -225,18 +222,18 @@ export class BillingClaimsComponent {
     );
   }
 
-  reject(): void {
+  async reject(): Promise<void> {
     const claim = this.selectedClaim;
     if (!claim) return;
-    if (this.store.rejectClaim(claim.id)) {
+    if (await this.store.rejectClaim(claim.id)) {
       this.notice.set(`${claim.number} rejected by ${this.payerName(claim)}.`);
     }
   }
 
-  settle(): void {
+  async settle(): Promise<void> {
     const claim = this.selectedClaim;
     if (!claim) return;
-    if (this.store.settleClaim(claim.id)) {
+    if (await this.store.settleClaim(claim.id)) {
       this.notice.set(
         `${this.payerName(claim)} settled ${claim.number} — ${formatMoney(
           this.store.claimDue(claim)

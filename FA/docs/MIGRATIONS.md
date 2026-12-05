@@ -20,14 +20,18 @@ The API startup project does not carry the design-time package; pointing EF at i
 The design-time factory reads `ADDISPHARMA_CONNECTION` when set, otherwise it uses:
 
 ```
-Server=(localdb)\MSSQLLocalDB;Database=AddisPharma;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
+Server=(localdb)\MSSQLLocalDB;Database=FFS;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
 ```
 
 ## Current migrations
 
 | Migration | Contents |
 | --- | --- |
-| `20261127085917_InitialCreate` | Complete initial schema from the current EF Core model |
+| `20261127085917_InitialCreate` | Initial schema |
+| `20261205124027_StockCounts` | Physical count sessions, quantities, and approvals |
+| `20261205125606_DispenseInvoices` | Links dispensing records to invoices |
+| `20261205130052_MedicinePackaging` | Base-unit pack and box conversion factors |
+| `20261205131347_InvoiceDiscounts` | Invoice discount amounts and reasons |
 
 Snapshot: `src/FFS.Infrastructure/Migrations/FFSDbContextModelSnapshot.cs`.
 
@@ -35,7 +39,7 @@ Snapshot: `src/FFS.Infrastructure/Migrations/FFSDbContextModelSnapshot.cs`.
 
 EF commands use the design-time factory, which does not read the API's appsettings files.
 Set `ADDISPHARMA_CONNECTION` to the intended development database connection string before
-running them. If unset, commands target LocalDB `AddisPharma`.
+running them. If unset, commands target LocalDB `FFS`.
 
 Create or update the local database:
 
@@ -128,3 +132,14 @@ to SQLite. Consequences:
 - Schema constants live in `FFS.Shared/Constants/DbSchemas.cs`.
 - Decimal precision is set globally (`decimal(18,2)`) and overridden per property where needed.
 - Concurrency tokens (`Version`) are configured in `OnModelCreating`, not per migration.
+
+## Maintenance backups
+
+Use [Backup-Workspace.ps1](../scripts/Backup-Workspace.ps1) with FFS_MAINTENANCE_CONNECTION set in the maintenance process environment. SQL Server interprets all file paths on its host. The backup command creates a unique backup file and verifies its checksum.
+
+```powershell
+./scripts/Backup-Workspace.ps1 -BackupDirectory 'D:\SqlBackups'
+./scripts/Backup-Workspace.ps1 -BackupFile 'D:\SqlBackups\ffs-verified.bak' -RestoreTo FFS_Staging -DataFile 'D:\SqlData\FFS_Staging.mdf' -LogFile 'D:\SqlData\FFS_Staging.ldf'
+```
+
+Schedule the backup command with the maintenance host’s scheduler. Grant the job account only the database and filesystem access it needs. Restore into a fresh database and verify it before pointing an API instance at it. Coordinate backups of the upload directory with database backups to retain the corresponding files.

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -12,6 +12,7 @@ import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
 import { formatMoney, formatStamp } from '../../../core/inventory';
+import { AuthStore } from '../../../core/auth';
 import {
   CashShift,
   ShiftStatus,
@@ -43,18 +44,24 @@ const STATUS_FILTERS: ShiftStatus[] = ['Open', 'Balanced', 'Variance'];
 })
 export class StaffShiftsComponent {
   readonly store = inject(StaffStore);
+  readonly auth = inject(AuthStore);
 
   readonly query = signal('');
   readonly filter = signal<ShiftFilter>('all');
   readonly selectedId = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly opening = signal(false);
+  readonly activeBranches = computed(() => this.store.branches().filter((branch) => branch.state === 'active'));
 
   readonly statusFilters = STATUS_FILTERS;
   readonly formatMoney = formatMoney;
   readonly formatStamp = formatStamp;
   readonly formatTime = formatTime;
 
-  counted = 0;
+  counted: number | null = null;
+  openingFloat: number | null = 0;
+  openingBranch = '';
+  openingNote = '';
   note = '';
   reconcileError = false;
 
@@ -82,7 +89,7 @@ export class StaffShiftsComponent {
         if (filter !== 'all' && this.store.shiftStatus(shift) !== filter) return false;
         if (!query) return true;
         const member = this.store.shiftStaff(shift);
-        return [shift.number, shift.branch, member?.name ?? '', member?.code ?? '']
+        return [shift.number, shift.branch, this.staffName(shift), member?.code ?? '']
           .join(' ')
           .toLowerCase()
           .includes(query);
@@ -91,11 +98,17 @@ export class StaffShiftsComponent {
   });
 
   constructor(private readonly route: ActivatedRoute) {
-    const shiftId = this.route.snapshot.queryParamMap.get('shift');
-    if (shiftId) {
+    if (this.auth.has('staff.manage')) void this.store.load();
+    void this.store.loadShifts();
+    let shiftId = this.route.snapshot.queryParamMap.get('shift');
+    effect(() => {
+      if (!shiftId) return;
       const shift = this.store.shifts().find((item) => item.id === shiftId);
-      if (shift) this.select(shift);
-    }
+      if (shift) {
+        shiftId = null;
+        this.select(shift);
+      }
+    });
   }
 
   get selectedShift(): CashShift | undefined {
@@ -115,7 +128,7 @@ export class StaffShiftsComponent {
   }
 
   get liveVariance(): number {
-    return this.counted - this.expected;
+    return (this.counted ?? 0) - this.expected;
   }
 
   get toleranceBreach(): boolean {
@@ -154,20 +167,20 @@ export class StaffShiftsComponent {
     this.notice.set(null);
   }
 
-  onCounted(value: number): void {
-    this.counted = Math.max(0, Math.round(Number(value) || 0));
+  onCounted(value: number | null): void {
+    this.counted = value;
     this.reconcileError = false;
   }
 
-  reconcile(): void {
+  async reconcile(): Promise<void> {
     const shift = this.selectedShift;
-    if (!shift) return;
-
-    const closed = this.store.reconcileShift(shift.id, this.counted, this.note);
-    if (!closed) {
+    if (!shift || !this.canClose(shift)) return;
+    if (this.counted === null || !Number.isFinite(this.counted) || this.counted < 0) {
       this.reconcileError = true;
       return;
     }
+    const closed = await this.store.reconcileShift(shift.id, this.counted, this.note);
+    if (!closed) return;
 
     const variance = this.store.shiftVariance(closed);
     this.note = '';
@@ -185,10 +198,37 @@ export class StaffShiftsComponent {
   }
 
   staffName(shift: CashShift): string {
-    return this.store.shiftStaff(shift)?.name ?? 'Unassigned';
+    return shift.staffName || this.store.shiftStaff(shift)?.name || 'Unknown cashier';
   }
 
   staffCode(shift: CashShift): string {
-    return this.store.shiftStaff(shift)?.code ?? 'No cashier';
+    return this.store.shiftStaff(shift)?.code ?? '';
+  }
+
+  canClose(shift: CashShift): boolean {
+    return this.auth.has('drawer.manage') && !shift.closedAt
+      && (this.auth.role() === 'Super Admin' || this.auth.user()?.id === shift.staffId);
+  }
+
+  openDrawer(): void {
+    this.store.actionError.set('');
+    this.openingBranch = this.auth.user()?.branchId ?? '';
+    this.openingFloat = 0;
+    this.openingNote = '';
+    this.opening.set(true);
+  }
+
+  async openShift(): Promise<void> {
+    if (!this.auth.has('drawer.manage') || this.openingFloat === null
+      || !Number.isFinite(this.openingFloat) || this.openingFloat < 0) return;
+    const shift = await this.store.openShift({
+      branchId: this.openingBranch || null,
+      openingFloat: this.openingFloat,
+      note: this.openingNote.trim() || null
+    });
+    if (!shift) return;
+    this.opening.set(false);
+    this.notice.set(`${shift.number} opened.`);
+    this.select(shift);
   }
 }

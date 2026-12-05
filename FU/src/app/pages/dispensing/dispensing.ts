@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideClipboardCheck,
@@ -7,6 +7,7 @@ import {
   LucideUndo2
 } from '@lucide/angular';
 import { DispensingStore } from '../../core/dispensing';
+import { AuthStore } from '../../core/auth';
 import { formatMoney } from '../../core/inventory';
 
 @Component({
@@ -25,7 +26,11 @@ import { formatMoney } from '../../core/inventory';
   styleUrl: './dispensing.scss'
 })
 export class DispensingComponent {
+  readonly auth = inject(AuthStore);
   readonly formatMoney = formatMoney;
 
-  constructor(public store: DispensingStore) {}
+  constructor(public store: DispensingStore) {
+    void store.load();
+    void store.inventory.load();
+  }
 }

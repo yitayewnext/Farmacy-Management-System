@@ -1,8 +1,8 @@
 import { HttpClient, HttpContext, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { EMPTY, Observable, defer, expand, map, reduce } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { ApiParams, ApiResponse, PagedResult } from './api.models';
+import { ApiParams, ApiResponse, MAX_PAGE_SIZE, PagedResult } from './api.models';
 import { ApiProblem, problemFromEnvelope } from './api-problem';
 import { SKIP_AUTH } from './api.interceptors';
 
@@ -103,6 +103,20 @@ export class ApiClient {
 
   paged<T>(path: string, options?: ApiRequestOptions): Observable<PagedResult<T>> {
     return this.get<PagedResult<T>>(path, options);
+  }
+
+  allPages<T>(path: string, options?: ApiRequestOptions): Observable<T[]> {
+    const request = (page: number) => this.paged<T>(path, {
+      ...options,
+      params: { ...options?.params, page, pageSize: MAX_PAGE_SIZE }
+    });
+    return defer(() => request(1).pipe(
+      expand((page) => page.hasNext ? request(page.page + 1) : EMPTY),
+      reduce((items, page) => {
+        items.push(...page.items);
+        return items;
+      }, [] as T[])
+    ));
   }
 
   upload<T>(

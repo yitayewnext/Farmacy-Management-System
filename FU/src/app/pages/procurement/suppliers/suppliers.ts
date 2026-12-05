@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -65,11 +66,7 @@ export class ProcurementSuppliersComponent {
   ) {
     this.draft = this.emptyDraft();
 
-    this.route.queryParamMap.subscribe((params) => {
-      const supplierId = params.get('supplier');
-      const supplier = supplierId ? this.store.supplierById(supplierId) : undefined;
-      if (supplier) this.selected.set(supplier);
-    });
+    focusRecord(this.route, 'supplier', this.store.suppliers, (record) => this.selected.set(record));
   }
 
   readonly rows = computed<Supplier[]>(() => {
@@ -166,7 +163,7 @@ export class ProcurementSuppliersComponent {
     );
   }
 
-  saveSupplier(): void {
+  async saveSupplier(): Promise<void> {
     if (!this.draftValid) {
       this.addSubmitted = true;
       return;
@@ -175,8 +172,8 @@ export class ProcurementSuppliersComponent {
     const editingId = this.editingId;
     const previous = editingId ? this.store.supplierById(editingId) : undefined;
     const supplier = editingId
-      ? this.store.updateSupplier(editingId, this.draft)
-      : this.store.addSupplier(this.draft);
+      ? await this.store.updateSupplier(editingId, this.draft)
+      : await this.store.addSupplier(this.draft);
 
     if (!supplier) {
       this.saveError = editingId
@@ -200,8 +197,8 @@ export class ProcurementSuppliersComponent {
     this.selected.set(supplier);
   }
 
-  toggleHold(supplier: Supplier): void {
-    this.store.toggleSupplierHold(supplier.id);
+  async toggleHold(supplier: Supplier): Promise<void> {
+    if (!(await this.store.toggleSupplierHold(supplier.id))) return;
     const updated = this.store.supplierById(supplier.id);
     if (updated) this.selected.set(updated);
     this.notice.set(

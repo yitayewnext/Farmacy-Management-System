@@ -1,3 +1,4 @@
+using FFS.Infrastructure.Models.Inventory;
 using FFS.Implementation.Services.Common;
 using FFS.Implementation.DTOs.Billing;
 using FFS.Implementation.Interfaces.Billing;
@@ -428,18 +429,29 @@ public sealed class BillingService(
                             policy.PayerId == payer.Id &&
                             (customer is null || policy.CustomerId == customer.Id);
 
-        var desired = request.Lines
-            .GroupBy(line => line.MedicineId)
-            .ToDictionary(group => group.Key, group => group.Sum(line => line.Quantity));
-
-        var medicines = (await medicineStore.ListByIdsAsync(
-                desired.Keys.ToList(),
-                cancellationToken: cancellationToken))
-            .ToDictionary(x => x.Id);
-
-        if (medicines.Count != desired.Count)
+        var medicineIds = request.Lines.Select(line => line.MedicineId).Distinct().ToArray();
+        var medicines = (await medicineStore.ListByIdsAsync(medicineIds, cancellationToken: cancellationToken))
+            .ToDictionary(item => item.Id);
+        if (medicines.Count != medicineIds.Length)
         {
             throw new ValidationAppException("lines", "One or more medicines no longer exist.");
+        }
+
+        var desired = new Dictionary<Guid, int>();
+        foreach (var line in request.Lines)
+        {
+            var quantity = InventoryQuantity.ToBase(medicines[line.MedicineId], line.Quantity, line.QuantityUnit);
+            var totalQuantity = (long)desired.GetValueOrDefault(line.MedicineId) + quantity;
+            if (totalQuantity > int.MaxValue)
+            {
+                throw new ValidationAppException("lines", "The combined quantity exceeds the stock limit.");
+            }
+            desired[line.MedicineId] = (int)totalQuantity;
+        }
+
+        if (medicines.Values.Any(medicine => !string.IsNullOrWhiteSpace(medicine.ControlledSchedule)))
+        {
+            throw new BusinessRuleAppException("Controlled medicines must be sold through a verified prescription.");
         }
 
         var batches = await batchStore.ListAvailableAsync(
@@ -468,6 +480,18 @@ public sealed class BillingService(
         invoice.AllocateFromStock(
             desired.Select(x => (medicines[x.Key], x.Value)).ToList(),
             batches);
+
+        if (request.Discount != 0m)
+        {
+            if (!currentUser.HasPermission(SystemPermissions.ApplyBillingDiscount))
+            {
+                throw new ForbiddenAppException("You do not have permission to apply invoice discounts.");
+            }
+            invoice.ApplyDiscount(request.Discount, request.DiscountReason ?? string.Empty);
+            audit.Write("Invoice discount applied", "Invoice", invoice.Id.ToString(),
+                $"Discount {invoice.Discount:0.00}: {invoice.DiscountReason}",
+                AuditCategories.Pricing, AuditSeverities.Warning, invoice.Number);
+        }
 
         var total = MoneyMath.Round(invoice.Subtotal + invoice.Tax);
         var copay = policyApplies && policy is not null
@@ -1131,6 +1155,9 @@ public sealed class BillingService(
             PayerId = invoice.PayerId,
             PayerName = invoice.Payer?.Name ?? string.Empty,
             PolicyId = invoice.PolicyId,
+            DispenseId = invoice.DispenseId,
+            Discount = invoice.Discount,
+            DiscountReason = invoice.DiscountReason,
             Subtotal = invoice.Subtotal,
             TaxRate = invoice.TaxRate,
             Tax = invoice.Tax,

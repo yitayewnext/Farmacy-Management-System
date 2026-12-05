@@ -1,59 +1,23 @@
-# FFS UI
+# FFS Angular workspace
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.6.
+The Angular administration app runs on port 1644. Its development proxy forwards API calls to the .NET backend on port 1645.
 
-## Development server
+## Start locally
 
-To start a local development server, run:
+1. Start SQL Server and configure the API connection. See [the environment guide](../FA/docs/ENVIRONMENT.md).
+2. From `FA`, run `dotnet run --project src/FFS.Api`. Apply the migrations first or set `Database__ApplyMigrationsOnStartup=true` for a local development database.
+3. From `FU`, run `npm ci` and `npm start`. Open `http://localhost:1644`. A fresh database opens workspace setup from the login page.
 
-```bash
-ng serve
+## Verification
+
+```sh
+npm test -- --watch=false
+npm run build
+npm run generate:api
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+For browser tests, install Chromium with `npx playwright install chromium`, configure `FFS_E2E_SQL_SERVER` for a fresh disposable SQL Server database whose name begins with `FFS_E2E_`, and run `npm run test:e2e`. Use a new database name for each run. The test starts the UI and API and runs EF migrations. Keep ports 1644 and 1645 free. Set `FFS_E2E_BROWSER` to a Chromium executable path when using an installed browser.
 
-## Code scaffolding
+## Import data
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Use **Import CSV** from inventory or dispensing. Download the template for each data type. Import the medicine catalog before opening stock and identify medicines in the stock file by SKU. For patients, separate allergies and conditions with a vertical bar. The import screen shows a result for each row. If the result asks you to verify a row, check the live records before resubmitting it.

@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -64,11 +65,7 @@ export class InventoryCatalogComponent {
     private router: Router,
     private readonly route: ActivatedRoute
   ) {
-    this.route.queryParamMap.subscribe((params) => {
-      const medicineId = params.get('medicine');
-      const medicine = medicineId ? this.store.medicineById(medicineId) : undefined;
-      if (medicine) this.openDetail(medicine);
-    });
+    focusRecord(this.route, 'medicine', this.store.medicines, (record) => this.openDetail(record));
   }
 
   get detailSubtitle(): string {
@@ -153,7 +150,7 @@ export class InventoryCatalogComponent {
     this.priceError.set('');
   }
 
-  savePriceEdit(): void {
+  async savePriceEdit(): Promise<void> {
     const medicine = this.selected();
     if (!medicine) return;
     const value = Number(this.priceDraft());
@@ -162,7 +159,7 @@ export class InventoryCatalogComponent {
       return;
     }
 
-    const updated = this.store.updateMedicinePrice(
+    const updated = await this.store.updateMedicinePrice(
       medicine.id,
       Math.round(value * 100) / 100
     );

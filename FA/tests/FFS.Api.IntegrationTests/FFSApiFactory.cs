@@ -5,6 +5,7 @@ using FFS.Infrastructure.DataContexts.Interceptors;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,8 @@ public sealed class FFSApiFactory : WebApplicationFactory<Program>
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly string? _sqlConnectionString = IsolatedSqlConnectionString();
+    private bool _sqlDatabaseReady;
     private bool _initialized;
 
     public string AdminEmail { get; } = "admin@addispharma.test";
@@ -30,18 +33,31 @@ public sealed class FFSApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        _connection.Open();
+        if (_sqlConnectionString is null)
+        {
+            _connection.Open();
+        }
 
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<FFSDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<FFSDbContext>>();
             services.RemoveAll<FFSDbContext>();
-            services.AddDbContext<FFSDbContext>((provider, options) => options
-                .UseSqlite(_connection)
-                .AddInterceptors(
+            services.AddDbContext<FFSDbContext>((provider, options) =>
+            {
+                if (_sqlConnectionString is { } connectionString)
+                {
+                    options.UseSqlServer(connectionString);
+                }
+                else
+                {
+                    options.UseSqlite(_connection);
+                }
+
+                options.AddInterceptors(
                     provider.GetRequiredService<AuditFieldsInterceptor>(),
-                    provider.GetRequiredService<SessionContextInterceptor>()));
+                    provider.GetRequiredService<SessionContextInterceptor>());
+            });
         });
     }
 
@@ -62,9 +78,16 @@ public sealed class FFSApiFactory : WebApplicationFactory<Program>
 
             using (var scope = Services.CreateScope())
             {
-                await scope.ServiceProvider
-                    .GetRequiredService<FFSDbContext>()
-                    .Database.EnsureCreatedAsync();
+                var database = scope.ServiceProvider.GetRequiredService<FFSDbContext>().Database;
+                if (_sqlConnectionString is null)
+                {
+                    await database.EnsureCreatedAsync();
+                }
+                else
+                {
+                    await database.MigrateAsync();
+                    _sqlDatabaseReady = true;
+                }
             }
 
             using var client = CreateClient();
@@ -182,5 +205,33 @@ public sealed class FFSApiFactory : WebApplicationFactory<Program>
         {
             _connection.Dispose();
         }
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_sqlDatabaseReady)
+            {
+                _sqlDatabaseReady = false;
+                await using var scope = Services.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<FFSDbContext>().Database.EnsureDeletedAsync();
+            }
+        }
+        finally
+        {
+            await base.DisposeAsync();
+        }
+    }
+
+    private static string? IsolatedSqlConnectionString()
+    {
+        var connection = Environment.GetEnvironmentVariable("FFS_TEST_SQL_SERVER");
+        if (string.IsNullOrWhiteSpace(connection)) return null;
+        return new SqlConnectionStringBuilder(connection)
+        {
+            InitialCatalog = $"FFS_Test_{Guid.NewGuid():N}",
+            AttachDBFilename = string.Empty
+        }.ConnectionString;
     }
 }

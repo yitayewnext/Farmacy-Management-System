@@ -279,6 +279,7 @@
   (closed)="closeReceive()"
 >
   <form class="batches__form" (ngSubmit)="saveBatch()" novalidate>
+    @if (store.error()) { <p role="alert">{{ store.error() }}</p> }
     @if (receiveSubmitted && !batchValid) {
       <div class="inv-form-error" role="alert">
         <span>Choose a medicine, a future expiry date and a quantity above zero.</span>
@@ -287,7 +288,7 @@
 
     <div class="inv-field">
       <label for="batch-medicine">Medicine</label>
-      <select id="batch-medicine" name="medicineId" [(ngModel)]="draft.medicineId">
+      <select id="batch-medicine" name="medicineId" [(ngModel)]="draft.medicineId" (ngModelChange)="draft.quantityUnit = 'unit'">
         @for (medicine of store.medicines(); track medicine.id) {
           <option [value]="medicine.id">
             {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
@@ -308,6 +309,10 @@
     </div>
 
     <div class="inv-field">
+      <label for="batch-cost">Unit cost (Br) per base unit</label>
+      <input id="batch-cost" name="unitCost" type="number" min="0" step="0.01" [(ngModel)]="draft.unitCost" />
+    </div>
+    <div class="inv-field">
       <label for="batch-expiry">Expiry date</label>
       <input
         id="batch-expiry"
@@ -321,6 +326,14 @@
       }
     </div>
 
+    <div class="inv-field">
+      <label for="batch-quantity-unit">Packaging unit</label>
+      <select id="batch-quantity-unit" name="quantityUnit" [(ngModel)]="draft.quantityUnit">
+        <option value="unit">Base unit</option>
+        @if ((selectedMedicine?.unitsPerPack ?? 1) > 1) { <option value="pack">Pack or strip ({{ selectedMedicine?.unitsPerPack }})</option> }
+        @if ((selectedMedicine?.packsPerBox ?? 1) > 1) { <option value="box">Box ({{ (selectedMedicine?.unitsPerPack ?? 1) * (selectedMedicine?.packsPerBox ?? 1) }} units)</option> }
+      </select>
+    </div>
     <div class="inv-field">
       <label for="batch-qty">Quantity</label>
       <input

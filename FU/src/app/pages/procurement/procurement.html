@@ -9,6 +9,9 @@
     </div>
   </header>
 
+  @if (store.loading()) { <p role="status">Loading procurement…</p> }
+  @if (store.error()) { <p role="alert">{{ store.error() }} <button type="button" (click)="store.load()">Reload procurement</button> </p> }
+
   <div class="inv-kpis">
     <article class="inv-kpi">
       <span class="inv-kpi__icon">

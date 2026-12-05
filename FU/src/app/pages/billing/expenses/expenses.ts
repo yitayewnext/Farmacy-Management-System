@@ -173,10 +173,10 @@ export class BillingExpensesComponent {
     this.draft.update((draft) => ({ ...draft, ...patch }));
   }
 
-  save(): void {
+  async save(): Promise<void> {
     this.submitted.set(true);
     if (!this.draftValid()) return;
-    const expense = this.store.recordExpense(this.draft());
+    const expense = await this.store.recordExpense(this.draft());
     if (!expense) {
       this.submitted.set(true);
       return;

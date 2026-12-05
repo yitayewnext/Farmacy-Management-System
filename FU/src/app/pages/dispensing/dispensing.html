@@ -7,7 +7,11 @@
         Prescription log, patient history, controlled register and return policy.
       </p>
     </div>
+    <a routerLink="/data-import">Import CSV</a>
   </header>
+
+  @if (store.loading()) { <p role="status">Loading dispensing…</p> }
+  @if (store.error()) { <p role="alert">{{ store.error() }} <button type="button" (click)="store.load()">Reload dispensing</button></p> }
 
   <div class="inv-kpis">
     <article class="inv-kpi">
@@ -85,6 +89,11 @@
       Returns
       <span class="inv-tab__count">{{ store.returns().length }}</span>
     </a>
+    @if (auth.has('drawer.manage')) {
+      <a routerLink="shifts" routerLinkActive="inv-tab--active" ariaCurrentWhenActive="page" class="inv-tab">
+        Cash drawer
+      </a>
+    }
   </nav>
 
   <router-outlet />

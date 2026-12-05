@@ -67,7 +67,7 @@ public sealed class ExceptionHandlingMiddleware(
         }
         else if (status != StatusCodes.Status400BadRequest)
         {
-            logger.LogWarning(exception, "Request rejected on {Method} {Path}", context.Request.Method, context.Request.Path);
+            logger.LogWarning("Request rejected with {StatusCode} on {Method} {Path}", status, context.Request.Method, context.Request.Path);
         }
 
         if (environment.IsDevelopment() && status >= StatusCodes.Status500InternalServerError)

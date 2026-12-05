@@ -105,11 +105,11 @@ export class ReportExpiryComponent {
     this.disposeTarget.set(null);
   }
 
-  confirmDispose(row: BatchValue): void {
+  async confirmDispose(row: BatchValue): Promise<void> {
     if (this.disposeTarget() !== row.batch.id) return;
     const qty = row.batch.qty;
     const label = `${row.medicine?.brand ?? 'Batch'} ${row.batch.batchNo}`;
-    const adjustment = this.inventory.logAdjustment({
+    const adjustment = await this.inventory.logAdjustment({
       medicineId: row.batch.medicineId,
       batchId: row.batch.id,
       reason: 'Expired',

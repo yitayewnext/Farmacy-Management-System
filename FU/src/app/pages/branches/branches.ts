@@ -7,6 +7,7 @@ import {
   LucideTruck
 } from '@lucide/angular';
 import { BranchesStore } from '../../core/branches';
+import { BranchDirectoryStore } from '../../core/branch-directory';
 import { formatMoney } from '../../core/inventory';
 
 @Component({
@@ -26,6 +27,11 @@ import { formatMoney } from '../../core/inventory';
 })
 export class BranchesComponent {
   readonly store = inject(BranchesStore);
+  readonly directory = inject(BranchDirectoryStore);
 
   readonly formatMoney = formatMoney;
+
+  constructor() {
+    void this.store.load();
+  }
 }

@@ -577,6 +577,18 @@ namespace FFS.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("DiscountReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("DispenseId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("DueAt")
                         .HasColumnType("date");
 
@@ -641,6 +653,10 @@ namespace FFS.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DispenseId")
+                        .IsUnique()
+                        .HasFilter("[DispenseId] IS NOT NULL");
 
                     b.HasIndex("Number")
                         .IsUnique();
@@ -2571,6 +2587,11 @@ namespace FFS.Infrastructure.Migrations
                     b.Property<int>("LeadTimeDays")
                         .HasColumnType("int");
 
+                    b.Property<int>("PacksPerBox")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<Guid?>("PreferredSupplierId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2608,6 +2629,11 @@ namespace FFS.Infrastructure.Migrations
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("UnitsPerPack")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
@@ -2706,6 +2732,99 @@ namespace FFS.Infrastructure.Migrations
                     b.HasIndex("BranchId", "LoggedAt");
 
                     b.ToTable("StockAdjustments", "inventory");
+                });
+
+            modelBuilder.Entity("FFS.Infrastructure.Models.Inventory.StockCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("SubmittedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("BranchId", "CreatedAt");
+
+                    b.ToTable("StockCounts", "inventory");
+                });
+
+            modelBuilder.Entity("FFS.Infrastructure.Models.Inventory.StockCountLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("BatchVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("Counted")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Expected")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("StockCountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.HasIndex("StockCountId", "BatchId")
+                        .IsUnique();
+
+                    b.ToTable("StockCountLines", "inventory");
                 });
 
             modelBuilder.Entity("FFS.Infrastructure.Models.Platform.AuditEntry", b =>
@@ -3396,6 +3515,11 @@ namespace FFS.Infrastructure.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("FFS.Infrastructure.Models.Dispensing.Dispense", "Dispense")
+                        .WithOne("Invoice")
+                        .HasForeignKey("FFS.Infrastructure.Models.Billing.Invoice", "DispenseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("FFS.Infrastructure.Models.Billing.Payer", "Payer")
                         .WithMany()
                         .HasForeignKey("PayerId")
@@ -3407,6 +3531,8 @@ namespace FFS.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Customer");
+
+                    b.Navigation("Dispense");
 
                     b.Navigation("Payer");
 
@@ -3921,6 +4047,34 @@ namespace FFS.Infrastructure.Migrations
                     b.Navigation("Medicine");
                 });
 
+            modelBuilder.Entity("FFS.Infrastructure.Models.Inventory.StockCount", b =>
+                {
+                    b.HasOne("FFS.Infrastructure.Models.Core.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+                });
+
+            modelBuilder.Entity("FFS.Infrastructure.Models.Inventory.StockCountLine", b =>
+                {
+                    b.HasOne("FFS.Infrastructure.Models.Inventory.Batch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FFS.Infrastructure.Models.Inventory.StockCount", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("StockCountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Batch");
+                });
+
             modelBuilder.Entity("FFS.Infrastructure.Models.Procurement.GoodsReceipt", b =>
                 {
                     b.HasOne("FFS.Infrastructure.Models.Core.Branch", null)
@@ -4101,6 +4255,8 @@ namespace FFS.Infrastructure.Migrations
 
             modelBuilder.Entity("FFS.Infrastructure.Models.Dispensing.Dispense", b =>
                 {
+                    b.Navigation("Invoice");
+
                     b.Navigation("Lines");
                 });
 
@@ -4121,6 +4277,11 @@ namespace FFS.Infrastructure.Migrations
                     b.Navigation("Adjustments");
 
                     b.Navigation("Batches");
+                });
+
+            modelBuilder.Entity("FFS.Infrastructure.Models.Inventory.StockCount", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("FFS.Infrastructure.Models.Procurement.GoodsReceipt", b =>

@@ -1,5 +1,11 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { AuditStore } from './audit';
+import { Injectable, computed, inject } from '@angular/core';
+import { forkJoin, map } from 'rxjs';
+import { ApiClient } from './api/api-client';
+import type {
+  BatchDto, CreateAdjustmentRequest, CreateBatchRequest, CreateMedicineRequest, InventoryKpiDto,
+  MedicineDto, MedicineRequest, ReorderSuggestionDto, StockAdjustmentDto
+} from './api/generated.models';
+import { upsert, workspaceData } from './api/workspace-data';
 
 export type DosageForm =
   | 'Tablet'
@@ -20,6 +26,7 @@ export type ExpiryState = 'healthy' | 'near' | 'critical' | 'expired' | 'quarant
 export type AdjustmentReason = 'Breakage' | 'Damaged' | 'Spilled' | 'Expired' | 'Count correction';
 
 export interface Medicine {
+  available?: number;
   id: string;
   generic: string;
   brand: string;
@@ -33,14 +40,22 @@ export interface Medicine {
   reorderMin: number;
   reorderMax: number;
   unitPrice: number;
+  unitsPerPack?: number;
+  packsPerBox?: number;
   costPrice: number;
   supplier: string;
+  supplierId?: string | null;
+  controlledSchedule?: string;
   leadTimeDays: number;
   shelf: string;
   storage: string;
 }
 
 export interface Batch {
+  branchId?: string;
+  supplierId?: string | null;
+  unitCost?: number;
+  state?: ExpiryState;
   id: string;
   medicineId: string;
   batchNo: string;
@@ -52,6 +67,7 @@ export interface Batch {
 }
 
 export interface StockAdjustment {
+  quantityDelta?: number;
   id: string;
   medicineId: string;
   batchNo: string;
@@ -63,6 +79,8 @@ export interface StockAdjustment {
 }
 
 export interface MedicineDraft {
+  openingBatchNo?: string;
+  openingExpiry?: string;
   generic: string;
   brand: string;
   form: DosageForm;
@@ -75,8 +93,12 @@ export interface MedicineDraft {
   reorderMin: number;
   reorderMax: number;
   unitPrice: number;
+  unitsPerPack?: number;
+  packsPerBox?: number;
   costPrice?: number;
   supplier: string;
+  supplierId?: string | null;
+  controlledSchedule?: string;
   leadTimeDays: number;
   shelf: string;
   storage: string;
@@ -90,7 +112,17 @@ export interface AdjustmentDraft {
   note: string;
 }
 
+export type QuantityUnit = 'unit' | 'pack' | 'box';
+
+export function baseUnits(quantity: number, medicine?: Medicine, unit: QuantityUnit = 'unit'): number {
+  const unitsPerPack = medicine?.unitsPerPack ?? 1;
+  const factor = unit === 'box' ? unitsPerPack * (medicine?.packsPerBox ?? 1) : unit === 'pack' ? unitsPerPack : 1;
+  return quantity * factor;
+}
+
 export interface BatchDraft {
+  quantityUnit?: QuantityUnit;
+  unitCost?: number;
   medicineId: string;
   batchNo: string;
   expiry: string;
@@ -137,14 +169,6 @@ export const ADJUSTMENT_REASONS: AdjustmentReason[] = [
   'Count correction'
 ];
 
-export const SUPPLIERS = [
-  'EPSA',
-  'Surgipharm',
-  'AMCE',
-  'Kilimanjaro Pharma',
-  'Cadila Pharma'
-];
-
 const MS_DAY = 86_400_000;
 
 function startOfToday(): number {
@@ -166,6 +190,7 @@ export function daysUntil(iso: string): number {
 }
 
 export function expiryState(batch: Batch): ExpiryState {
+  if (batch.state) return batch.state;
   const days = daysUntil(batch.expiry);
   if (days < 0) return 'expired';
   if (batch.quarantined) return 'quarantined';
@@ -175,8 +200,9 @@ export function expiryState(batch: Batch): ExpiryState {
 }
 
 export function stockState(medicine: Medicine): StockState {
-  if (medicine.onHand <= 0) return 'out';
-  if (medicine.onHand <= medicine.reorderMin) return 'low';
+  const available = medicine.available ?? medicine.onHand;
+  if (available <= 0) return 'out';
+  if (available <= medicine.reorderMin) return 'low';
   return 'in-stock';
 }
 
@@ -214,739 +240,60 @@ export function loggedAt(daysAgo: number): string {
   return date.toISOString();
 }
 
-const MEDICINES: Medicine[] = [
-  {
-    id: 'med-01',
-    generic: 'Amoxicillin',
-    brand: 'Amoxil',
-    form: 'Capsule',
-    strength: '500 mg',
-    category: 'Antibiotic',
-    schedule: 'Rx',
-    sku: 'AMX-500-CAP',
-    barcode: '8901234500017',
-    onHand: 420,
-    reorderMin: 200,
-    reorderMax: 900,
-    unitPrice: 4.2,
-    costPrice: 3.15,
-    supplier: 'EPSA',
-    leadTimeDays: 5,
-    shelf: 'A-01 · Rack 2',
-    storage: '15–25 °C, dry'
-  },
-  {
-    id: 'med-02',
-    generic: 'Azithromycin',
-    brand: 'Zithromax',
-    form: 'Tablet',
-    strength: '250 mg',
-    category: 'Antibiotic',
-    schedule: 'Rx',
-    sku: 'AZI-250-TAB',
-    barcode: '8901234500024',
-    onHand: 96,
-    reorderMin: 120,
-    reorderMax: 400,
-    unitPrice: 12.5,
-    costPrice: 9.4,
-    supplier: 'Surgipharm',
-    leadTimeDays: 7,
-    shelf: 'A-02 · Rack 1',
-    storage: 'Below 25 °C'
-  },
-  {
-    id: 'med-03',
-    generic: 'Paracetamol',
-    brand: 'Panadol',
-    form: 'Tablet',
-    strength: '500 mg',
-    category: 'Analgesic',
-    schedule: 'OTC',
-    sku: 'PCM-500-TAB',
-    barcode: '8901234500031',
-    onHand: 1840,
-    reorderMin: 600,
-    reorderMax: 2400,
-    unitPrice: 1.1,
-    costPrice: 0.68,
-    supplier: 'EPSA',
-    leadTimeDays: 4,
-    shelf: 'B-01 · Rack 1',
-    storage: '15–30 °C'
-  },
-  {
-    id: 'med-04',
-    generic: 'Ibuprofen',
-    brand: 'Brufen',
-    form: 'Tablet',
-    strength: '400 mg',
-    category: 'Analgesic',
-    schedule: 'OTC',
-    sku: 'IBU-400-TAB',
-    barcode: '8901234500048',
-    onHand: 128,
-    reorderMin: 300,
-    reorderMax: 1200,
-    unitPrice: 1.8,
-    costPrice: 1.25,
-    supplier: 'Surgipharm',
-    leadTimeDays: 6,
-    shelf: 'B-02 · Rack 2',
-    storage: '15–30 °C'
-  },
-  {
-    id: 'med-05',
-    generic: 'Metformin',
-    brand: 'Glucophage',
-    form: 'Tablet',
-    strength: '850 mg',
-    category: 'Antidiabetic',
-    schedule: 'Rx',
-    sku: 'MET-850-TAB',
-    barcode: '8901234500055',
-    onHand: 640,
-    reorderMin: 300,
-    reorderMax: 1200,
-    unitPrice: 2.4,
-    costPrice: 1.72,
-    supplier: 'AMCE',
-    leadTimeDays: 9,
-    shelf: 'C-01 · Rack 1',
-    storage: '15–30 °C'
-  },
-  {
-    id: 'med-06',
-    generic: 'Amlodipine',
-    brand: 'Norvasc',
-    form: 'Tablet',
-    strength: '5 mg',
-    category: 'Antihypertensive',
-    schedule: 'Rx',
-    sku: 'AML-005-TAB',
-    barcode: '8901234500062',
-    onHand: 0,
-    reorderMin: 150,
-    reorderMax: 600,
-    unitPrice: 3.1,
-    costPrice: 2.28,
-    supplier: 'Kilimanjaro Pharma',
-    leadTimeDays: 8,
-    shelf: 'C-02 · Rack 1',
-    storage: '15–25 °C'
-  },
-  {
-    id: 'med-07',
-    generic: 'Artemether / Lumefantrine',
-    brand: 'Coartem',
-    form: 'Tablet',
-    strength: '20 / 120 mg',
-    category: 'Antimalarial',
-    schedule: 'Rx',
-    sku: 'COA-201-TAB',
-    barcode: '8901234500079',
-    onHand: 210,
-    reorderMin: 100,
-    reorderMax: 400,
-    unitPrice: 18.75,
-    costPrice: 15.2,
-    supplier: 'EPSA',
-    leadTimeDays: 5,
-    shelf: 'C-03 · Rack 2',
-    storage: 'Below 30 °C'
-  },
-  {
-    id: 'med-08',
-    generic: 'Cetirizine',
-    brand: 'Zyrtec',
-    form: 'Tablet',
-    strength: '10 mg',
-    category: 'Antihistamine',
-    schedule: 'OTC',
-    sku: 'CET-010-TAB',
-    barcode: '8901234500086',
-    onHand: 520,
-    reorderMin: 200,
-    reorderMax: 800,
-    unitPrice: 2.2,
-    costPrice: 1.45,
-    supplier: 'Cadila Pharma',
-    leadTimeDays: 10,
-    shelf: 'D-02 · Rack 1',
-    storage: '15–30 °C'
-  },
-  {
-    id: 'med-09',
-    generic: 'Omeprazole',
-    brand: 'Losec',
-    form: 'Capsule',
-    strength: '20 mg',
-    category: 'Gastrointestinal',
-    schedule: 'Rx',
-    sku: 'OMP-020-CAP',
-    barcode: '8901234500093',
-    onHand: 75,
-    reorderMin: 150,
-    reorderMax: 500,
-    unitPrice: 6.4,
-    costPrice: 4.85,
-    supplier: 'Surgipharm',
-    leadTimeDays: 7,
-    shelf: 'D-01 · Rack 2',
-    storage: 'Below 25 °C, dry'
-  },
-  {
-    id: 'med-10',
-    generic: 'Salbutamol',
-    brand: 'Ventolin',
-    form: 'Inhaler',
-    strength: '100 mcg',
-    category: 'Respiratory',
-    schedule: 'Rx',
-    sku: 'SAL-100-INH',
-    barcode: '8901234500109',
-    onHand: 58,
-    reorderMin: 40,
-    reorderMax: 150,
-    unitPrice: 145,
-    costPrice: 118,
-    supplier: 'Kilimanjaro Pharma',
-    leadTimeDays: 12,
-    shelf: 'E-02 · Rack 1',
-    storage: '15–25 °C, away from heat'
-  },
-  {
-    id: 'med-11',
-    generic: 'Vitamin C',
-    brand: 'Redoxon',
-    form: 'Tablet',
-    strength: '500 mg',
-    category: 'Vitamin',
-    schedule: 'OTC',
-    sku: 'VIT-500-TAB',
-    barcode: '8901234500116',
-    onHand: 900,
-    reorderMin: 250,
-    reorderMax: 1000,
-    unitPrice: 1.35,
-    costPrice: 0.82,
-    supplier: 'Cadila Pharma',
-    leadTimeDays: 10,
-    shelf: 'F-01 · Rack 1',
-    storage: 'Below 25 °C, dry'
-  },
-  {
-    id: 'med-12',
-    generic: 'Ceftriaxone',
-    brand: 'Rocephin',
-    form: 'Injection',
-    strength: '1 g',
-    category: 'Antibiotic',
-    schedule: 'Rx',
-    sku: 'CEF-001-INJ',
-    barcode: '8901234500123',
-    onHand: 34,
-    reorderMin: 60,
-    reorderMax: 240,
-    unitPrice: 28.5,
-    costPrice: 23.4,
-    supplier: 'AMCE',
-    leadTimeDays: 9,
-    shelf: 'E-01 · Cold chain',
-    storage: '2–8 °C, protect from light'
-  },
-  {
-    id: 'med-13',
-    generic: 'Diclofenac',
-    brand: 'Voltaren',
-    form: 'Tablet',
-    strength: '50 mg',
-    category: 'Analgesic',
-    schedule: 'Rx',
-    sku: 'DIC-050-TAB',
-    barcode: '8901234500130',
-    onHand: 380,
-    reorderMin: 150,
-    reorderMax: 600,
-    unitPrice: 2.05,
-    costPrice: 1.32,
-    supplier: 'Surgipharm',
-    leadTimeDays: 6,
-    shelf: 'B-03 · Rack 1',
-    storage: '15–30 °C'
-  },
-  {
-    id: 'med-14',
-    generic: 'Oral rehydration salts',
-    brand: 'ORS Sachet',
-    form: 'Sachet',
-    strength: '20.5 g',
-    category: 'Electrolyte',
-    schedule: 'OTC',
-    sku: 'ORS-205-SAC',
-    barcode: '8901234500147',
-    onHand: 1200,
-    reorderMin: 400,
-    reorderMax: 1600,
-    unitPrice: 0.85,
-    costPrice: 0.52,
-    supplier: 'EPSA',
-    leadTimeDays: 4,
-    shelf: 'F-02 · Rack 2',
-    storage: '15–30 °C, dry'
-  },
-  {
-    id: 'med-15',
-    generic: 'Morphine sulfate',
-    brand: 'Morphine',
-    form: 'Injection',
-    strength: '10 mg/mL',
-    category: 'Analgesic',
-    schedule: 'Rx',
-    sku: 'MOR-010-INJ',
-    barcode: '8901234500154',
-    onHand: 40,
-    reorderMin: 12,
-    reorderMax: 60,
-    unitPrice: 38.5,
-    costPrice: 32,
-    supplier: 'AMCE',
-    leadTimeDays: 9,
-    shelf: 'N-01 · Locked safe',
-    storage: 'Narcotic cabinet, 15–25 °C'
-  },
-  {
-    id: 'med-16',
-    generic: 'Tramadol',
-    brand: 'Tramal',
-    form: 'Capsule',
-    strength: '50 mg',
-    category: 'Analgesic',
-    schedule: 'Rx',
-    sku: 'TRA-050-CAP',
-    barcode: '8901234500161',
-    onHand: 180,
-    reorderMin: 60,
-    reorderMax: 300,
-    unitPrice: 3.4,
-    costPrice: 2.35,
-    supplier: 'Surgipharm',
-    leadTimeDays: 7,
-    shelf: 'N-01 · Locked safe',
-    storage: 'Locked cabinet, below 25 °C'
-  },
-  {
-    id: 'med-17',
-    generic: 'Diazepam',
-    brand: 'Valium',
-    form: 'Tablet',
-    strength: '5 mg',
-    category: 'Sedative',
-    schedule: 'Rx',
-    sku: 'DIA-005-TAB',
-    barcode: '8901234500178',
-    onHand: 120,
-    reorderMin: 40,
-    reorderMax: 200,
-    unitPrice: 2.1,
-    costPrice: 1.5,
-    supplier: 'EPSA',
-    leadTimeDays: 5,
-    shelf: 'N-01 · Locked safe',
-    storage: 'Locked cabinet, 15–30 °C'
-  }
-];
-
-const BATCHES: Batch[] = [
-  {
-    id: 'bat-01',
-    medicineId: 'med-01',
-    batchNo: 'AMX-2409',
-    expiry: isoDaysFromNow(8),
-    qty: 60,
-    location: 'A-01 · Rack 2',
-    received: isoDaysFromNow(-284),
-    quarantined: false
-  },
-  {
-    id: 'bat-02',
-    medicineId: 'med-01',
-    batchNo: 'AMX-2502',
-    expiry: isoDaysFromNow(214),
-    qty: 220,
-    location: 'A-01 · Rack 2',
-    received: isoDaysFromNow(-96),
-    quarantined: false
-  },
-  {
-    id: 'bat-03',
-    medicineId: 'med-01',
-    batchNo: 'AMX-2504',
-    expiry: isoDaysFromNow(342),
-    qty: 140,
-    location: 'A-01 · Rack 2',
-    received: isoDaysFromNow(-32),
-    quarantined: false
-  },
-  {
-    id: 'bat-04',
-    medicineId: 'med-02',
-    batchNo: 'AZI-2410',
-    expiry: isoDaysFromNow(22),
-    qty: 36,
-    location: 'A-02 · Rack 1',
-    received: isoDaysFromNow(-296),
-    quarantined: false
-  },
-  {
-    id: 'bat-05',
-    medicineId: 'med-02',
-    batchNo: 'AZI-2502',
-    expiry: isoDaysFromNow(184),
-    qty: 60,
-    location: 'A-02 · Rack 1',
-    received: isoDaysFromNow(-110),
-    quarantined: false
-  },
-  {
-    id: 'bat-06',
-    medicineId: 'med-03',
-    batchNo: 'PCM-2504',
-    expiry: isoDaysFromNow(41),
-    qty: 700,
-    location: 'B-01 · Rack 1',
-    received: isoDaysFromNow(-268),
-    quarantined: false
-  },
-  {
-    id: 'bat-07',
-    medicineId: 'med-03',
-    batchNo: 'PCM-2506',
-    expiry: isoDaysFromNow(286),
-    qty: 1140,
-    location: 'B-01 · Rack 1',
-    received: isoDaysFromNow(-102),
-    quarantined: false
-  },
-  {
-    id: 'bat-08',
-    medicineId: 'med-04',
-    batchNo: 'IBU-2408',
-    expiry: isoDaysFromNow(67),
-    qty: 128,
-    location: 'B-02 · Rack 2',
-    received: isoDaysFromNow(-238),
-    quarantined: false
-  },
-  {
-    id: 'bat-09',
-    medicineId: 'med-05',
-    batchNo: 'MET-2503',
-    expiry: isoDaysFromNow(152),
-    qty: 400,
-    location: 'C-01 · Rack 1',
-    received: isoDaysFromNow(-128),
-    quarantined: false
-  },
-  {
-    id: 'bat-10',
-    medicineId: 'med-05',
-    batchNo: 'MET-2505',
-    expiry: isoDaysFromNow(318),
-    qty: 240,
-    location: 'C-01 · Rack 1',
-    received: isoDaysFromNow(-42),
-    quarantined: false
-  },
-  {
-    id: 'bat-11',
-    medicineId: 'med-07',
-    batchNo: 'COA-2502',
-    expiry: isoDaysFromNow(88),
-    qty: 210,
-    location: 'C-03 · Rack 2',
-    received: isoDaysFromNow(-172),
-    quarantined: false
-  },
-  {
-    id: 'bat-12',
-    medicineId: 'med-09',
-    batchNo: 'OMP-2411',
-    expiry: isoDaysFromNow(18),
-    qty: 75,
-    location: 'D-01 · Rack 2',
-    received: isoDaysFromNow(-312),
-    quarantined: false
-  },
-  {
-    id: 'bat-13',
-    medicineId: 'med-12',
-    batchNo: 'CEF-2409',
-    expiry: isoDaysFromNow(-12),
-    qty: 20,
-    location: 'E-01 · Cold chain',
-    received: isoDaysFromNow(-376),
-    quarantined: true
-  },
-  {
-    id: 'bat-14',
-    medicineId: 'med-12',
-    batchNo: 'CEF-2505',
-    expiry: isoDaysFromNow(122),
-    qty: 14,
-    location: 'E-01 · Cold chain',
-    received: isoDaysFromNow(-98),
-    quarantined: false
-  },
-  {
-    id: 'bat-15',
-    medicineId: 'med-10',
-    batchNo: 'SAL-2504',
-    expiry: isoDaysFromNow(243),
-    qty: 58,
-    location: 'E-02 · Rack 1',
-    received: isoDaysFromNow(-122),
-    quarantined: false
-  },
-  {
-    id: 'bat-16',
-    medicineId: 'med-11',
-    batchNo: 'VIT-2506',
-    expiry: isoDaysFromNow(365),
-    qty: 900,
-    location: 'F-01 · Rack 1',
-    received: isoDaysFromNow(-30),
-    quarantined: false
-  },
-  {
-    id: 'bat-17',
-    medicineId: 'med-13',
-    batchNo: 'DIC-2503',
-    expiry: isoDaysFromNow(84),
-    qty: 380,
-    location: 'B-03 · Rack 1',
-    received: isoDaysFromNow(-196),
-    quarantined: false
-  },
-  {
-    id: 'bat-18',
-    medicineId: 'med-14',
-    batchNo: 'ORS-2505',
-    expiry: isoDaysFromNow(400),
-    qty: 1200,
-    location: 'F-02 · Rack 2',
-    received: isoDaysFromNow(-40),
-    quarantined: false
-  },
-  {
-    id: 'bat-19',
-    medicineId: 'med-08',
-    batchNo: 'CET-2504',
-    expiry: isoDaysFromNow(304),
-    qty: 520,
-    location: 'D-02 · Rack 1',
-    received: isoDaysFromNow(-64),
-    quarantined: false
-  },
-  {
-    id: 'bat-20',
-    medicineId: 'med-15',
-    batchNo: 'MOR-2504',
-    expiry: isoDaysFromNow(180),
-    qty: 24,
-    location: 'N-01 · Locked safe',
-    received: isoDaysFromNow(-120),
-    quarantined: false
-  },
-  {
-    id: 'bat-21',
-    medicineId: 'med-15',
-    batchNo: 'MOR-2506',
-    expiry: isoDaysFromNow(410),
-    qty: 16,
-    location: 'N-01 · Locked safe',
-    received: isoDaysFromNow(-38),
-    quarantined: false
-  },
-  {
-    id: 'bat-22',
-    medicineId: 'med-16',
-    batchNo: 'TRA-2505',
-    expiry: isoDaysFromNow(240),
-    qty: 120,
-    location: 'N-01 · Locked safe',
-    received: isoDaysFromNow(-86),
-    quarantined: false
-  },
-  {
-    id: 'bat-23',
-    medicineId: 'med-16',
-    batchNo: 'TRA-2506',
-    expiry: isoDaysFromNow(386),
-    qty: 60,
-    location: 'N-01 · Locked safe',
-    received: isoDaysFromNow(-44),
-    quarantined: false
-  },
-  {
-    id: 'bat-24',
-    medicineId: 'med-17',
-    batchNo: 'DIA-2503',
-    expiry: isoDaysFromNow(150),
-    qty: 120,
-    location: 'N-01 · Locked safe',
-    received: isoDaysFromNow(-146),
-    quarantined: false
-  }
-];
-
-const ADJUSTMENTS: StockAdjustment[] = [
-  {
-    id: 'adj-01',
-    medicineId: 'med-12',
-    batchNo: 'CEF-2409',
-    reason: 'Expired',
-    qty: 6,
-    note: 'Expired stock moved to disposal cage',
-    loggedAt: loggedAt(2),
-    user: 'Hanna T.'
-  },
-  {
-    id: 'adj-02',
-    medicineId: 'med-01',
-    batchNo: 'AMX-2409',
-    reason: 'Breakage',
-    qty: 8,
-    note: 'Bottle fell during restocking',
-    loggedAt: loggedAt(3),
-    user: 'Yitayew A.'
-  },
-  {
-    id: 'adj-03',
-    medicineId: 'med-10',
-    batchNo: 'SAL-2504',
-    reason: 'Damaged',
-    qty: 2,
-    note: 'Actuator cracked on inspection',
-    loggedAt: loggedAt(5),
-    user: 'Selam G.'
-  },
-  {
-    id: 'adj-04',
-    medicineId: 'med-14',
-    batchNo: 'ORS-2505',
-    reason: 'Spilled',
-    qty: 15,
-    note: 'Water damage in storage room',
-    loggedAt: loggedAt(8),
-    user: 'Hanna T.'
-  },
-  {
-    id: 'adj-05',
-    medicineId: 'med-05',
-    batchNo: 'MET-2503',
-    reason: 'Count correction',
-    qty: 4,
-    note: 'Cycle count variance resolved',
-    loggedAt: loggedAt(10),
-    user: 'Yitayew A.'
-  },
-  {
-    id: 'adj-06',
-    medicineId: 'med-09',
-    batchNo: 'OMP-2410',
-    reason: 'Expired',
-    qty: 24,
-    note: 'Full batch removed at expiry check',
-    loggedAt: loggedAt(34),
-    user: 'Selam G.'
-  },
-  {
-    id: 'adj-07',
-    medicineId: 'med-14',
-    batchNo: 'ORS-2411',
-    reason: 'Expired',
-    qty: 60,
-    note: 'Expired sachets sent for disposal',
-    loggedAt: loggedAt(61),
-    user: 'Hanna T.'
-  },
-  {
-    id: 'adj-08',
-    medicineId: 'med-02',
-    batchNo: 'AZI-2404',
-    reason: 'Expired',
-    qty: 18,
-    note: 'Short-dated stock withdrawn at supplier notice',
-    loggedAt: loggedAt(120),
-    user: 'Yitayew A.'
-  }
-];
+interface InventorySnapshot {
+  medicines: Medicine[];
+  batches: Batch[];
+  adjustments: StockAdjustment[];
+  kpis: InventoryKpiDto | null;
+  reorder: ReorderSuggestionDto[];
+}
 
 @Injectable({ providedIn: 'root' })
 export class InventoryStore {
-  private nextMedicineId = 18;
-  private nextBatchId = 25;
-  private nextAdjustmentId = 9;
+  private readonly api = inject(ApiClient);
+  private readonly state = workspaceData<InventorySnapshot>({
+    medicines: [], batches: [], adjustments: [], kpis: null, reorder: []
+  });
 
-  private readonly audit = inject(AuditStore);
+  readonly loading = this.state.loading;
+  readonly busy = this.state.busy;
+  readonly error = this.state.error;
+  readonly medicines = computed(() => this.state.data().medicines);
+  readonly batches = computed(() => this.state.data().batches);
+  readonly adjustments = computed(() => this.state.data().adjustments);
+  readonly totalUnits = computed(() => this.state.data().kpis?.totalUnits ?? 0);
+  readonly stockValue = computed(() => this.state.data().kpis?.stockValue ?? 0);
+  readonly outOfStockCount = computed(() => this.state.data().kpis?.outOfStockCount ?? 0);
+  readonly expiringBatches = computed(() => this.batches().filter((batch) => !batch.quarantined && batch.qty > 0 && ['near', 'critical'].includes(expiryState(batch))));
+  readonly criticalBatches = computed(() => this.expiringBatches().filter((batch) => expiryState(batch) === 'critical'));
+  readonly expiredBatches = computed(() => this.batches().filter((batch) => batch.qty > 0 && expiryState(batch) === 'expired'));
+  readonly quarantinedBatches = computed(() => this.batches().filter((batch) => batch.quarantined && batch.qty > 0));
+  readonly categoryCount = computed(() => new Set(this.medicines().map((medicine) => medicine.category).filter(Boolean)).size);
 
-  readonly medicines = signal<Medicine[]>(MEDICINES);
-  readonly batches = signal<Batch[]>(BATCHES);
-  readonly adjustments = signal<StockAdjustment[]>(ADJUSTMENTS);
+  readonly reorderRows = computed<ReorderSuggestion[]>(() => {
+    const medicines = new Map(this.medicines().map((medicine) => [medicine.id, medicine]));
+    return this.state.data().reorder.flatMap((row) => {
+      const medicine = medicines.get(row.medicineId);
+      return medicine ? [{ medicine, suggestedQty: row.suggestedQty, estimatedCost: row.estimatedCost, state: stockState(medicine) }] : [];
+    });
+  });
 
-  readonly totalUnits = computed(() =>
-    this.medicines().reduce((sum, medicine) => sum + medicine.onHand, 0)
-  );
-
-  readonly stockValue = computed(() =>
-    this.medicines().reduce(
-      (sum, medicine) => sum + medicine.onHand * medicine.unitPrice,
-      0
-    )
-  );
-
-  readonly reorderRows = computed<ReorderSuggestion[]>(() =>
-    this.medicines()
-      .filter((medicine) => medicine.onHand <= medicine.reorderMin)
-      .map((medicine) => ({
-        medicine,
-        suggestedQty: Math.max(medicine.reorderMax - medicine.onHand, 0),
-        estimatedCost: Math.max(medicine.reorderMax - medicine.onHand, 0) * medicine.unitPrice,
-        state: stockState(medicine)
-      }))
-      .sort((a, b) => a.medicine.onHand / a.medicine.reorderMin - b.medicine.onHand / b.medicine.reorderMin)
-  );
-
-  readonly outOfStockCount = computed(
-    () => this.medicines().filter((medicine) => medicine.onHand <= 0).length
-  );
-
-  readonly expiringBatches = computed(() =>
-    this.batches().filter((batch) => {
-      const days = daysUntil(batch.expiry);
-      return days >= 0 && days <= 90;
-    })
-  );
-
-  readonly criticalBatches = computed(() =>
-    this.batches().filter((batch) => {
-      const days = daysUntil(batch.expiry);
-      return days >= 0 && days <= 30;
-    })
-  );
-
-  readonly expiredBatches = computed(() =>
-    this.batches().filter((batch) => daysUntil(batch.expiry) < 0)
-  );
-
-  readonly quarantinedBatches = computed(() =>
-    this.batches().filter((batch) => batch.quarantined)
-  );
-
-  readonly categoryCount = computed(
-    () => new Set(this.medicines().map((medicine) => medicine.category)).size
-  );
+  load(): Promise<void> {
+    const options = { params: { branchId: this.state.user()?.branchId } };
+    return this.state.load(() => forkJoin({
+      medicines: this.api.allPages<MedicineDto>('inventory/medicines', options),
+      batches: this.api.allPages<BatchDto>('inventory/batches', options),
+      adjustments: this.api.allPages<StockAdjustmentDto>('inventory/adjustments', options),
+      kpis: this.api.get<InventoryKpiDto>('inventory/kpis', options),
+      reorder: this.api.get<ReorderSuggestionDto[]>('inventory/reorder', options)
+    }).pipe(map(({ medicines, batches, adjustments, kpis, reorder }) => ({
+      medicines: medicines.map(mapMedicine),
+      batches: batches.map(mapBatch),
+      adjustments: adjustments.map(mapAdjustment),
+      kpis,
+      reorder
+    }))), 'Could not load inventory.');
+  }
 
   medicineById(id: string): Medicine | undefined {
     return this.medicines().find((medicine) => medicine.id === id);
@@ -959,193 +306,99 @@ export class InventoryStore {
   }
 
   nextExpiryFor(medicineId: string): Batch | undefined {
-    return this.batches()
-      .filter((batch) => batch.medicineId === medicineId && daysUntil(batch.expiry) >= 0)
-      .reduce<Batch | undefined>((nearest, batch) => {
-        if (!nearest) return batch;
-        return batch.expiry < nearest.expiry ? batch : nearest;
-      }, undefined);
+    return this.batchesFor(medicineId)
+      .find((batch) => !batch.quarantined && batch.qty > 0 && daysUntil(batch.expiry) >= 0);
   }
 
-  setQuarantined(batchId: string, quarantined: boolean): void {
-    this.batches.update((batches) =>
-      batches.map((batch) => (batch.id === batchId ? { ...batch, quarantined } : batch))
-    );
-  }
-
-  addBatch(draft: BatchDraft): Batch | undefined {
-    if (!this.medicineById(draft.medicineId) || draft.qty <= 0) return undefined;
-
-    const batch: Batch = {
-      id: `bat-${this.nextBatchId++}`,
-      medicineId: draft.medicineId,
-      batchNo: draft.batchNo.trim() || `B-${this.nextBatchId}`,
-      expiry: draft.expiry,
-      qty: draft.qty,
-      location: draft.location.trim() || 'Unassigned',
-      received: isoDaysFromNow(0),
-      quarantined: false
+  async addMedicine(draft: MedicineDraft): Promise<Medicine | undefined> {
+    const request: CreateMedicineRequest = {
+      ...medicineRequest(draft),
+      openingStock: draft.onHand > 0 ? {
+        branchId: this.state.user()?.branchId ?? null,
+        batchNo: draft.openingBatchNo ?? '',
+        expiry: draft.openingExpiry ?? '',
+        quantity: draft.onHand,
+        unitCost: draft.costPrice ?? 0,
+        location: draft.shelf
+      } : null
     };
-
-    this.batches.update((batches) => [...batches, batch]);
-    this.medicines.update((medicines) =>
-      medicines.map((medicine) =>
-        medicine.id === draft.medicineId
-          ? { ...medicine, onHand: medicine.onHand + draft.qty }
-          : medicine
-      )
+    const result = await this.state.save(
+      this.api.post<MedicineDto>('inventory/medicines', request), 'Could not add the medicine.',
+      (item) => {
+        this.state.update((state) => ({ ...state, medicines: upsert(state.medicines, mapMedicine(item)) }));
+        return this.load();
+      }
     );
-
-    return batch;
+    return result && mapMedicine(result);
   }
 
-  deductBatch(batchId: string, qty: number): boolean {
-    const batch = this.batches().find((item) => item.id === batchId);
-    if (!batch || qty <= 0) return false;
-
-    const deduction = Math.min(qty, batch.qty);
-    if (deduction <= 0) return false;
-
-    this.batches.update((batches) =>
-      batches.map((item) =>
-        item.id === batch.id ? { ...item, qty: item.qty - deduction } : item
-      )
+  async updateMedicinePrice(id: string, unitPrice: number): Promise<Medicine | undefined> {
+    const medicine = this.medicineById(id);
+    if (!medicine || !Number.isFinite(unitPrice) || unitPrice < 0) return undefined;
+    const result = await this.state.save(
+      this.api.put<MedicineDto>(`inventory/medicines/${id}`, medicineRequest({ ...medicine, unitPrice })),
+      'Could not update the medicine price.', () => this.load()
     );
-    this.medicines.update((medicines) =>
-      medicines.map((medicine) =>
-        medicine.id === batch.medicineId
-          ? { ...medicine, onHand: Math.max(medicine.onHand - deduction, 0) }
-          : medicine
-      )
-    );
-
-    return true;
+    return result && mapMedicine(result);
   }
 
-  restockBatch(batchId: string, qty: number): boolean {
-    const batch = this.batches().find((item) => item.id === batchId);
-    if (!batch || qty <= 0) return false;
-
-    this.batches.update((batches) =>
-      batches.map((item) =>
-        item.id === batch.id ? { ...item, qty: item.qty + qty } : item
-      )
-    );
-    this.medicines.update((medicines) =>
-      medicines.map((medicine) =>
-        medicine.id === batch.medicineId
-          ? { ...medicine, onHand: medicine.onHand + qty }
-          : medicine
-      )
-    );
-
-    return true;
-  }
-
-  addMedicine(draft: MedicineDraft): Medicine {
-    const medicine: Medicine = {
-      ...draft,
-      costPrice:
-        draft.costPrice ?? Math.round(draft.unitPrice * 0.72 * 100) / 100,
-      id: `med-${this.nextMedicineId++}`,
-      sku: draft.sku.trim() || `SKU-${this.nextMedicineId}`,
-      barcode: draft.barcode.trim() || `89012345${this.nextMedicineId}`
+  async addBatch(draft: BatchDraft): Promise<Batch | undefined> {
+    const request: CreateBatchRequest = {
+      medicineId: draft.medicineId, branchId: this.state.user()?.branchId ?? null,
+      batchNo: draft.batchNo.trim(), expiry: draft.expiry, quantity: draft.qty, quantityUnit: draft.quantityUnit ?? null,
+      unitCost: draft.unitCost ?? 0, location: draft.location.trim(), supplierId: null, note: null
     };
-
-    this.medicines.update((medicines) => [medicine, ...medicines]);
-    this.audit.log({
-      action: 'Medicine added',
-      entity: `${medicine.generic} ${medicine.strength}`,
-      detail: `${medicine.form} added to the drug master at ${medicine.unitPrice.toFixed(2)} per unit.`,
-      category: 'pricing',
-      reference: medicine.sku
-    });
-    return medicine;
+    const result = await this.state.save(this.api.post<BatchDto>('inventory/batches', request),
+      'Could not receive the batch.', () => this.load());
+    return result && mapBatch(result);
   }
 
-  logAdjustment(draft: AdjustmentDraft, user = 'Yitayew A.'): StockAdjustment | undefined {
-    const medicine = this.medicineById(draft.medicineId);
-    if (!medicine || draft.qty <= 0) return undefined;
-
+  async logAdjustment(draft: AdjustmentDraft): Promise<StockAdjustment | undefined> {
     const batch = this.batches().find((item) => item.id === draft.batchId);
-    const adjustment: StockAdjustment = {
-      id: `adj-${this.nextAdjustmentId++}`,
-      medicineId: draft.medicineId,
-      batchNo: batch?.batchNo ?? '—',
-      reason: draft.reason,
-      qty: draft.qty,
-      note: draft.note.trim(),
-      loggedAt: new Date().toISOString(),
-      user
+    const request: CreateAdjustmentRequest = {
+      medicineId: draft.medicineId, batchId: draft.batchId || null,
+      branchId: batch?.branchId ?? this.state.user()?.branchId ?? null,
+      reason: draft.reason, quantityDelta: -draft.qty, note: draft.note.trim()
     };
-
-    this.adjustments.update((adjustments) => [adjustment, ...adjustments]);
-    this.medicines.update((medicines) =>
-      medicines.map((item) =>
-        item.id === medicine.id
-          ? { ...item, onHand: Math.max(item.onHand - draft.qty, 0) }
-          : item
-      )
-    );
-
-    if (batch) {
-      this.batches.update((batches) =>
-        batches.map((item) =>
-          item.id === batch.id ? { ...item, qty: Math.max(item.qty - draft.qty, 0) } : item
-        )
-      );
-    }
-
-    this.audit.log({
-      action: 'Stock written off',
-      entity: `${medicine.generic} ${medicine.strength}`,
-      detail: `${draft.qty} units removed — ${draft.reason}${
-        batch ? ` from batch ${batch.batchNo}` : ''
-      }${adjustment.note ? `. ${adjustment.note}` : '.'}`,
-      category: 'write-off',
-      severity: draft.reason === 'Breakage' ? 'critical' : 'warning',
-      reference: adjustment.id.toUpperCase()
-    });
-
-    return adjustment;
+    const result = await this.state.save(this.api.post<StockAdjustmentDto>('inventory/adjustments', request),
+      'Could not adjust the batch.', () => this.load());
+    return result && mapAdjustment(result);
   }
 
-  renameSupplier(previousName: string, name: string): number {
-    if (!previousName || !name || previousName === name) return 0;
-    const affected = this.medicines().filter(
-      (medicine) => medicine.supplier === previousName
-    ).length;
-    if (affected === 0) return 0;
-
-    this.medicines.update((medicines) =>
-      medicines.map((medicine) =>
-        medicine.supplier === previousName ? { ...medicine, supplier: name } : medicine
-      )
+  async setQuarantined(id: string, quarantined: boolean): Promise<Batch | undefined> {
+    const result = await this.state.save(
+      this.api.put<BatchDto>(`inventory/batches/${id}/quarantine`, { quarantined }),
+      'Could not update batch quarantine.', () => this.load()
     );
-    return affected;
+    return result && mapBatch(result);
   }
 
-  updateMedicinePrice(medicineId: string, unitPrice: number): Medicine | undefined {
-    const medicine = this.medicineById(medicineId);
-    if (!medicine || !Number.isFinite(unitPrice) || unitPrice <= 0) return undefined;
-    if (Math.abs(unitPrice - medicine.unitPrice) < 0.005) return medicine;
+}
 
-    const previous = medicine.unitPrice;
-    this.medicines.update((medicines) =>
-      medicines.map((item) => (item.id === medicineId ? { ...item, unitPrice } : item))
-    );
+function medicineRequest(draft: MedicineDraft): MedicineRequest {
+  return {
+    generic: draft.generic.trim(), brand: draft.brand.trim(), form: draft.form,
+    strength: draft.strength.trim(), category: draft.category, schedule: draft.schedule,
+    controlledSchedule: draft.controlledSchedule ?? '', sku: draft.sku.trim(),
+    barcode: draft.barcode.trim(), reorderMin: draft.reorderMin, reorderMax: draft.reorderMax,
+    unitsPerPack: draft.unitsPerPack ?? 1, packsPerBox: draft.packsPerBox ?? 1,
+    unitPrice: draft.unitPrice, costPrice: draft.costPrice ?? 0,
+    preferredSupplierId: draft.supplierId || null, leadTimeDays: draft.leadTimeDays,
+    shelf: draft.shelf.trim(), storage: draft.storage.trim()
+  };
+}
 
-    this.audit.log({
-      action: 'Unit price changed',
-      entity: `${medicine.generic} ${medicine.strength}`,
-      detail: `Unit price ${
-        unitPrice > previous ? 'increased' : 'decreased'
-      } from ${previous.toFixed(2)} to ${unitPrice.toFixed(2)}.`,
-      category: 'pricing',
-      severity: unitPrice > previous ? 'warning' : 'info',
-      reference: medicine.sku
-    });
+function mapMedicine(dto: MedicineDto): Medicine {
+  return {
+    ...dto, form: dto.form as DosageForm, schedule: dto.schedule as DrugSchedule,
+    supplier: dto.preferredSupplierName ?? '', supplierId: dto.preferredSupplierId
+  };
+}
 
-    return this.medicineById(medicineId);
-  }
+function mapBatch(dto: BatchDto): Batch {
+  return { ...dto, qty: dto.quantityOnHand, received: dto.receivedAt, state: dto.expiryState as ExpiryState };
+}
+
+function mapAdjustment(dto: StockAdjustmentDto): StockAdjustment {
+  return { ...dto, reason: dto.reason as AdjustmentReason, qty: Math.abs(dto.quantityDelta), user: dto.loggedByName };
 }

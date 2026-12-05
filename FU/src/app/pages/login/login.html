@@ -106,7 +106,7 @@
           <span class="checkmark"></span>
           <span class="check__text">Remember me</span>
         </label>
-        <a class="login__forgot" href="#" (click)="$event.preventDefault()">Forgot password?</a>
+        <a class="login__forgot" routerLink="/reset-password">Forgot password?</a>
       </div>
 
       @if (error()) {
@@ -117,6 +117,8 @@
         type="submit" 
         size="lg" 
         [fullWidth]="true" 
+        [loading]="submitting()"
+        loadingText="Signing in..."
         class="login__btn-submit"
       >
         Log in

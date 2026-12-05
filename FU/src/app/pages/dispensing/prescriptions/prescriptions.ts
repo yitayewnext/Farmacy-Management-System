@@ -1,3 +1,4 @@
+import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,15 +11,13 @@ import {
   LucideFileText,
   LucideSearch,
   LucideShieldAlert,
-  LucideUpload,
-  LucideX
+  LucideUpload
 } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
 import {
   InteractionWarning,
-  PHARMACISTS,
   Prescription,
   PrescriptionDraft,
   PrescriptionStatus,
@@ -49,8 +48,7 @@ type StatusFilter = 'all' | PrescriptionStatus;
     LucideFileText,
     LucideSearch,
     LucideShieldAlert,
-    LucideUpload,
-    LucideX
+    LucideUpload
   ],
   templateUrl: './prescriptions.html',
   styleUrl: './prescriptions.scss'
@@ -62,7 +60,6 @@ export class DispensingPrescriptionsComponent {
   readonly dispenseTarget = signal<Prescription | null>(null);
   readonly notice = signal<string | null>(null);
 
-  readonly pharmacists = PHARMACISTS;
   readonly today = isoDaysFromNow(0);
   readonly formatDate = formatDate;
   readonly formatMoney = formatMoney;
@@ -72,7 +69,7 @@ export class DispensingPrescriptionsComponent {
   newSubmitted = false;
   draft: PrescriptionDraft;
   dispenseSubmitted = false;
-  pharmacist = 'Yitayew A.';
+
   uploadName = '';
 
   readonly counts = computed(() => ({
@@ -120,11 +117,7 @@ export class DispensingPrescriptionsComponent {
   ) {
     this.draft = this.emptyDraft();
 
-    this.route.queryParamMap.subscribe((params) => {
-      const rxId = params.get('rx');
-      const rx = rxId ? this.store.prescriptionById(rxId) : undefined;
-      if (rx) this.selected.set(rx);
-    });
+    focusRecord(this.route, 'rx', this.store.prescriptions, (record) => this.view(record));
 
     const params = this.route.snapshot.queryParamMap;
     const dispenseId = params.get('dispense');
@@ -162,19 +155,7 @@ export class DispensingPrescriptionsComponent {
   }
 
   warningsFor(rx: Prescription): InteractionWarning[] {
-    return this.store.warnings(
-      rx.patientId,
-      rx.lines.map((line) => line.medicineId),
-      rx.id
-    );
-  }
-
-  get draftWarnings(): InteractionWarning[] {
-    if (!this.draft.patientId) return [];
-    return this.store.warnings(
-      this.draft.patientId,
-      this.draft.lines.map((line) => line.medicineId).filter(Boolean)
-    );
+    return this.store.warningsFor(rx.id);
   }
 
   get draftValid(): boolean {
@@ -209,6 +190,7 @@ export class DispensingPrescriptionsComponent {
 
   view(rx: Prescription): void {
     this.selected.set(rx);
+    void this.store.loadWarnings(rx.id);
   }
 
   close(): void {
@@ -219,10 +201,30 @@ export class DispensingPrescriptionsComponent {
     this.notice.set(null);
   }
 
+  showPrescriberForm = false;
+  prescriber = { name: "", specialty: "", licence: "", clinic: "", phone: "" };
+
+  async savePrescriber(): Promise<void> {
+    const doctor = await this.store.addDoctor(this.prescriber);
+    if (!doctor) return;
+    this.draft.doctorId = doctor.id;
+    this.showPrescriberForm = false;
+    this.prescriber = { name: "", specialty: "", licence: "", clinic: "", phone: "" };
+  }
+
+  private uploadFile: File | undefined;
+  safetyChecked = false;
+
+  async verify(rx: Prescription): Promise<void> {
+    const updated = await this.store.verifyPrescription(rx.id);
+    if (updated) this.selected.set(updated);
+  }
+
   openLog(patientId = ''): void {
     this.draft = this.emptyDraft();
     this.newSubmitted = false;
     this.uploadName = '';
+    this.uploadFile = undefined;
     if (patientId) this.draft.patientId = patientId;
     this.newOpen = true;
   }
@@ -234,6 +236,8 @@ export class DispensingPrescriptionsComponent {
   onFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    this.uploadFile = file;
+    this.draft.attachmentId = null;
     this.uploadName = file?.name ?? '';
     this.draft.uploadedFile = this.uploadName;
   }
@@ -252,14 +256,18 @@ export class DispensingPrescriptionsComponent {
     this.draft.lines.splice(index, 1);
   }
 
-  savePrescription(): void {
+  async savePrescription(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const warnings = this.draftWarnings;
-    const prescription = this.store.addPrescription(this.draft);
+    if (this.uploadFile && !this.draft.attachmentId) {
+      const attachment = await this.store.uploadPrescription(this.uploadFile);
+      if (!attachment) return;
+      this.draft.attachmentId = attachment.id;
+    }
+    const prescription = await this.store.addPrescription(this.draft);
     if (!prescription) return;
 
     const patient = this.store.patientById(prescription.patientId);
@@ -270,17 +278,16 @@ export class DispensingPrescriptionsComponent {
     this.notice.set(
       `${prescription.number} logged for ${patient?.name ?? 'patient'} — ${
         prescription.lines.length
-      } medicine${prescription.lines.length === 1 ? '' : 's'}. Awaiting pharmacist review${
-        warnings.length > 0 ? ` · ${warnings.length} safety flag${warnings.length === 1 ? '' : 's'}` : ''
-      }.`
+      } medicine${prescription.lines.length === 1 ? '' : 's'}. Awaiting pharmacist review.`
     );
   }
 
-  openDispense(rx: Prescription): void {
+  async openDispense(rx: Prescription): Promise<void> {
     this.dispenseSubmitted = false;
-    this.pharmacist = 'Yitayew A.';
+    this.safetyChecked = false;
     this.selected.set(null);
     this.dispenseTarget.set(rx);
+    this.safetyChecked = await this.store.loadWarnings(rx.id);
   }
 
   closeDispense(): void {
@@ -288,13 +295,7 @@ export class DispensingPrescriptionsComponent {
   }
 
   dispenseWarnings(rx: Prescription): InteractionWarning[] {
-    return this.store.warnings(
-      rx.patientId,
-      rx.lines
-        .filter((line) => this.store.outstandingQty(line) > 0)
-        .map((line) => line.medicineId),
-      rx.id
-    );
+    return this.store.warningsFor(rx.id);
   }
 
   allocationFor(line: { medicineId: string; qty: number; dispensedQty: number }) {
@@ -308,12 +309,12 @@ export class DispensingPrescriptionsComponent {
     return this.store.shortages(rx);
   }
 
-  confirmDispense(): void {
+  async confirmDispense(): Promise<void> {
     const rx = this.dispenseTarget();
-    if (!rx) return;
+    if (!rx || !this.safetyChecked) return;
 
     const controlled = this.controlledCount(rx);
-    const record = this.store.dispense(rx.id, this.pharmacist);
+    const record = await this.store.dispense(rx.id);
     if (!record) {
       this.dispenseSubmitted = true;
       return;
@@ -324,7 +325,7 @@ export class DispensingPrescriptionsComponent {
     this.dispenseTarget.set(null);
     this.dispenseSubmitted = false;
     this.notice.set(
-      `${record.number} · receipt ${record.receiptNumber} · ${
+      `${record.number} · invoice ${record.invoiceNumber ?? record.receiptNumber} · ${
         rx.number
       } dispensed for ${patient?.name ?? 'patient'} — ${units} unit${
         units === 1 ? '' : 's'
@@ -336,8 +337,8 @@ export class DispensingPrescriptionsComponent {
     );
   }
 
-  cancelPrescription(rx: Prescription): void {
-    if (!this.store.cancelPrescription(rx.id)) return;
+  async cancelPrescription(rx: Prescription): Promise<void> {
+    if (!(await this.store.cancelPrescription(rx.id))) return;
     const updated = this.store.prescriptionById(rx.id);
     if (updated) this.selected.set(updated);
     this.notice.set(`${rx.number} cancelled — no medicines were dispensed.`);

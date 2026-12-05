@@ -1,7 +1,8 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import {
   LucideBell,
   LucideBookOpen,
@@ -39,7 +40,8 @@ import {
 } from '../../core/settings';
 import { BackupService } from '../../core/backup';
 import { AuthStore, TwoFactorSetup, formatSecret } from '../../core/auth';
-import { AuditStore } from '../../core/audit';
+import { ApiProblem } from '../../core/api/api-problem';
+import type { BackupPreviewDto } from '../../core/api/generated.models';
 
 type DrawerKind =
   | 'profile'
@@ -61,6 +63,7 @@ interface PasswordDraft {
   selector: 'app-settings',
   standalone: true,
   imports: [
+    NgTemplateOutlet,
     FormsModule,
     BadgeComponent,
     ButtonComponent,
@@ -92,7 +95,6 @@ interface PasswordDraft {
 export class SettingsComponent {
   private readonly router = inject(Router);
   readonly auth = inject(AuthStore);
-  private readonly audit = inject(AuditStore);
   private readonly backup = inject(BackupService);
   readonly store = inject(SettingsStore);
   readonly formatDate = formatDate;
@@ -100,6 +102,10 @@ export class SettingsComponent {
 
   readonly drawer = signal<DrawerKind | null>(null);
   readonly notice = signal('');
+  readonly busy = signal(false);
+  readonly actionError = signal('');
+  readonly canManage = computed(() => this.auth.has('settings.manage'));
+  readonly canExport = computed(() => this.auth.role() === 'Super Admin');
 
   readonly profileDraft = signal<ProfileDraft>({ name: '', email: '', phone: '' });
   readonly profileSubmitted = signal(false);
@@ -147,11 +153,11 @@ export class SettingsComponent {
   readonly roundedPreview = computed(() =>
     roundToMode(this.sampleTotal + this.vatPreview(), this.financeDraft().rounding),
   );
-  readonly backupSummary = computed(() => this.backup.summary());
-  readonly backupTotal = computed(() => this.backup.totalRecords());
+  readonly backupPreview = signal<BackupPreviewDto | null>(null);
   readonly licenseLabel = computed(() => {
     const days = this.store.licenseDaysLeft();
     const status = this.store.licenseStatus();
+    if (status === 'missing') return 'Licence expiry missing';
     if (status === 'expired') {
       return `Licence expired ${Math.abs(days)} ${Math.abs(days) === 1 ? 'day' : 'days'} ago`;
     }
@@ -322,43 +328,50 @@ export class SettingsComponent {
     this.drawer.set('logout');
   }
 
-  openPharmacy(): void {
-    this.pharmacyDraft.set({ ...this.store.pharmacy() });
+  async openPharmacy(): Promise<void> {
+    if (!this.canManage() || this.store.loading()) return;
     this.pharmacySubmitted.set(false);
+    this.pharmacyDraft.set(this.store.pharmacy());
     this.drawer.set('pharmacy');
+    await this.run(this.store.loadOrganization(), () => this.pharmacyDraft.set(this.store.pharmacy()));
   }
 
-  openFinance(): void {
-    this.financeDraft.set({ ...this.store.finance() });
+  async openFinance(): Promise<void> {
+    if (!this.canManage() || this.store.loading()) return;
     this.financeSubmitted.set(false);
+    this.financeDraft.set(this.store.finance());
     this.drawer.set('finance');
+    await this.run(this.store.loadOrganization(), () => this.financeDraft.set(this.store.finance()));
   }
 
-  openBackup(): void {
+  async openBackup(): Promise<void> {
+    if (!this.canExport()) return;
+    this.backupPreview.set(null);
     this.drawer.set('backup');
+    await this.run(this.backup.preview(), (preview) => this.backupPreview.set(preview));
   }
 
   closeDrawer(): void {
+    if (this.busy()) return;
     this.drawer.set(null);
+    this.actionError.set('');
   }
 
-  saveProfile(): void {
+  async saveProfile(): Promise<void> {
     this.profileSubmitted.set(true);
     if (this.profileErrors().name || this.profileErrors().email) return;
     const draft = this.profileDraft();
     const name = draft.name.trim();
-    this.store.updateProfile({
+    await this.run(this.store.updateProfile({
       name,
-      firstName: name.split(/\s+/)[0],
       email: draft.email.trim(),
       phone: draft.phone.trim(),
-    });
-    this.drawer.set(null);
-    this.notice.set(`Profile updated for ${name}.`);
+    }), () => this.saved(`Profile updated for ${name}.`));
   }
 
-  toggleNotification(key: NotificationKey): void {
-    this.store.toggleNotification(key);
+  async toggleNotification(key: NotificationKey): Promise<void> {
+    if (this.store.loading() || this.store.loadError()) return;
+    await this.run(this.store.toggleNotification(key));
   }
 
   async beginTwoFactorChange(): Promise<void> {
@@ -444,8 +457,9 @@ export class SettingsComponent {
     this.twoFactorPassword = '';
   }
 
-  setSessionTimeout(value: string): void {
-    this.store.updateSecurity({ sessionTimeout: Number(value) });
+  async setSessionTimeout(value: string): Promise<void> {
+    if (this.store.loading() || this.store.loadError()) return;
+    await this.run(this.store.updateSecurity({ sessionTimeout: Number(value) }));
   }
 
   async updatePassword(): Promise<void> {
@@ -463,18 +477,19 @@ export class SettingsComponent {
     this.passwordSubmitted.set(false);
     this.drawer.set(null);
     this.notice.set('Password updated. Use it the next time you sign in.');
+    await this.reload();
   }
 
   finishNotifications(): void {
-    this.drawer.set(null);
-    this.notice.set('Notification preferences saved.');
+    this.closeDrawer();
   }
 
-  savePharmacy(): void {
+  async savePharmacy(): Promise<void> {
+    if (!this.canManage()) return;
     this.pharmacySubmitted.set(true);
     if (Object.values(this.pharmacyErrors()).some(Boolean)) return;
     const draft = this.pharmacyDraft();
-    this.store.updatePharmacy({
+    await this.run(this.store.updatePharmacy({
       ...draft,
       tradingName: draft.tradingName.trim(),
       legalName: draft.legalName.trim(),
@@ -483,25 +498,15 @@ export class SettingsComponent {
       email: draft.email.trim(),
       phone: draft.phone.trim(),
       address: draft.address.trim(),
-    });
-    this.drawer.set(null);
-    this.audit.log({
-      action: 'Pharmacy profile updated',
-      entity: draft.tradingName.trim(),
-      detail: `Licence ${draft.licenseNumber.trim()} recorded with expiry ${formatDate(
-        draft.licenseExpiresAt
-      )}, TIN ${draft.tin.trim()}.`,
-      category: 'settings',
-      reference: 'ap-org-settings'
-    });
-    this.notice.set(`Pharmacy details saved for ${draft.tradingName.trim()}.`);
+    }), () => this.saved(`Pharmacy details saved for ${draft.tradingName.trim()}.`));
   }
 
-  saveFinance(): void {
+  async saveFinance(): Promise<void> {
+    if (!this.canManage()) return;
     this.financeSubmitted.set(true);
     if (Object.values(this.financeErrors()).some(Boolean)) return;
     const draft = this.financeDraft();
-    this.store.updateFinance({
+    await this.run(this.store.updateFinance({
       ...draft,
       vatRate: Math.round(Number(draft.vatRate) * 100) / 100,
       currency: draft.currency.trim(),
@@ -510,31 +515,38 @@ export class SettingsComponent {
       receiptPrefix: draft.receiptPrefix.trim(),
       receiptNext: Math.max(Math.round(Number(draft.receiptNext)), 1),
       receiptFooter: draft.receiptFooter.trim(),
-    });
-    this.drawer.set(null);
-    this.audit.log({
-      action: 'Finance settings updated',
-      entity: 'Workspace',
-      detail: `VAT ${draft.vatRate}% and ${draft.rounding} rounding saved. Invoices continue at ${
-        draft.invoicePrefix
-      }${draft.invoiceNext}.`,
-      category: 'settings',
-      reference: 'ap-org-settings'
-    });
-    this.notice.set('Finance and receipt settings saved.');
+    }), () => this.saved('Finance and receipt settings saved.'));
   }
 
-  downloadBackup(): void {
-    const result = this.backup.download();
-    this.audit.log({
-      action: 'Workspace backup exported',
-      entity: 'Workspace',
-      detail: `${result.totalRecords} records written to ${result.filename}.`,
-      category: 'settings',
-      reference: result.filename
+  async downloadBackup(): Promise<void> {
+    if (!this.canExport() || !this.backupPreview()) return;
+    await this.run(this.backup.download(), () => {
+      this.saved('The workspace backup was downloaded.');
+      void this.reload();
     });
+  }
+
+  async reload(): Promise<void> {
+    await firstValueFrom(this.store.load());
+  }
+
+  private saved(message: string): void {
     this.drawer.set(null);
-    this.notice.set(`Backup saved as ${result.filename} with ${result.totalRecords} records.`);
+    this.notice.set(message);
+  }
+
+  private async run<T>(request: Observable<T>, onSuccess?: (value: T) => void): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.actionError.set('');
+    try {
+      const result = await firstValueFrom(request);
+      onSuccess?.(result);
+    } catch (error) {
+      this.actionError.set(error instanceof ApiProblem ? error.message : 'The request failed. Try again.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   confirmLogout(): void {

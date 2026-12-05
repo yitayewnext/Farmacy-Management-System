@@ -29,6 +29,11 @@ import { formatMoney } from '../../core/inventory';
 export class ReportsComponent {
   readonly store = inject(ReportsStore);
   readonly audit = inject(AuditStore);
+
+  constructor() {
+    void this.store.load();
+    void this.audit.load();
+  }
   readonly auth = inject(AuthStore);
 
   readonly formatMoney = formatMoney;

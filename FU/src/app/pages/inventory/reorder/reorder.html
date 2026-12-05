@@ -222,7 +222,7 @@
                   {{ adjustment.reason }}
                 </span>
               </td>
-              <td><strong>−{{ adjustment.qty }}</strong></td>
+              <td><strong>{{ adjustment.quantityDelta ?? -adjustment.qty }}</strong></td>
               <td>{{ adjustment.user }}</td>
               <td class="reorder__note">{{ adjustment.note || '—' }}</td>
             </tr>

@@ -60,6 +60,8 @@ export class NotificationsComponent {
       : 'Try another category or mark alerts as read.'
   );
 
+  constructor() { void this.store.load(); }
+
   setFilter(filter: InboxFilter): void {
     this.filter.set(filter);
   }

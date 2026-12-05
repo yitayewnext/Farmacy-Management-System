@@ -1,0 +1,31 @@
+<section>
+  <header><h1>Import pharmacy data</h1></header>
+  <div class="inv-field">
+    <label for="import-kind">Data type</label>
+    <select id="import-kind" [ngModel]="kind()" [disabled]="busy()" (ngModelChange)="choose($event)">
+      <option value="">Choose a data type</option>
+      @for (option of kinds(); track option) { <option [value]="option">{{ name(option) }}</option> }
+    </select>
+  </div>
+  @if (kind()) {
+    <app-button variant="outline" [disabled]="busy()" (click)="download()">Download CSV template</app-button>
+    <label for="import-input">CSV file</label>
+    <input id="import-input" type="file" accept=".csv,text/csv" [disabled]="busy()" (change)="inspect($event)" />
+    @if (kind() === 'patients') { <p>Use a vertical bar between allergies or conditions.</p> }
+  }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (rows().length) {
+    <p role="status">{{ ready() }} of {{ rows().length }} records ready</p>
+    <div class="inv-table-wrap">
+      <table>
+        <thead><tr><th scope="col">Record</th><th scope="col">Identifier</th><th scope="col">Status</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          @for (row of rows(); track row.number) {
+            <tr><td>{{ row.number }}</td><td>{{ row.label }}</td><td>{{ row.status }}</td><td>{{ row.message }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-button [disabled]="!ready() || busy()" (click)="upload()">Import ready rows</app-button>
+  }
+</section>

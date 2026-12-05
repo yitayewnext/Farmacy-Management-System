@@ -13,6 +13,8 @@ public sealed class Medicine : AuditableEntity
     public string Barcode { get; set; } = string.Empty;
     public int ReorderMin { get; set; }
     public int ReorderMax { get; set; }
+    public int UnitsPerPack { get; set; } = 1;
+    public int PacksPerBox { get; set; } = 1;
     public decimal UnitPrice { get; set; }
     public decimal CostPrice { get; set; }
     public Guid? PreferredSupplierId { get; set; }

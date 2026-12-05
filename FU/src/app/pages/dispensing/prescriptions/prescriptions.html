@@ -317,6 +317,12 @@
     }
 
     <div class="inv-drawer-actions">
+      @if (rx.attachmentId; as id) {
+        <app-button variant="outline" (click)="store.downloadPrescription(id)">Download prescription</app-button>
+      }
+      @if (!rx.verifiedAt && (rx.status === "pending" || rx.status === "partial")) {
+        <app-button variant="outline" [disabled]="store.busy()" (click)="verify(rx)">Verify prescription</app-button>
+      }
       @if (rx.status === 'pending' || rx.status === 'partial') {
         <app-button size="md" [disabled]="!store.canDispense(rx)" (click)="openDispense(rx)">
           Dispense
@@ -412,14 +418,9 @@
       </div>
     }
 
-    <div class="inv-field">
-      <label for="disp-pharmacist">Dispensing pharmacist<span class="inv-field__required">*</span></label>
-      <select id="disp-pharmacist" name="pharmacist" [(ngModel)]="pharmacist">
-        @for (person of pharmacists; track person) {
-          <option [value]="person">{{ person }}</option>
-        }
-      </select>
-    </div>
+    <p>Dispensing pharmacist {{ store.pharmacist() }}</p>
+    <p class="inv-field__hint">Review the patient profile and consult your drug interaction reference before release.</p>
+    @if (store.error()) { <p role="alert">{{ store.error() }}</p> }
 
     @if (controlledCount(rx) > 0) {
       <p class="disp-secure">
@@ -437,7 +438,7 @@
       <app-button
         size="md"
         type="button"
-        [disabled]="!store.canDispense(rx)"
+        [disabled]="!safetyChecked || !store.canDispense(rx) || store.busy()"
         (click)="confirmDispense()"
       >
         Dispense &amp; record
@@ -456,6 +457,7 @@
   (closed)="closeLog()"
 >
   <form (ngSubmit)="savePrescription()" novalidate>
+    @if (store.error()) { <p role="alert">{{ store.error() }}</p> }
     @if (newSubmitted && !draftValid) {
       <div class="inv-form-error" role="alert">
         <span>
@@ -485,6 +487,15 @@
         </select>
       </div>
       <div class="inv-field">
+        <app-button variant="outline" type="button" (click)="showPrescriberForm = !showPrescriberForm">Add prescriber</app-button>
+      </div>
+      @if (showPrescriberForm) {
+        <div class="inv-field"><label for="doctor-name">Prescriber name</label><input id="doctor-name" name="doctorName" [(ngModel)]="prescriber.name" /></div>
+        <div class="inv-field"><label for="doctor-specialty">Specialty</label><input id="doctor-specialty" name="doctorSpecialty" [(ngModel)]="prescriber.specialty" /></div>
+        <div class="inv-field"><label for="doctor-licence">Prescriber licence</label><input id="doctor-licence" name="doctorLicence" [(ngModel)]="prescriber.licence" /></div>
+        <app-button type="button" [disabled]="store.busy() || !prescriber.name.trim() || !prescriber.specialty.trim()" (click)="savePrescriber()">Save prescriber</app-button>
+      }
+      <div class="inv-field">
         <label for="rx-issued">Issued date</label>
         <input
           id="rx-issued"
@@ -508,7 +519,7 @@
           (change)="onFile($event)"
         />
         <p class="inv-field__hint">
-          {{ uploadName ? uploadName + ' attached' : 'Optional — the file name is stored with the log.' }}
+          {{ uploadName ? uploadName + ' attached' : 'Optional, upload an image or PDF.' }}
         </p>
       </div>
       <div class="inv-field inv-field--full">
@@ -522,100 +533,6 @@
       </div>
     </div>
 
-    @if (draftWarnings.length > 0) {
-      <ul class="disp-warnings">
-        @for (warning of draftWarnings; track warning.title) {
-          <li class="disp-warning" [class.disp-warning--danger]="warning.level === 'danger'">
-            <svg lucideAlertTriangle [size]="15" [strokeWidth]="2" aria-hidden="true"></svg>
-            <div>
-              <strong>{{ warning.title }}</strong>
-              <span>{{ warning.detail }}</span>
-            </div>
-          </li>
-        }
-      </ul>
-    }
-
-    <section class="inv-section">
-      <div class="inv-section__head">
-        <h3>Prescribed items</h3>
-        <button type="button" class="inv-link-btn" (click)="addLine()">Add item</button>
-      </div>
-
-      @if (draft.lines.length > 0) {
-        <div class="disp-lines">
-          @for (line of draft.lines; track $index) {
-            <div class="disp-line">
-              <div class="disp-line__top">
-                <select
-                  [id]="'rx-line-med-' + $index"
-                  [name]="'rxLineMed' + $index"
-                  [attr.aria-label]="'Medicine for item ' + ($index + 1)"
-                  [(ngModel)]="line.medicineId"
-                >
-                  <option value="">Select medicine…</option>
-                  @for (medicine of store.inventory.medicines(); track medicine.id) {
-                    <option [value]="medicine.id">
-                      {{ medicine.brand }} · {{ medicine.generic }} {{ medicine.strength }}
-                    </option>
-                  }
-                </select>
-                <button
-                  type="button"
-                  class="disp-line__remove"
-                  [attr.aria-label]="'Remove item ' + ($index + 1)"
-                  (click)="removeLine($index)"
-                >
-                  <svg lucideX [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
-                </button>
-              </div>
-              <div class="disp-line__grid">
-                <div class="inv-field">
-                  <label [for]="'rx-line-qty-' + $index">Qty</label>
-                  <input
-                    [id]="'rx-line-qty-' + $index"
-                    [name]="'rxLineQty' + $index"
-                    type="number"
-                    min="1"
-                    step="1"
-                    [(ngModel)]="line.qty"
-                  />
-                </div>
-                <div class="inv-field">
-                  <label [for]="'rx-line-dose-' + $index">Dose instruction</label>
-                  <input
-                    [id]="'rx-line-dose-' + $index"
-                    [name]="'rxLineDose' + $index"
-                    placeholder="1 tablet twice daily · 10 days"
-                    [(ngModel)]="line.instruction"
-                  />
-                </div>
-              </div>
-              @if (line.medicineId && store.isControlled(line.medicineId)) {
-                <p class="disp-line__secure">
-                  <svg lucideShieldAlert [size]="12" [strokeWidth]="2.2" aria-hidden="true"></svg>
-                  {{ store.controlledSchedule(line.medicineId) }} · logged in the controlled register on dispensing
-                </p>
-              }
-            </div>
-          }
-        </div>
-
-        <p class="disp-total">
-          {{ draft.lines.length }} item{{ draft.lines.length === 1 ? '' : 's' }} · estimated
-          <strong>{{ formatMoney(draftTotal) }}</strong>
-          @if (draftControlled > 0) {
-            <span class="disp-total__secure">{{ draftControlled }} controlled</span>
-          }
-        </p>
-      } @else {
-        <div class="inv-empty">
-          <svg lucideFileText [size]="24" [strokeWidth]="1.6" aria-hidden="true"></svg>
-          <strong>No items on this prescription</strong>
-          <span>Add the prescribed medicines with quantity and dose instructions.</span>
-        </div>
-      }
-    </section>
 
     <div class="inv-drawer-actions">
       <app-button size="md" type="submit">Log prescription</app-button>

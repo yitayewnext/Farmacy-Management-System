@@ -1,5 +1,7 @@
 using FFS.Implementation.Interfaces;
 using FFS.Implementation.Interfaces.Common;
+using FFS.Implementation.Interfaces.Billing;
+using FFS.Infrastructure.Models.Billing;
 using FFS.Implementation.Interfaces.Core;
 using FFS.Implementation.Interfaces.Dispensing;
 using FFS.Implementation.Interfaces.Inventory;
@@ -21,10 +23,12 @@ public sealed class DispensingService(
     IPatientRepository patientStore,
     IPrescriptionRepository prescriptionStore,
     IDispenseRepository dispenseStore,
+    IInvoiceRepository invoiceStore,
     IDispenseLineQuery dispenseLines,
     IDispenseReturnRepository returnStore,
     IControlledRegisterRepository controlledStore,
     IDispensingQuery dispensing,
+    DrugInteractionCatalog interactionCatalog,
     IMedicineRepository medicineStore,
     IBatchRepository batchStore,
     IBranchRepository branchStore,
@@ -375,6 +379,8 @@ public sealed class DispensingService(
             });
         }
 
+        warnings.AddRange(interactionCatalog.Check(prescription.Lines
+            .Where(line => line.Medicine is not null).Select(line => line.Medicine!.Sku)));
         return warnings;
     }
 
@@ -438,6 +444,10 @@ public sealed class DispensingService(
         }
 
         prescription.EnsureDispensable();
+        if (prescription.VerifiedAt is null)
+        {
+            throw new BusinessRuleAppException("Verify the prescription before dispensing.");
+        }
 
         if (request.Lines.Count == 0)
         {
@@ -514,6 +524,35 @@ public sealed class DispensingService(
         prescription.ApplyDispense(requests);
 
         dispenseStore.Add(dispense);
+
+        var invoice = new Invoice
+        {
+            Number = await numbers.NextAsync(DocumentDefaults.Invoice, cancellationToken),
+            BranchId = dispense.BranchId,
+            DispenseId = dispense.Id,
+            CustomerName = prescription.Patient.Name,
+            IssuedAt = clock.Today,
+            DueAt = clock.Today,
+            Subtotal = dispense.Subtotal,
+            TaxRate = dispense.TaxRate,
+            Tax = dispense.Tax,
+            PatientDue = dispense.Total,
+            Note = $"Prescription {prescription.Number}"
+        };
+        foreach (var group in dispense.Lines.GroupBy(line => new { line.MedicineId, line.UnitPrice }))
+        {
+            invoice.Lines.Add(new InvoiceLine
+            {
+                MedicineId = group.Key.MedicineId,
+                Quantity = group.Sum(line => line.Quantity),
+                UnitPrice = group.Key.UnitPrice,
+                LineTotal = group.Sum(line => line.LineTotal)
+            });
+        }
+        invoiceStore.Add(invoice);
+        audit.Write("Invoice issued from dispensing", "Invoice", invoice.Id.ToString(),
+            $"Invoice {invoice.Number} created from dispense {dispense.Number}.",
+            AuditCategories.Finance, reference: invoice.Number);
 
         var stockBefore = await batchStore.OnHandByMedicineAsync(
             prescription.BranchId,
@@ -1034,6 +1073,8 @@ public sealed class DispensingService(
         Id = dispense.Id,
         Number = dispense.Number,
         ReceiptNumber = dispense.ReceiptNumber,
+        InvoiceId = dispense.Invoice?.Id,
+        InvoiceNumber = dispense.Invoice?.Number,
         PrescriptionId = dispense.PrescriptionId,
         PrescriptionNumber = dispense.Prescription?.Number ?? string.Empty,
         PatientId = dispense.PatientId,
