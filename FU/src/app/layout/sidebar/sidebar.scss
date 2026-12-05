@@ -158,14 +158,6 @@ app-brand {
   cursor: pointer;
 }
 
-.sidebar__user img {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
 .sidebar__user-details {
   display: flex;
   flex-direction: column;

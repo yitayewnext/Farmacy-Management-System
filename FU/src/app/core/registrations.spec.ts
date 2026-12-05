@@ -126,7 +126,7 @@ describe('RegistrationStore', () => {
     expect(store.error()).toBe('You do not have permission to review requests.');
   });
 
-  it('approves a request and replaces the row with the server copy', async () => {
+  it('approves without a password and replaces the row with the server copy', async () => {
     store.load();
     http.expectOne((req) => req.url === `${API}/auth/registrations`).flush(
       envelope(page([registration()]))
@@ -137,7 +137,6 @@ describe('RegistrationStore', () => {
         approve: true,
         roleCode: 'DispensingPharmacist',
         branchId: 'branch-bole',
-        temporaryPassword: 'Welcome#2026',
         reason: null
       })
     );
@@ -148,7 +147,6 @@ describe('RegistrationStore', () => {
       approve: true,
       roleCode: 'DispensingPharmacist',
       branchId: 'branch-bole',
-      temporaryPassword: 'Welcome#2026',
       reason: null
     });
 

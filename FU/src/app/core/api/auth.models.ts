@@ -99,6 +99,5 @@ export interface RegistrationDecisionRequest {
   approve: boolean;
   roleCode?: string | null;
   branchId?: string | null;
-  temporaryPassword?: string | null;
   reason?: string | null;
 }

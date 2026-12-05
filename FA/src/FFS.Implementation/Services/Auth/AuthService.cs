@@ -522,6 +522,7 @@ public sealed class AuthService(
         {
             registration.Status = "Rejected";
             registration.Reason = request.Reason?.Trim() ?? string.Empty;
+            registration.PasswordHash = string.Empty;
             audit.Write("Registration rejected", "RegistrationRequest", registration.Id.ToString(),
                 registration.Reason, AuditCategories.Staff, AuditSeverities.Warning);
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -551,11 +552,10 @@ public sealed class AuthService(
                 "The selected branch was not found.");
         }
 
-        if (!PasswordPolicy.IsAcceptable(request.TemporaryPassword))
+        if (string.IsNullOrWhiteSpace(registration.PasswordHash))
         {
-            throw new ValidationAppException(
-                [new ApiError("temporaryPassword", "Use at least 8 characters.")],
-                "Set a temporary password of at least 8 characters.");
+            throw new ConflictAppException(
+                "This request has no saved password. Reject it and ask the applicant to sign up again.");
         }
 
         var user = new AppUser
@@ -568,7 +568,7 @@ public sealed class AuthService(
             BranchId = branchId,
             Status = StaffStatuses.Active,
             StartedAt = clock.Today,
-            PasswordHash = passwordHasher.Hash(request.TemporaryPassword!),
+            PasswordHash = registration.PasswordHash,
             PasswordChangedAt = clock.Today
         };
 
@@ -576,6 +576,7 @@ public sealed class AuthService(
         registration.Status = "Approved";
         registration.CreatedUserId = user.Id;
         registration.Reason = request.Reason?.Trim() ?? string.Empty;
+        registration.PasswordHash = string.Empty;
 
         audit.Write("Registration approved", "User", user.Id.ToString(),
             $"{user.Name} was added as {roleCode}.", AuditCategories.Staff, AuditSeverities.Info);

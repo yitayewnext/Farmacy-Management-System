@@ -44,7 +44,6 @@ export class AdminLayoutComponent implements OnDestroy {
   private readonly sidebar = viewChild(SidebarComponent, { read: ElementRef });
   private readonly shellContent = viewChild<ElementRef<HTMLElement>>('shellContent');
 
-  readonly user = this.settings.profile;
   readonly navOpen = signal(false);
 
   private readonly handle: DrawerHandle = {

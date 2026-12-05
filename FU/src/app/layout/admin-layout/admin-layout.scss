@@ -114,33 +114,10 @@
   line-height: 1;
 }
 
-.shell__avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex: 0 0 40px;
-}
-
 .shell__content {
   flex: 1;
   min-width: 0;
   padding-top: 16px;
-}
-
-.shell__demo-note {
-  margin-bottom: 14px;
-  padding: 8px 14px;
-  border: 1px solid #f0dfc0;
-  border-radius: 12px;
-  background: #fff8ea;
-  color: var(--primary-ink);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.shell__demo-note strong {
-  font-weight: 700;
 }
 
 @media (max-width: 860px) {

@@ -19,7 +19,6 @@ export interface UserProfile {
   role: string;
   email: string;
   phone: string;
-  avatar: string;
   joinedOn: string;
   lastSignIn: string;
   location: string;
@@ -135,7 +134,6 @@ export class SettingsStore {
       role: user?.roleName ?? '',
       email: user?.email ?? '',
       phone: user?.phone ?? '',
-      avatar: '/images/avatar.jpg',
       joinedOn: user?.startedAt ?? '',
       lastSignIn: user?.lastActiveAt ?? '',
       location: user?.branchName ?? ''

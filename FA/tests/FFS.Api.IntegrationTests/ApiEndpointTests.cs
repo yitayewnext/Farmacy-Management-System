@@ -94,6 +94,49 @@ public sealed class ApiEndpointTests : IClassFixture<FFSApiFactory>
     }
 
     [Fact]
+    public async Task Approved_registrations_sign_in_with_the_signup_password()
+    {
+        using var admin = await AdminAsync();
+        using var staff = await StaffAsync();
+        using var applicant = _factory.CreateClient();
+        var email = $"applicant-{Guid.NewGuid():N}@ffs.test";
+        const string password = "SignupOnly@2026";
+
+        using var submitted = await applicant.PostAsJsonAsync("/api/v1/auth/registrations", new
+        {
+            fullName = "Test Applicant",
+            email,
+            password
+        });
+        submitted.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var registration = await ReadEnvelopeAsync(submitted);
+        var id = registration.RootElement.GetProperty("data").GetProperty("id").GetGuid();
+
+        var credentials = new { email, password };
+        using var pendingLogin = await applicant.PostAsJsonAsync("/api/v1/auth/login", credentials);
+        pendingLogin.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var path = $"/api/v1/auth/registrations/{id}/decision";
+        var decision = new { approve = true, roleCode = "DispensingPharmacist", branchId = _factory.AdminBranchId };
+        using var forbidden = await staff.PostAsJsonAsync(path, decision);
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var approved = await admin.PostAsJsonAsync(path, decision);
+        approved.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var approval = await ReadEnvelopeAsync(approved);
+        var approvedRequest = approval.RootElement.GetProperty("data");
+        approvedRequest.GetProperty("status").GetString().Should().Be("Approved");
+        approvedRequest.TryGetProperty("passwordHash", out _).Should().BeFalse();
+
+        using var signedIn = await applicant.PostAsJsonAsync("/api/v1/auth/login", credentials);
+        signedIn.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var login = await ReadEnvelopeAsync(signedIn);
+        var user = login.RootElement.GetProperty("data").GetProperty("session").GetProperty("user");
+        user.GetProperty("email").GetString().Should().Be(email);
+        user.GetProperty("branchId").GetGuid().Should().Be(_factory.AdminBranchId);
+    }
+
+    [Fact]
     public async Task Cashier_cannot_request_shift_history_for_another_branch()
     {
         using var admin = await AdminAsync();

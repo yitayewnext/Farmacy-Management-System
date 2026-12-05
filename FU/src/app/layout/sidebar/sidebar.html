@@ -176,7 +176,6 @@
       [attr.aria-expanded]="menuOpen()"
       (click)="toggleMenu()"
     >
-      <img [src]="user().avatar" [alt]="member()?.name ?? user().name" />
       <span class="sidebar__user-details">
         <span class="sidebar__user-row">
           <strong>{{ member()?.name ?? user().name }}</strong>

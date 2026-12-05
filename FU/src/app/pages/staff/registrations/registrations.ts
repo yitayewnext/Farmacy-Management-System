@@ -66,7 +66,6 @@ export class StaffRegistrationsComponent {
 
   roleCode: RoleCode = 'DispensingPharmacist';
   branchId = '';
-  temporaryPassword = '';
   reason = '';
 
   constructor() {
@@ -111,13 +110,13 @@ export class StaffRegistrationsComponent {
 
   readonly canApprove = computed(() => this.selected()?.status === 'Pending');
 
-  readonly branchRequired = computed(() => this.roleCode !== 'SuperAdmin');
+  branchRequired(): boolean {
+    return this.roleCode !== 'SuperAdmin';
+  }
 
-  readonly passwordValid = computed(() => this.temporaryPassword.length >= 8);
-
-  readonly approveValid = computed(
-    () => this.passwordValid() && (!this.branchRequired() || !!this.branchId)
-  );
+  approveValid(): boolean {
+    return !this.branchRequired() || !!this.branchId;
+  }
 
   setQuery(value: string): void {
     this.query.set(value);
@@ -164,30 +163,24 @@ export class StaffRegistrationsComponent {
 
   confirm(): void {
     const item = this.selected();
-    if (!item || this.submitting()) return;
+    if (!item || item.status !== 'Pending' || this.submitting()) return;
 
     this.decisionError.set('');
+    const approve = this.mode() === 'approve';
+    const roleCode = this.roleCode;
 
-    if (this.mode() === 'approve') {
-      if (!this.passwordValid()) {
-        this.decisionError.set('Set a temporary password of at least 8 characters.');
-        return;
-      }
-      if (this.branchRequired() && !this.branchId) {
-        this.decisionError.set('Choose a branch for this staff member.');
-        return;
-      }
+    if (approve && !this.approveValid()) {
+      this.decisionError.set('Choose a branch for this staff member.');
+      return;
     }
 
     this.submitting.set(true);
-    const approve = this.mode() === 'approve';
 
     this.store
       .decide(item.id, {
         approve,
-        roleCode: approve ? this.roleCode : null,
+        roleCode: approve ? roleCode : null,
         branchId: approve && this.branchRequired() ? this.branchId : null,
-        temporaryPassword: approve ? this.temporaryPassword : null,
         reason: this.reason.trim() || null
       })
       .subscribe((result) => {
@@ -200,7 +193,7 @@ export class StaffRegistrationsComponent {
 
         this.notice.set(
           approve
-            ? `${result.registration.fullName} was added as ${roleLabel(this.roleCode)}. Share the temporary password — they can change it after signing in.`
+            ? `${result.registration.fullName} was added as ${roleLabel(roleCode)} and can sign in with their signup password.`
             : `${result.registration.fullName}'s request was rejected.`
         );
         this.close();
@@ -229,14 +222,12 @@ export class StaffRegistrationsComponent {
     this.mode.set(mode);
     this.decisionError.set('');
     this.reason = '';
-    this.temporaryPassword = '';
     this.roleCode = 'DispensingPharmacist';
     this.branchId = this.store.assignableBranches()[0]?.id ?? '';
   }
 
   private resetDraft(): void {
     this.reason = '';
-    this.temporaryPassword = '';
     this.roleCode = 'DispensingPharmacist';
     this.branchId = '';
   }

@@ -128,7 +128,6 @@ public sealed class RegistrationDecisionRequest
     public bool Approve { get; set; }
     public string? RoleCode { get; set; }
     public Guid? BranchId { get; set; }
-    public string? TemporaryPassword { get; set; }
     public string? Reason { get; set; }
 }
 

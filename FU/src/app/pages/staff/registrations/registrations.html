@@ -243,28 +243,7 @@
             </label>
           </section>
 
-          <section class="inv-section">
-            <div class="inv-section__head"><h3>Temporary password</h3></div>
-            <p class="reg-note">
-              The applicant signs in with this password. Ask them to change it from Settings
-              after their first sign-in.
-            </p>
-
-            <label class="reg-field">
-              <span>Temporary password <em>*</em></span>
-              <input
-                class="reg-input"
-                type="text"
-                name="temporaryPassword"
-                autocomplete="new-password"
-                placeholder="At least 8 characters"
-                [(ngModel)]="temporaryPassword"
-              />
-            </label>
-            @if (temporaryPassword && !passwordValid()) {
-              <p class="reg-field__error">Use at least 8 characters.</p>
-            }
-          </section>
+          <p class="reg-note">The applicant can sign in with their signup password after approval.</p>
         }
 
         <section class="inv-section">

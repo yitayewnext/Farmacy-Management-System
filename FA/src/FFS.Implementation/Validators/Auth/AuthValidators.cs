@@ -95,13 +95,6 @@ public sealed class RegistrationDecisionRequestValidator : AbstractValidator<Reg
     public RegistrationDecisionRequestValidator()
     {
         RuleFor(x => x.Reason).MaximumLength(1000);
-        When(x => x.Approve, () =>
-        {
-            RuleFor(x => x.RoleCode).NotEmpty();
-            RuleFor(x => x.TemporaryPassword)
-                .NotEmpty()
-                .MinimumLength(PasswordPolicy.MinimumLength)
-                .WithMessage($"Use at least {PasswordPolicy.MinimumLength} characters.");
-        });
+        RuleFor(x => x.RoleCode).NotEmpty().When(x => x.Approve);
     }
 }

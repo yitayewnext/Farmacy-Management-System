@@ -39,15 +39,9 @@
             <svg lucideBell [size]="18" [strokeWidth]="2" aria-hidden="true"></svg>
           </a>
         }
-        <img class="shell__avatar" [src]="user().avatar" [alt]="user().name" />
       </header>
 
       <main #shellContent class="shell__content" tabindex="-1">
-        <p class="shell__demo-note" role="note">
-          <strong>Demo build:</strong> inventory, billing, dispensing, procurement and staff
-          records reset when you refresh. Saved on this device: organization settings, audit log,
-          day closes and notification reads.
-        </p>
         <router-outlet />
       </main>
     </div>
