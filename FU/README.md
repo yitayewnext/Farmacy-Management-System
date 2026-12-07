@@ -2,6 +2,8 @@
 
 The Angular administration app runs on port 1644. Its development proxy forwards API calls to the .NET backend on port 1645.
 
+Set `Support__Email`, `Support__Phone`, and `Support__Hours` on the API to publish operations desk contact details in Settings. With Docker Compose, use `SUPPORT_EMAIL`, `SUPPORT_PHONE`, and `SUPPORT_HOURS` in `.env`. When no contact details are configured, Settings directs users to their workspace administrator.
+
 ## Start locally
 
 1. Start SQL Server and configure the API connection. See [the environment guide](../FA/docs/ENVIRONMENT.md).

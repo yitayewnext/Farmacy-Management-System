@@ -8,6 +8,49 @@ namespace FFS.Implementation.Services.Platform;
 
 public sealed class NotificationFeedQuery(FFSDbContext db) : INotificationFeedQuery
 {
+    public async Task<IReadOnlyList<TransferSignal>> OpenTransfersAsync(
+        Guid? branchId, CancellationToken cancellationToken = default)
+    {
+        var transfers = db.StockTransfers.AsNoTracking().Where(x =>
+            x.Status == TransferStatuses.Requested ||
+            x.Status == TransferStatuses.Approved ||
+            x.Status == TransferStatuses.InTransit);
+        if (branchId is { } scope)
+        {
+            transfers = transfers.Where(x => x.FromBranchId == scope || x.ToBranchId == scope);
+        }
+
+        return await (from transfer in transfers
+                      join origin in db.Branches on transfer.FromBranchId equals origin.Id
+                      join destination in db.Branches on transfer.ToBranchId equals destination.Id
+                      select new TransferSignal(transfer.Id, transfer.Number, transfer.Status, origin.Name, destination.Name))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<SalesDigestSignal> SalesDigestAsync(
+        Guid? branchId, DateOnly start, DateOnly end, CancellationToken cancellationToken = default)
+    {
+        var invoices = db.Invoices.AsNoTracking().Where(x =>
+            x.VoidedAt == null && x.IssuedAt >= start && x.IssuedAt < end);
+        if (branchId is { } scope)
+        {
+            invoices = invoices.Where(x => x.BranchId == scope);
+        }
+
+        var totals = await (from line in db.InvoiceLines
+                            join invoice in invoices on line.InvoiceId equals invoice.Id
+                            select line)
+            .GroupBy(_ => 1)
+            .Select(lines => new
+            {
+                Units = lines.Sum(x => (long)x.Quantity),
+                GrossMargin = lines.Sum(x => x.LineTotal - x.Quantity * x.Medicine.CostPrice)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        var dispenses = await invoices.CountAsync(x => x.DispenseId != null, cancellationToken);
+        return new SalesDigestSignal(totals?.Units ?? 0L, totals?.GrossMargin ?? 0m, dispenses);
+    }
+
     public async Task<IReadOnlyList<LowStockSignal>> LowStockAsync(
         Guid? branchId,
         CancellationToken cancellationToken = default)

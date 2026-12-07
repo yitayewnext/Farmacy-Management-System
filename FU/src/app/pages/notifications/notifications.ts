@@ -5,7 +5,9 @@ import {
   LucideCalendarClock,
   LucideClipboardList,
   LucideFileScan,
-  LucidePackageSearch
+  LucidePackageSearch,
+  LucideTruck,
+  LucideChartColumn
 } from '@lucide/angular';
 import { BadgeComponent } from '../../shared/components/badge/badge';
 import { ButtonComponent } from '../../shared/components/button/button';
@@ -29,7 +31,9 @@ type InboxFilter = 'all' | 'unread' | NotificationKind;
     LucideCalendarClock,
     LucideClipboardList,
     LucideFileScan,
-    LucidePackageSearch
+    LucidePackageSearch,
+    LucideTruck,
+    LucideChartColumn
   ],
   templateUrl: './notifications.html',
   styleUrl: './notifications.scss'
@@ -56,7 +60,7 @@ export class NotificationsComponent {
 
   readonly emptyHint = computed(() =>
     this.filter() === 'all'
-      ? 'Low stock, expiry, claim and requisition alerts will appear here.'
+      ? 'Alerts enabled in notification settings will appear here.'
       : 'Try another category or mark alerts as read.'
   );
 

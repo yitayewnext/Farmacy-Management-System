@@ -8,6 +8,9 @@ services:
       # Only use startup migrations with the new, empty FFS database.
       Database__ApplyMigrationsOnStartup: "true"
       Storage__RootPath: /app/App_Data/uploads
+      Support__Email: ${SUPPORT_EMAIL:-}
+      Support__Phone: ${SUPPORT_PHONE:-}
+      Support__Hours: ${SUPPORT_HOURS:-}
     ports:
       - "1645:8080"
     volumes:

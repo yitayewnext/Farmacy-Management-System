@@ -212,6 +212,13 @@ public sealed class OrganizationSettingsDto
     public DateTimeOffset? LastBackupAt { get; init; }
 }
 
+public sealed class SupportContactDto
+{
+    public string Phone { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Hours { get; set; } = string.Empty;
+}
+
 public sealed class NotificationPreferencesDto
 {
     public bool LowStock { get; init; }

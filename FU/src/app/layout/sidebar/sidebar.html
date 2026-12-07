@@ -7,7 +7,7 @@
 
   <app-brand />
 
-  <nav class="sidebar__nav" (click)="linkActivated.emit()">
+  <nav class="sidebar__nav" (click)="linkActivated.emit('main')">
     @if (can('home')) {
       <a
         routerLink="/home"
@@ -139,7 +139,7 @@
           <path d="M19.14 12.94a7.5 7.5 0 0 0 0-1.88l2.03-1.58-2-3.46-2.39.96a7.5 7.5 0 0 0-1.63-.94L14.79 3h-4l-.36 2.54a7.5 7.5 0 0 0-1.63.94l-2.39-.96-2 3.46 2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58 2 3.46 2.39-.96a7.5 7.5 0 0 0 1.63-.94l.36 2.54h4l.36-2.54a7.5 7.5 0 0 0 1.63-.94l2.39.96 2-3.46-2.03-1.58Z" />
           <circle class="sidebar__icon-cutout" cx="12" cy="12" r="3" />
         </svg>
-        Setting
+        Settings
       </a>
     }
   </nav>
@@ -150,39 +150,53 @@
         type="button"
         class="sidebar__backdrop"
         aria-label="Close user menu"
+        tabindex="-1"
         (click)="closeMenu()"
       ></button>
-      <div class="sidebar__menu" role="menu">
-        <div class="sidebar__menu-head">
-          <strong>{{ member()?.name ?? user().name }}</strong>
-          <small>{{ member()?.email ?? user().email }}</small>
-        </div>
-        <button
-          type="button"
+      <div id="workspace-account-menu" class="sidebar__menu" role="menu" aria-label="Account" (keydown)="onMenuKeydown($event)">
+        <a
+          #accountItem
           class="sidebar__menu-item"
           role="menuitem"
-          (click)="logout()"
+          tabindex="-1"
+          routerLink="/setting"
+          [queryParams]="{ panel: 'account' }"
+          (click)="openAccountSettings()"
         >
-          <svg lucideLogOut [size]="15"></svg>
+          <svg lucideUserRound [size]="16" aria-hidden="true"></svg>
+          Account settings
+        </a>
+        <button
+          #accountItem
+          type="button"
+          class="sidebar__menu-item sidebar__menu-item--danger"
+          role="menuitem"
+          tabindex="-1"
+          (click)="requestSignOut()"
+        >
+          <svg lucideLogOut [size]="16" aria-hidden="true"></svg>
           Sign out
         </button>
       </div>
     }
 
     <button
+      #accountButton
       type="button"
       class="sidebar__user"
       aria-haspopup="menu"
       [attr.aria-expanded]="menuOpen()"
+      [attr.aria-controls]="menuOpen() ? 'workspace-account-menu' : null"
       (click)="toggleMenu()"
+      (keydown.arrowdown)="openMenu($event)"
+      (keydown.arrowup)="openMenu($event, true)"
     >
+      <span class="sidebar__avatar" aria-hidden="true">{{ member()?.initials || user().firstName.slice(0, 1).toUpperCase() }}</span>
       <span class="sidebar__user-details">
-        <span class="sidebar__user-row">
-          <strong>{{ member()?.name ?? user().name }}</strong>
-          <svg lucideChevronDown [size]="13" class="sidebar__user-chevron"></svg>
-        </span>
+        <strong>{{ member()?.name ?? user().name }}</strong>
         <small>{{ member()?.roleName ?? user().role }}</small>
       </span>
+      <svg lucideChevronDown [size]="16" class="sidebar__user-chevron" aria-hidden="true"></svg>
     </button>
   </div>
 </aside>

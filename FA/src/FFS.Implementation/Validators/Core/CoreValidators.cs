@@ -134,15 +134,15 @@ public sealed class UpdateFinanceRequestValidator : AbstractValidator<UpdateFina
     public UpdateFinanceRequestValidator()
     {
         RuleFor(x => x.VatRate).InclusiveBetween(0m, 100m);
-        RuleFor(x => x.Currency).MaximumLength(12);
+        RuleFor(x => x.Currency).MaximumLength(10);
         RuleFor(x => x.Rounding)
             .NotEmpty()
             .Must(RoundingModes.IsValid)
             .WithMessage("Choose a supported rounding mode.");
         RuleFor(x => x.InvoicePrefix).NotEmpty().MaximumLength(20);
-        RuleFor(x => x.InvoiceNext).GreaterThanOrEqualTo(1);
+        RuleFor(x => x.InvoiceNext).InclusiveBetween(1, int.MaxValue - 1);
         RuleFor(x => x.ReceiptPrefix).NotEmpty().MaximumLength(20);
-        RuleFor(x => x.ReceiptNext).GreaterThanOrEqualTo(1);
+        RuleFor(x => x.ReceiptNext).InclusiveBetween(1, int.MaxValue - 1);
         RuleFor(x => x.ReceiptFooter).MaximumLength(500);
     }
 }

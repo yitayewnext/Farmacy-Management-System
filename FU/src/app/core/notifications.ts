@@ -3,7 +3,7 @@ import { ApiClient } from './api/api-client';
 import type { NotificationActionResult, NotificationInboxDto } from './api/generated.models';
 import { workspaceData } from './api/workspace-data';
 
-export type NotificationKind = 'low-stock' | 'expiry' | 'claim' | 'requisition';
+export type NotificationKind = 'low-stock' | 'expiry' | 'claim' | 'requisition' | 'transfer' | 'summary';
 
 export type NotificationSeverity = 'danger' | 'warning' | 'info';
 
@@ -21,14 +21,18 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   'low-stock',
   'expiry',
   'claim',
-  'requisition'
+  'requisition',
+  'transfer',
+  'summary'
 ];
 
 export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   'low-stock': 'Low stock',
   expiry: 'Expiry',
   claim: 'Claims',
-  requisition: 'Requisitions'
+  requisition: 'Requisitions',
+  transfer: 'Transfers',
+  summary: 'Summaries'
 };
 
 
@@ -36,7 +40,10 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
 export class NotificationStore {
   private readonly api = inject(ApiClient);
   private readonly state = workspaceData<NotificationInboxDto>({
-    items: [], counts: { lowStock: 0, expiry: 0, claim: 0, requisition: 0 }, total: 0, unread: 0
+    items: [],
+    counts: { lowStock: 0, expiry: 0, claim: 0, requisition: 0, transfer: 0, summary: 0 },
+    total: 0,
+    unread: 0
   });
 
   readonly loading = this.state.loading;
@@ -48,12 +55,17 @@ export class NotificationStore {
   readonly total = computed(() => this.state.data().total);
   readonly unreadCount = computed(() => this.state.data().unread);
   readonly counts = computed<Record<NotificationKind, number>>(() => {
-    const { lowStock, ...counts } = this.state.data().counts;
-    return { 'low-stock': lowStock, ...counts };
+    const { lowStock, expiry, claim, requisition, transfer, summary } = this.state.data().counts;
+    return { 'low-stock': lowStock, expiry, claim, requisition, transfer: transfer ?? 0, summary: summary ?? 0 };
   });
 
   load(): Promise<void> {
     return this.state.load(() => this.api.get<NotificationInboxDto>('notifications'), 'Could not load notifications.');
+  }
+
+  async refresh(): Promise<void> {
+    if (this.loading()) await this.load();
+    await this.load();
   }
 
   isRead(id: string): boolean {

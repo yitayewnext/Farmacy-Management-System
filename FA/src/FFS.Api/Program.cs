@@ -4,6 +4,7 @@ using FFS.Api.Middleware;
 using FFS.Api.OpenApi;
 using FFS.Api.Services;
 using FFS.Implementation;
+using FFS.Implementation.DTOs.Core;
 using FFS.Implementation.Services.Dispensing;
 using FFS.Infrastructure;
 using FFS.Infrastructure.DataContexts;
@@ -32,6 +33,7 @@ builder.Services.AddSingleton<ICurrentUserService, HttpContextCurrentUserService
 
 builder.Services.AddFFSInfrastructure(builder.Configuration);
 builder.Services.AddFFSApplication();
+builder.Services.Configure<SupportContactDto>(builder.Configuration.GetSection("Support"));
 builder.Services.AddSingleton(new DrugInteractionCatalog(builder.Configuration["DrugInteractions:CatalogPath"]));
 builder.Services.AddFFSSecurity(builder.Configuration);
 var protection = builder.Services.AddDataProtection().SetApplicationName("FFS");

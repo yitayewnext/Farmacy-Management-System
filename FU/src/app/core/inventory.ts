@@ -210,13 +210,17 @@ export function formatMoney(value: number): string {
   return `Br ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value)}`;
 }
 
-export function formatPrice(value: number): string {
-  return `Br ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)}`;
+export function formatPrice(value: number, currency = 'Br'): string {
+  return `${currency} ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)}`;
 }
 
-export function formatDate(iso: string): string {
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
   const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
   const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() + 1 !== month || date.getDate() !== day) {
+    return '—';
+  }
   return new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',
     month: 'short',

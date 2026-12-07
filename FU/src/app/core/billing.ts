@@ -7,7 +7,7 @@ import type {
   ChronicMedicationDto, ChronicMedicationRequest
 } from './api/generated.models';
 import { upsert, workspaceData } from './api/workspace-data';
-import { InventoryStore, baseUnits, daysUntil, type QuantityUnit } from './inventory';
+import { InventoryStore, baseUnits, daysUntil, formatPrice, type QuantityUnit } from './inventory';
 import { SettingsStore } from './settings';
 
 const MS_DAY = 86_400_000;
@@ -476,6 +476,14 @@ export class BillingStore {
 
   roundCustomerTotal(amount: number): number {
     return this.settings.roundMoney(amount);
+  }
+
+  get currencyLabel(): string {
+    return this.settings.finance().currency;
+  }
+
+  formatCurrency(amount: number): string {
+    return formatPrice(amount, this.currencyLabel);
   }
 
   invoiceStatus(invoice: Invoice): InvoiceStatus {

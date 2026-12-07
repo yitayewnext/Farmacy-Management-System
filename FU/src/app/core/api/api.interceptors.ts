@@ -53,12 +53,16 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     : next(request);
 };
 
-let refreshInFlight: Observable<AuthSession> | null = null;
+const pendingRefresh = new WeakMap<
+  ApiSessionStore,
+  { version: number; response: Observable<AuthSession> }
+>();
 
 export const apiErrorInterceptor: HttpInterceptorFn = (request, next) => {
   const store = inject(ApiSessionStore);
   const backend = inject(HttpBackend);
   const router = inject(Router, { optional: true });
+  const version = store.version;
 
   return next(request).pipe(
     catchError((error: unknown) => {
@@ -66,9 +70,9 @@ export const apiErrorInterceptor: HttpInterceptorFn = (request, next) => {
         return throwError(() => error);
       }
 
-      if (error.status === 401) {
+      if (error.status === 401 && store.version === version) {
         if (canRefresh(request, store)) {
-          return refreshSession(backend, store).pipe(
+          return refreshSession(backend, store, version).pipe(
             switchMap((session) =>
               next(
                 request.clone({
@@ -78,7 +82,9 @@ export const apiErrorInterceptor: HttpInterceptorFn = (request, next) => {
               )
             ),
             catchError((retryError: unknown) => {
-              if (isUnauthorized(retryError)) returnToSignIn(request, router, store);
+              if (isUnauthorized(retryError) && store.version === version) {
+                returnToSignIn(request, router, store);
+              }
               return toProblem(retryError);
             })
           );
@@ -123,8 +129,11 @@ function returnToSignIn(
   });
 }
 
-function refreshSession(backend: HttpBackend, store: ApiSessionStore): Observable<AuthSession> {
-  if (refreshInFlight) return refreshInFlight;
+function refreshSession(
+  backend: HttpBackend, store: ApiSessionStore, version: number,
+): Observable<AuthSession> {
+  const current = pendingRefresh.get(store);
+  if (current?.version === version) return current.response;
 
   const refreshToken = store.refreshTokenValue();
   if (!refreshToken) {
@@ -132,7 +141,7 @@ function refreshSession(backend: HttpBackend, store: ApiSessionStore): Observabl
   }
 
   const http = new HttpClient(backend);
-  refreshInFlight = http
+  const response = http
     .post<ApiResponse<AuthSession>>(`${API_BASE}/auth/refresh`, { refreshToken })
     .pipe(
       map((envelope) => {
@@ -141,18 +150,22 @@ function refreshSession(backend: HttpBackend, store: ApiSessionStore): Observabl
         }
         return envelope.data;
       }),
-      tap((session) => store.update(session)),
-      catchError((error: unknown) => {
-        store.clear();
-        return toProblem(error);
+      tap((session) => {
+        if (store.version !== version) {
+          http.post(`${API_BASE}/auth/logout`, { refreshToken: session.refreshToken })
+            .subscribe({ error: () => undefined });
+          throw new ApiProblem(401);
+        }
+        store.update(session);
       }),
       finalize(() => {
-        refreshInFlight = null;
+        if (pendingRefresh.get(store)?.response === response) pendingRefresh.delete(store);
       }),
       shareReplay({ bufferSize: 1, refCount: false })
     );
 
-  return refreshInFlight;
+  pendingRefresh.set(store, { version, response });
+  return response;
 }
 
 function toProblem(error: unknown): Observable<never> {

@@ -45,6 +45,7 @@ function clearStorage(): void {
 @Injectable({ providedIn: 'root' })
 export class ApiSessionStore {
   private readonly state = signal<StoredApiSession | null>(readStoredSession());
+  private authenticationVersion = 0;
 
   readonly session = this.state.asReadonly();
   readonly user = computed(() => this.state()?.user ?? null);
@@ -56,19 +57,29 @@ export class ApiSessionStore {
     return session !== null && Date.parse(session.accessTokenExpiresAt) > Date.now();
   });
 
+  get version(): number {
+    return this.authenticationVersion;
+  }
+
   save(session: AuthSession, remember: boolean): void {
-    const stored: StoredApiSession = { ...session, remember };
-    this.write(stored);
-    this.state.set(stored);
+    this.authenticationVersion++;
+    this.persist(session, remember);
   }
 
   update(session: AuthSession): void {
-    this.save(session, this.state()?.remember ?? false);
+    this.persist(session, this.state()?.remember ?? false);
   }
 
   clear(): void {
+    this.authenticationVersion++;
     clearStorage();
     this.state.set(null);
+  }
+
+  private persist(session: AuthSession, remember: boolean): void {
+    const stored: StoredApiSession = { ...session, remember };
+    this.write(stored);
+    this.state.set(stored);
   }
 
   private write(session: StoredApiSession): void {

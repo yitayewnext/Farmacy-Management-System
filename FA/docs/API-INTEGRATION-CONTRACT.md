@@ -215,7 +215,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | `/roles` | GET list, GET `/permissions`, PUT `{roleCode}/permissions` |
 | `/shifts` | GET list, POST open, POST `{id}/close` |
 | `/branches` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/state` |
-| `/settings` | GET, PUT `/pharmacy`, PUT `/finance`, GET/PUT `/preferences`, PUT `/profile` |
+| `/settings` | GET, GET `/support`, PUT `/pharmacy`, PUT `/finance`, GET/PUT `/preferences`, PUT `/profile` |
 
 ### Inventory
 

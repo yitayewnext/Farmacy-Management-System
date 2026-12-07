@@ -64,9 +64,15 @@ public static class DocumentDefaults
 
     public static DocumentSequenceDefault Find(string name)
     {
+        var value = FindTemplate(name);
+        return value with { Prefix = ResolvePrefix(value.Prefix) };
+    }
+
+    public static DocumentSequenceDefault FindTemplate(string name)
+    {
         if (Defaults.TryGetValue(name, out var value))
         {
-            return value with { Prefix = ResolvePrefix(value.Prefix) };
+            return value;
         }
 
         throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown document sequence.");

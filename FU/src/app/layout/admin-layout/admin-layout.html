@@ -12,7 +12,8 @@
     <app-sidebar
       id="admin-sidebar"
       [class.sidebar--open]="navOpen()"
-      (linkActivated)="closeNav('main')"
+      (linkActivated)="closeNav($event)"
+      (signOutRequested)="openSignOut()"
     />
 
     <div class="shell__main">
@@ -47,3 +48,16 @@
     </div>
   </div>
 </div>
+
+<app-drawer
+  title="Sign out of this device?"
+  subtitle="You’ll need to sign in again to access this workspace."
+  size="sm"
+  [open]="signOutOpen()"
+  (closed)="signOutOpen.set(false)"
+>
+  <div class="shell__sign-out-actions">
+    <app-button variant="outline" size="sm" (click)="signOutOpen.set(false)">Cancel</app-button>
+    <app-button variant="danger" size="sm" (click)="confirmSignOut()">Sign out</app-button>
+  </div>
+</app-drawer>

@@ -32,7 +32,6 @@ import {
 } from '../../../core/billing';
 import {
   formatDate,
-  formatMoney,
   formatStamp,
   isoDaysFromNow
 } from '../../../core/inventory';
@@ -80,7 +79,7 @@ export class BillingAccountsComponent {
 
   readonly accountTypes = ACCOUNT_TYPES;
   readonly methods = PAYMENT_METHODS;
-  readonly formatMoney = formatMoney;
+  readonly formatMoney = (amount: number): string => this.store.formatCurrency(amount);
   readonly formatDate = formatDate;
   readonly formatStamp = formatStamp;
 
@@ -340,7 +339,7 @@ export class BillingAccountsComponent {
   }
 
   onPayAmount(value: number): void {
-    this.payment.amount = Math.max(0, Math.round(Number(value) || 0));
+    this.payment.amount = Math.round(Math.max(0, Number(value) || 0) * 100) / 100;
   }
 
   async recordPayment(): Promise<void> {
@@ -357,9 +356,9 @@ export class BillingAccountsComponent {
     const remaining = this.store.accountById(account.id)?.balance ?? 0;
     const settled = payment.appliedTo.length;
     this.notice.set(
-      `${payment.number} · ${formatMoney(payment.amount)} received from ${account.name}${
+      `${payment.number} · ${this.formatMoney(payment.amount)} received from ${account.name}${
         settled ? ` · applied to ${settled} invoice${settled > 1 ? 's' : ''}` : ''
-      } — balance ${formatMoney(remaining)}.`
+      } — balance ${this.formatMoney(remaining)}.`
     );
     this.payment = this.emptyPayment(remaining);
   }
@@ -402,11 +401,11 @@ export class BillingAccountsComponent {
       { label: 'Received', value: formatDate(payment.receivedAt) },
       { label: 'Method', value: payment.method },
       { label: 'Received by', value: payment.receivedBy },
-      { label: 'Amount', value: formatMoney(payment.amount) }
+      { label: 'Amount', value: this.formatMoney(payment.amount) }
     ];
     if (payment.note) fields.push({ label: 'Reference', value: payment.note });
     if (account) {
-      fields.push({ label: 'Account balance now', value: formatMoney(account.balance) });
+      fields.push({ label: 'Account balance now', value: this.formatMoney(account.balance) });
     }
 
     this.documents.print({
@@ -424,7 +423,7 @@ export class BillingAccountsComponent {
                   align: ['left', 'right'] as DocumentAlign[],
                   rows: payment.appliedTo.map((line) => [
                     this.store.invoiceById(line.invoiceId)?.number ?? line.invoiceId,
-                    formatMoney(line.amount)
+                    this.formatMoney(line.amount)
                   ])
                 }
               }
@@ -475,7 +474,7 @@ export class BillingAccountsComponent {
     this.newOpen = false;
     this.newSubmitted = false;
     this.notice.set(
-      `${account.code} · ${account.name} opened with a ${formatMoney(
+      `${account.code} · ${account.name} opened with a ${this.formatMoney(
         account.creditLimit
       )} limit on ${account.termsDays} day terms.`
     );

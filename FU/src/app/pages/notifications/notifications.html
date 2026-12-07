@@ -6,8 +6,7 @@
       <p class="inv-eyebrow">Workspace inbox</p>
       <h1>Notification center</h1>
       <p class="inv-sub">
-        Low stock, expiry, insurance claims and branch requisitions in one inbox. Alert types
-        follow your notification settings.
+        Workspace alerts and summaries from your notification settings.
       </p>
     </div>
     <app-button
@@ -82,6 +81,12 @@
                 }
                 @case ('requisition') {
                   <svg lucideClipboardList [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+                }
+                @case ('transfer') {
+                  <svg lucideTruck [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
+                }
+                @case ('summary') {
+                  <svg lucideChartColumn [size]="17" [strokeWidth]="2" aria-hidden="true"></svg>
                 }
               }
             </span>

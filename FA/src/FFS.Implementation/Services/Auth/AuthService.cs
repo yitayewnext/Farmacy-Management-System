@@ -268,9 +268,9 @@ public sealed class AuthService(
             VatRate = AppDefaults.VatRate,
             Currency = AppDefaults.Currency,
             Rounding = AppDefaults.Rounding,
-            InvoicePrefix = DocumentDefaults.Find(DocumentDefaults.Invoice).Prefix,
+            InvoicePrefix = DocumentDefaults.FindTemplate(DocumentDefaults.Invoice).Prefix,
             InvoiceNext = 1,
-            ReceiptPrefix = DocumentDefaults.Find(DocumentDefaults.Receipt).Prefix,
+            ReceiptPrefix = DocumentDefaults.FindTemplate(DocumentDefaults.Receipt).Prefix,
             ReceiptNext = 1,
             ReceiptFooter = AppDefaults.ReceiptFooter
         };

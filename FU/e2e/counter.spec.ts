@@ -15,6 +15,8 @@ async function login(page: Page, credentials: typeof admin) {
 async function signOut(page: Page) {
   await page.locator('button[aria-haspopup=menu]').click();
   await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Sign out of this device?' })
+    .getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
 }
 

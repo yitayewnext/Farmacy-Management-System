@@ -334,7 +334,8 @@
                 id="inv-pay-amount"
                 name="amount"
                 type="number"
-                min="1"
+                min="0.01"
+                step="0.01"
                 [max]="paymentBalance"
                 [ngModel]="payment.amount"
                 (ngModelChange)="onPayAmount($event)"
@@ -360,13 +361,12 @@
             </div>
           </div>
           <p class="inv-field__hint">
-            Receipt {{ store.nextReceiptNumber() }} will be issued from the configured numbering
-            series.
+            A receipt number is assigned when the payment is recorded.
           </p>
           @if (paymentError) {
             <p class="bill-warn bill-warn--danger" role="alert">
               <svg lucideAlertTriangle [size]="13" [strokeWidth]="2" aria-hidden="true"></svg>
-              Enter an amount between 1 and {{ formatMoney(paymentBalance) }}.
+              Enter an amount from {{ formatMoney(0.01) }} to {{ formatMoney(paymentBalance) }}.
             </p>
           }
           <div class="inv-drawer-actions">
@@ -447,7 +447,7 @@
   <form (ngSubmit)="saveInvoice()" novalidate>
     @if (store.canDiscount()) {
       <div class="inv-form-grid">
-        <div class="inv-field"><label for="inv-discount">Discount (Br)</label><input id="inv-discount" name="discount" type="number" min="0" step="0.01" [(ngModel)]="draft.discount" /></div>
+        <div class="inv-field"><label for="inv-discount">Discount ({{ store.currencyLabel }})</label><input id="inv-discount" name="discount" type="number" min="0" step="0.01" [(ngModel)]="draft.discount" /></div>
         @if (discount) { <div class="inv-field"><label for="inv-discount-reason">Discount reason</label><input id="inv-discount-reason" name="discountReason" maxlength="500" [(ngModel)]="draft.discountReason" /></div> }
       </div>
     }
@@ -640,8 +640,7 @@
     </dl>
 
     <p class="inv-field__hint">
-      Invoice number {{ store.nextInvoiceNumber() }} will be issued at the configured
-      {{ vatRate }}% VAT.
+      The invoice uses the workspace numbering series and {{ vatRate }}% VAT.
     </p>
 
     <div class="inv-field inv-field--full">

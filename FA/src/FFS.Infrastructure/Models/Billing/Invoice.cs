@@ -115,13 +115,13 @@ public sealed class Invoice : AuditableEntity
     /// <summary>
     /// Applies the patient share. A null copay means the invoice is not covered by a payer.
     /// </summary>
-    public void ApplyCoverage(decimal? copayPercent)
+    public void ApplyCoverage(decimal? copayPercent, string rounding = RoundingModes.None)
     {
         var total = MoneyMath.Round(Subtotal + Tax);
         Coverage = copayPercent is null
             ? 0m
             : MoneyMath.Round(total * copayPercent.Value / 100m);
-        PatientDue = MoneyMath.Round(total - Coverage);
+        PatientDue = MoneyMath.Round(total - Coverage, rounding);
     }
 
     public decimal RecordPatientPayment(decimal amount)

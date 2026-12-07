@@ -16,6 +16,7 @@ namespace FFS.Implementation.Services.Platform;
 public sealed class BackupService(
     IWorkspaceBackupQuery backup,
     ISettingsRepository settingsStore,
+    ISettingsService organizationSettings,
     IUnitOfWork unitOfWork,
     ICurrentUserService currentUser,
     IAuditWriter audit,
@@ -56,6 +57,7 @@ public sealed class BackupService(
                 "The workspace has not been initialised. Run the first-time setup first.");
         var exportedAt = clock.UtcNow;
         var sections = await backup.SectionsAsync(cancellationToken);
+        var finance = (await organizationSettings.GetAsync(cancellationToken)).Finance;
 
         var snapshot = new BackupSnapshotDto
         {
@@ -71,17 +73,7 @@ public sealed class BackupService(
                 settings.Email,
                 settings.Address
             },
-            Finance = new
-            {
-                settings.VatRate,
-                settings.Currency,
-                settings.Rounding,
-                settings.InvoicePrefix,
-                settings.InvoiceNext,
-                settings.ReceiptPrefix,
-                settings.ReceiptNext,
-                settings.ReceiptFooter
-            },
+            Finance = finance,
             Sections = sections
                 .Select(section => new BackupSectionDto
                 {

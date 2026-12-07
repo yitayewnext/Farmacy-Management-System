@@ -811,6 +811,8 @@ export type NotificationCountsDto = {
   "expiry": number;
   "claim": number;
   "requisition": number;
+  "transfer": number;
+  "summary": number;
 };
 
 export type NotificationDto = {
@@ -1466,6 +1468,12 @@ export type SupplierRequest = {
   "leadTimeDays": number;
   "notes": null | string;
   "catalogMedicineIds": Array<string>;
+};
+
+export type SupportContactDto = {
+  "phone": string;
+  "email": string;
+  "hours": string;
 };
 
 export type TransferAllocationDto = {

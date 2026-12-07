@@ -245,7 +245,9 @@ public static class NotificationKinds
     public const string Expiry = "expiry";
     public const string Claim = "claim";
     public const string Requisition = "requisition";
-    public static readonly IReadOnlyList<string> All = [LowStock, Expiry, Claim, Requisition];
+    public const string Transfer = "transfer";
+    public const string Summary = "summary";
+    public static readonly IReadOnlyList<string> All = [LowStock, Expiry, Claim, Requisition, Transfer, Summary];
 }
 
 public static class AuditCategories

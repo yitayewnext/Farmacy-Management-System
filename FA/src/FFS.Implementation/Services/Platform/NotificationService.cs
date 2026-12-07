@@ -29,7 +29,9 @@ public sealed class NotificationService(
             [NotificationKinds.Expiry] = 0,
             [NotificationKinds.LowStock] = 1,
             [NotificationKinds.Requisition] = 2,
-            [NotificationKinds.Claim] = 3
+            [NotificationKinds.Claim] = 3,
+            [NotificationKinds.Transfer] = 4,
+            [NotificationKinds.Summary] = 5
         };
 
     public async Task<NotificationInboxDto> InboxAsync(CancellationToken cancellationToken)
@@ -43,7 +45,9 @@ public sealed class NotificationService(
                 LowStock = items.Count(x => x.Kind == NotificationKinds.LowStock),
                 Expiry = items.Count(x => x.Kind == NotificationKinds.Expiry),
                 Claim = items.Count(x => x.Kind == NotificationKinds.Claim),
-                Requisition = items.Count(x => x.Kind == NotificationKinds.Requisition)
+                Requisition = items.Count(x => x.Kind == NotificationKinds.Requisition),
+                Transfer = items.Count(x => x.Kind == NotificationKinds.Transfer),
+                Summary = items.Count(x => x.Kind == NotificationKinds.Summary)
             },
             Total = items.Count,
             Unread = items.Count(x => !x.Read)
@@ -176,6 +180,60 @@ public sealed class NotificationService(
                 SystemPermissions.ManageStaff))
         {
             items.AddRange(await RequisitionsAsync(scope, cancellationToken));
+        }
+
+        if (preferences?.Transfers ?? true)
+        {
+            var transfers = await feed.OpenTransfersAsync(scope, cancellationToken);
+            items.AddRange(transfers.Select(x => new NotificationDto
+            {
+                Id = $"{NotificationKinds.Transfer}:{x.Id}:{x.Status}",
+                Kind = NotificationKinds.Transfer,
+                Title = $"Transfer {x.Number}",
+                Detail = $"{x.Origin} → {x.Destination}",
+                Meta = x.Status,
+                Severity = "info",
+                Route = "/branches/transfers"
+            }));
+        }
+
+        var today = clock.Today;
+        if ((preferences?.DailySummary ?? true) && CanAny(
+                SystemPermissions.ProcessPosSales, SystemPermissions.VerifyPrescriptions, SystemPermissions.ViewFinancialReports))
+        {
+            var start = today.AddDays(-1);
+            var digest = await feed.SalesDigestAsync(scope, start, today, cancellationToken);
+            if (digest.Units > 0 || digest.Dispenses > 0)
+            {
+                items.Add(new NotificationDto
+                {
+                    Id = $"{NotificationKinds.Summary}:day:{start:yyyy-MM-dd}",
+                    Kind = NotificationKinds.Summary,
+                    Title = "Daily sales and dispensing summary",
+                    Detail = $"{digest.Units} units sold · {digest.Dispenses} prescription dispenses",
+                    Meta = PlatformMapper.Date(start),
+                    Route = "/reports/movement"
+                });
+            }
+        }
+
+        if (preferences?.WeeklyReport == true && Can(SystemPermissions.ViewFinancialReports))
+        {
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            var start = monday.AddDays(-7);
+            var digest = await feed.SalesDigestAsync(scope, start, monday, cancellationToken);
+            if (digest.Units > 0)
+            {
+                items.Add(new NotificationDto
+                {
+                    Id = $"{NotificationKinds.Summary}:week:{start:yyyy-MM-dd}",
+                    Kind = NotificationKinds.Summary,
+                    Title = "Weekly sales and margin report",
+                    Detail = $"{digest.Units} units sold",
+                    Meta = $"Gross margin {PlatformMapper.Money(digest.GrossMargin)} · Week of {PlatformMapper.Date(start)}",
+                    Route = "/reports/margin"
+                });
+            }
         }
 
         var readKeys = (await readMarkers.KeysAsync(userId, cancellationToken))

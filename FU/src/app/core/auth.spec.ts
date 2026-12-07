@@ -1,4 +1,4 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting
@@ -160,6 +160,23 @@ describe('AuthStore', () => {
     expect(auth.isAuthenticated()).toBe(false);
     expect(localStorage.getItem(API_SESSION_KEY)).toBeNull();
     expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
+  });
+
+  it('revokes a late refresh response without restoring a signed-out session', async () => {
+    signInAs();
+    const pending = firstValueFrom(TestBed.inject(HttpClient).get(`${API}/settings`));
+    http.expectOne(`${API}/settings`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    const refresh = http.expectOne(`${API}/auth/refresh`);
+
+    auth.logout();
+    http.expectOne(`${API}/auth/logout`).flush(envelope(null));
+    refresh.flush(envelope(session()));
+    const lateLogout = http.expectOne(`${API}/auth/logout`);
+    expect(lateLogout.request.body).toEqual({ refreshToken: 'refresh-1' });
+    lateLogout.flush(envelope(null));
+
+    await expect(pending).rejects.toMatchObject({ status: 401 });
+    expect(auth.hasSession()).toBe(false);
   });
 
   it('posts a password change with the bearer token', async () => {

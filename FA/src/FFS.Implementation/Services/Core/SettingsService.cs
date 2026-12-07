@@ -12,6 +12,7 @@ namespace FFS.Implementation.Services.Core;
 
 public sealed class SettingsService(
     ISettingsRepository settingsRepository,
+    IDocumentSequenceRepository sequences,
     IUserAccountRepository users,
     IUserPreferenceRepository preferenceStore,
     IAuthService auth,
@@ -22,7 +23,7 @@ public sealed class SettingsService(
     {
         var settings = await settingsRepository.FindAsync(cancellationToken: cancellationToken);
 
-        return settings is null ? Defaults() : Map(settings);
+        return settings is null ? Defaults() : await MapWithCurrentNumbersAsync(settings, cancellationToken);
     }
 
     public async Task<OrganizationSettingsDto> UpdatePharmacyAsync(
@@ -50,7 +51,7 @@ public sealed class SettingsService(
             AuditCategories.Settings, AuditSeverities.Info);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(settings);
+        return await MapWithCurrentNumbersAsync(settings, cancellationToken);
     }
 
     public async Task<OrganizationSettingsDto> UpdateFinanceAsync(
@@ -77,6 +78,18 @@ public sealed class SettingsService(
         }
 
         var settings = await LoadOrCreateAsync(cancellationToken);
+        var invoice = await sequences.FindByNameAsync(DocumentDefaults.Invoice, cancellationToken);
+        var receipt = await sequences.FindByNameAsync(DocumentDefaults.Receipt, cancellationToken);
+        var invoiceNext = Math.Max(settings.InvoiceNext, invoice?.NextNumber ?? 1);
+        var receiptNext = Math.Max(settings.ReceiptNext, receipt?.NextNumber ?? 1);
+        if (request.InvoiceNext < invoiceNext)
+        {
+            throw new ValidationAppException("invoiceNext", $"The next invoice number is {invoiceNext} or higher.");
+        }
+        if (request.ReceiptNext < receiptNext)
+        {
+            throw new ValidationAppException("receiptNext", $"The next receipt number is {receiptNext} or higher.");
+        }
 
         settings.VatRate = request.VatRate;
         settings.Currency = string.IsNullOrWhiteSpace(request.Currency)
@@ -88,6 +101,8 @@ public sealed class SettingsService(
         settings.ReceiptPrefix = request.ReceiptPrefix.Trim();
         settings.ReceiptNext = request.ReceiptNext;
         settings.ReceiptFooter = request.ReceiptFooter.Trim();
+        ConfigureSequence(invoice, DocumentDefaults.Invoice, settings.InvoicePrefix, settings.InvoiceNext);
+        ConfigureSequence(receipt, DocumentDefaults.Receipt, settings.ReceiptPrefix, settings.ReceiptNext);
 
         audit.Write("Finance settings updated", "OrganizationSettings", settings.Id.ToString(),
             $"VAT {settings.VatRate}%, {settings.Currency}, rounding {settings.Rounding}.",
@@ -95,6 +110,27 @@ public sealed class SettingsService(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Map(settings);
+    }
+
+    private void ConfigureSequence(DocumentSequence? sequence, string name, string prefix, int next)
+    {
+        if (sequence is null)
+        {
+            sequences.Add(new DocumentSequence { Name = name, Prefix = prefix, NextNumber = next });
+        }
+        else
+        {
+            sequence.Prefix = prefix;
+            sequence.NextNumber = next;
+        }
+    }
+
+    private async Task<OrganizationSettingsDto> MapWithCurrentNumbersAsync(
+        OrganizationSettings settings, CancellationToken cancellationToken)
+    {
+        var invoice = await sequences.FindByNameAsync(DocumentDefaults.Invoice, cancellationToken);
+        var receipt = await sequences.FindByNameAsync(DocumentDefaults.Receipt, cancellationToken);
+        return Map(settings, invoice?.NextNumber, receipt?.NextNumber);
     }
 
     public async Task<NotificationPreferencesDto> GetPreferencesAsync(
@@ -168,7 +204,8 @@ public sealed class SettingsService(
             throw new ValidationAppException("name", "Your name is required.");
         }
 
-        var user = await ServiceHelpers.LoadUserAsync(users, userId, cancellationToken);
+        var user = await users.FindByIdAsync(userId, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("Your account was not found.");
 
         var email = request.Email.Trim().ToLowerInvariant();
         if (await users.EmailExistsAsync(email, userId, cancellationToken))
@@ -223,7 +260,8 @@ public sealed class SettingsService(
         }
     };
 
-    private static OrganizationSettingsDto Map(OrganizationSettings settings) => new()
+    private static OrganizationSettingsDto Map(
+        OrganizationSettings settings, int? invoiceNext = null, int? receiptNext = null) => new()
     {
         Pharmacy = new PharmacyProfileDto
         {
@@ -242,9 +280,9 @@ public sealed class SettingsService(
             Currency = settings.Currency,
             Rounding = settings.Rounding,
             InvoicePrefix = settings.InvoicePrefix,
-            InvoiceNext = settings.InvoiceNext,
+            InvoiceNext = Math.Max(settings.InvoiceNext, invoiceNext ?? 1),
             ReceiptPrefix = settings.ReceiptPrefix,
-            ReceiptNext = settings.ReceiptNext,
+            ReceiptNext = Math.Max(settings.ReceiptNext, receiptNext ?? 1),
             ReceiptFooter = settings.ReceiptFooter
         },
         LastBackupAt = settings.LastBackupAt

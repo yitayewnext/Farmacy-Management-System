@@ -7,18 +7,23 @@ using FFS.Shared.Authentication;
 using FFS.Shared.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace FFS.Api.Controllers.V1.Core;
 
 [Authorize]
 public sealed class SettingsController(
     ISettingsService settings,
-    ICurrentUserService currentUser) : ApiControllerBase
+    ICurrentUserService currentUser,
+    IOptions<SupportContactDto> support) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<ApiResponse<OrganizationSettingsDto>>> Get(
         CancellationToken cancellationToken) =>
         Envelope(await settings.GetAsync(cancellationToken));
+
+    [HttpGet("support")]
+    public ActionResult<ApiResponse<SupportContactDto>> GetSupport() => Envelope(support.Value);
 
     [HttpPut("pharmacy")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ManageSettings)]

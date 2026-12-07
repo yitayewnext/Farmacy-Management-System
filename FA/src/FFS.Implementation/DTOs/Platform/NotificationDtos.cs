@@ -18,6 +18,8 @@ public sealed class NotificationCountsDto
     public int Expiry { get; init; }
     public int Claim { get; init; }
     public int Requisition { get; init; }
+    public int Transfer { get; init; }
+    public int Summary { get; init; }
 }
 
 public sealed class NotificationInboxDto

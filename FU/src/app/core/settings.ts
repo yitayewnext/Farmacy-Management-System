@@ -125,6 +125,8 @@ export class SettingsStore {
   private readonly draftCounters = signal({ invoices: 0, receipts: 0 });
   readonly loading = signal(false);
   readonly loadError = signal('');
+  readonly hasOrganization = computed(() => this.org() !== DEFAULT_ORG);
+  readonly hasPreferences = computed(() => this.prefs() !== null);
 
   readonly profile = computed<UserProfile>(() => {
     const user = this.session.user();
@@ -162,22 +164,20 @@ export class SettingsStore {
     return days <= LICENSE_WARNING_DAYS ? 'expiring' : 'valid';
   });
 
-  readonly enabledNotifications = computed(
-    () => Object.values(this.notifications()).filter(Boolean).length,
-  );
-  readonly notificationTotal = computed(() => Object.keys(this.notifications()).length);
-
   load(): Observable<void> {
     return defer(() => {
       if (this.loading()) return of(undefined);
       this.loading.set(true);
       this.loadError.set('');
-      return forkJoin([this.loadOrganization(), this.loadPreferences()]).pipe(
+      const report = (error: unknown) => {
+        this.loadError.set(error instanceof ApiProblem ? error.message : 'Could not load settings.');
+        return of(undefined);
+      };
+      return forkJoin([
+        this.loadOrganization().pipe(catchError(report)),
+        this.loadPreferences().pipe(catchError(report))
+      ]).pipe(
         map(() => undefined),
-        catchError((error: unknown) => {
-          this.loadError.set(error instanceof ApiProblem ? error.message : 'Could not load settings.');
-          return of(undefined);
-        }),
         finalize(() => this.loading.set(false))
       );
     });
@@ -268,7 +268,9 @@ export class SettingsStore {
   }
 
   documentNumber(prefix: string, next: number): string {
-    const base = /[-/]$/.test(prefix) ? prefix : `${prefix}-`;
+    if (!Number.isFinite(next)) return '—';
+    const resolved = prefix.replaceAll('{year}', String(new Date().getUTCFullYear()));
+    const base = /[-/]$/.test(resolved) ? resolved : `${resolved}-`;
     return `${base}${String(Math.max(Math.round(next), 1)).padStart(4, '0')}`;
   }
 

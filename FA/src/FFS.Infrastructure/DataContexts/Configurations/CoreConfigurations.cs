@@ -94,7 +94,8 @@ public sealed class DocumentSequenceConfiguration : IEntityTypeConfiguration<Doc
     {
         builder.ToTable("DocumentSequences", DbSchemas.Core);
         builder.Property(x => x.Name).HasMaxLength(40).IsRequired();
-        builder.Property(x => x.Prefix).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.Prefix).HasMaxLength(40).IsRequired().IsConcurrencyToken();
+        builder.Property(x => x.NextNumber).IsConcurrencyToken();
         builder.HasIndex(x => x.Name).IsUnique();
     }
 }

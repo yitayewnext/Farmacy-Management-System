@@ -1,8 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { Observable, firstValueFrom } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Observable, distinctUntilChanged, firstValueFrom, map, pairwise, startWith } from 'rxjs';
 import {
   LucideBell,
   LucideBookOpen,
@@ -12,13 +13,9 @@ import {
   LucideClock,
   LucideDatabase,
   LucideDownload,
-  LucideHeadphones,
   LucideKeyRound,
   LucideLifeBuoy,
-  LucideLockKeyhole,
-  LucideLogOut,
   LucideMail,
-  LucidePencil,
   LucidePhone,
   LucideReceipt,
   LucideShieldCheck,
@@ -41,14 +38,15 @@ import {
 import { BackupService } from '../../core/backup';
 import { AuthStore, TwoFactorSetup, formatSecret } from '../../core/auth';
 import { ApiProblem } from '../../core/api/api-problem';
-import type { BackupPreviewDto } from '../../core/api/generated.models';
+import { ApiClient } from '../../core/api/api-client';
+import { NotificationStore } from '../../core/notifications';
+import type { BackupPreviewDto, SupportContactDto } from '../../core/api/generated.models';
 
 type DrawerKind =
   | 'profile'
   | 'notifications'
   | 'security'
   | 'support'
-  | 'logout'
   | 'pharmacy'
   | 'finance'
   | 'backup';
@@ -76,13 +74,9 @@ interface PasswordDraft {
     LucideClock,
     LucideDatabase,
     LucideDownload,
-    LucideHeadphones,
     LucideKeyRound,
     LucideLifeBuoy,
-    LucideLockKeyhole,
-    LucideLogOut,
     LucideMail,
-    LucidePencil,
     LucidePhone,
     LucideReceipt,
     LucideShieldCheck,
@@ -94,8 +88,12 @@ interface PasswordDraft {
 })
 export class SettingsComponent {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   readonly auth = inject(AuthStore);
   private readonly backup = inject(BackupService);
+  private readonly api = inject(ApiClient);
+  private readonly inbox = inject(NotificationStore);
   readonly store = inject(SettingsStore);
   readonly formatDate = formatDate;
   readonly formatSecret = formatSecret;
@@ -106,6 +104,9 @@ export class SettingsComponent {
   readonly actionError = signal('');
   readonly canManage = computed(() => this.auth.has('settings.manage'));
   readonly canExport = computed(() => this.auth.role() === 'Super Admin');
+  readonly canEditOrganization = computed(
+    () => this.canManage() && this.store.hasOrganization() && !this.store.loading(),
+  );
 
   readonly profileDraft = signal<ProfileDraft>({ name: '', email: '', phone: '' });
   readonly profileSubmitted = signal(false);
@@ -116,6 +117,7 @@ export class SettingsComponent {
   readonly pharmacySubmitted = signal(false);
   readonly financeDraft = signal<FinanceSettings>(this.store.finance());
   readonly financeSubmitted = signal(false);
+  readonly financeReady = signal(false);
 
   readonly twoFactorStage = signal<'idle' | 'setup' | 'recovery' | 'disable'>('idle');
   readonly twoFactorSetup = signal<TwoFactorSetup | null>(null);
@@ -131,6 +133,8 @@ export class SettingsComponent {
     { value: 60, label: 'After 1 hour' },
     { value: 120, label: 'After 2 hours' },
   ];
+  readonly isSelectedTimeout = (option: { value: number }): boolean =>
+    option.value === this.store.security().sessionTimeout;
 
   readonly roundingOptions: { value: RoundingMode; label: string }[] = [
     { value: 'none', label: 'Exact amount (2 decimals)' },
@@ -154,6 +158,7 @@ export class SettingsComponent {
     roundToMode(this.sampleTotal + this.vatPreview(), this.financeDraft().rounding),
   );
   readonly backupPreview = signal<BackupPreviewDto | null>(null);
+  readonly support = signal<SupportContactDto | null>(null);
   readonly licenseLabel = computed(() => {
     const days = this.store.licenseDaysLeft();
     const status = this.store.licenseStatus();
@@ -168,7 +173,7 @@ export class SettingsComponent {
   });
   readonly lastBackupLabel = computed(() => {
     const at = this.store.lastBackupAt();
-    return at ? `Backed up ${formatDate(at)}` : 'Never backed up';
+    return at ? `Backed up ${formatDate(at)}` : 'No backup recorded';
   });
 
   readonly notificationRows: {
@@ -184,12 +189,12 @@ export class SettingsComponent {
     {
       key: 'expiry',
       title: 'Expiry alerts',
-      description: '30, 60 and 90-day batch expiry reminders.',
+      description: 'Expired batches and batches due to expire within 90 days.',
     },
     {
       key: 'transfers',
       title: 'Transfer updates',
-      description: 'Requests, dispatch and receipt confirmations.',
+      description: 'Open requests, approvals and dispatches awaiting receipt.',
     },
     {
       key: 'claims',
@@ -204,14 +209,32 @@ export class SettingsComponent {
     {
       key: 'dailySummary',
       title: 'Daily summary',
-      description: 'End-of-day stock and dispensing digest.',
+      description: 'Sales and dispensing activity from the previous day.',
     },
     {
       key: 'weeklyReport',
       title: 'Weekly report',
-      description: 'Monday stock movement and margin recap.',
+      description: 'Units sold and gross margin for the previous week.',
     },
   ];
+
+  readonly enabledNotifications = computed(() =>
+    this.notificationRows.filter(({ key }) => this.store.notifications()[key]).length,
+  );
+
+  constructor() {
+    void this.reload();
+    this.route.queryParamMap.pipe(
+      map((params) => params.get('panel') === 'account'),
+      startWith(false),
+      distinctUntilChanged(),
+      pairwise(),
+      takeUntilDestroyed(),
+    ).subscribe(([wasOpen, open]) => {
+      if (open) this.openProfile();
+      else if (wasOpen && this.drawer() === 'profile') this.closeDrawer();
+    });
+  }
 
   readonly profileErrors = computed(() => {
     const draft = this.profileDraft();
@@ -230,7 +253,7 @@ export class SettingsComponent {
         draft.next.length < 8
           ? 'Use at least 8 characters.'
           : draft.next === draft.current
-            ? 'Choose a password you have not used here.'
+            ? 'Choose a different password.'
             : '',
       confirm: draft.confirm === draft.next ? '' : 'Passwords do not match.',
     };
@@ -240,11 +263,7 @@ export class SettingsComponent {
     const draft = this.pharmacyDraft();
     const email = draft.email.trim();
     return {
-      tradingName: draft.tradingName.trim() ? '' : 'Enter the trading name.',
       legalName: draft.legalName.trim() ? '' : 'Enter the registered legal name.',
-      tin: /^\d{10}$/.test(draft.tin.trim()) ? '' : 'TIN must be 10 digits.',
-      licenseNumber: draft.licenseNumber.trim() ? '' : 'Enter the licence number.',
-      licenseExpiresAt: draft.licenseExpiresAt ? '' : 'Choose the licence expiry date.',
       email:
         !email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? '' : 'Enter a valid email address.',
     };
@@ -260,11 +279,18 @@ export class SettingsComponent {
         Number.isFinite(vat) && vat >= 0 && vat <= 100 ? '' : 'Use a rate between 0 and 100.',
       currency: draft.currency.trim() ? '' : 'Enter a currency label.',
       invoicePrefix: draft.invoicePrefix.trim() ? '' : 'Enter an invoice prefix.',
-      invoiceNext: Number.isFinite(invoiceNext) && invoiceNext >= 1 ? '' : 'Start at 1 or higher.',
+      invoiceNext: this.counterError(invoiceNext, this.store.finance().invoiceNext),
       receiptPrefix: draft.receiptPrefix.trim() ? '' : 'Enter a receipt prefix.',
-      receiptNext: Number.isFinite(receiptNext) && receiptNext >= 1 ? '' : 'Start at 1 or higher.',
+      receiptNext: this.counterError(receiptNext, this.store.finance().receiptNext),
     };
   });
+
+  private counterError(next: number, current: number): string {
+    if (!Number.isInteger(next) || next < current || next >= 2_147_483_647) {
+      return `Enter a whole number from ${current} to 2147483646.`;
+    }
+    return '';
+  }
 
   patchProfile(patch: Partial<ProfileDraft>): void {
     this.profileDraft.update((draft) => ({ ...draft, ...patch }));
@@ -283,18 +309,12 @@ export class SettingsComponent {
     this.financeDraft.update((draft) => ({ ...draft, ...patch }));
   }
 
-  setFinanceNumber(key: 'vatRate' | 'invoiceNext' | 'receiptNext', value: unknown): void {
-    const parsed = Number(value);
-    const next = Number.isFinite(parsed) ? parsed : 0;
-    this.financeDraft.update((draft) => {
-      if (key === 'vatRate') return { ...draft, vatRate: next };
-      if (key === 'invoiceNext') return { ...draft, invoiceNext: next };
-      return { ...draft, receiptNext: next };
-    });
+  setFinanceNumber(key: 'vatRate' | 'invoiceNext' | 'receiptNext', value: number | null): void {
+    this.patchFinance({ [key]: value ?? Number.NaN });
   }
 
   previewAmount(value: number): string {
-    return `${this.financeDraft().currency.trim() || 'Br'} ${value.toFixed(2)}`;
+    return Number.isFinite(value) ? `${this.financeDraft().currency.trim() || 'Br'} ${value.toFixed(2)}` : '—';
   }
 
   openProfile(): void {
@@ -320,28 +340,30 @@ export class SettingsComponent {
     this.drawer.set('security');
   }
 
-  openSupport(): void {
+  async openSupport(): Promise<void> {
+    this.support.set(null);
     this.drawer.set('support');
+    await this.run(this.api.get<SupportContactDto>('settings/support'), (support) =>
+      this.support.set(support),
+    );
   }
 
-  openLogout(): void {
-    this.drawer.set('logout');
-  }
-
-  async openPharmacy(): Promise<void> {
-    if (!this.canManage() || this.store.loading()) return;
+  openPharmacy(): void {
+    if (!this.canEditOrganization()) return;
     this.pharmacySubmitted.set(false);
     this.pharmacyDraft.set(this.store.pharmacy());
     this.drawer.set('pharmacy');
-    await this.run(this.store.loadOrganization(), () => this.pharmacyDraft.set(this.store.pharmacy()));
   }
 
   async openFinance(): Promise<void> {
-    if (!this.canManage() || this.store.loading()) return;
+    if (!this.canEditOrganization()) return;
     this.financeSubmitted.set(false);
-    this.financeDraft.set(this.store.finance());
+    this.financeReady.set(false);
     this.drawer.set('finance');
-    await this.run(this.store.loadOrganization(), () => this.financeDraft.set(this.store.finance()));
+    await this.run(this.store.loadOrganization(), () => {
+      this.financeDraft.set(this.store.finance());
+      this.financeReady.set(true);
+    });
   }
 
   async openBackup(): Promise<void> {
@@ -352,8 +374,10 @@ export class SettingsComponent {
   }
 
   closeDrawer(): void {
-    if (this.busy()) return;
-    this.drawer.set(null);
+    if (this.busy() || this.twoFactorBusy()) return;
+    this.passwordDraft.set({ current: '', next: '', confirm: '' });
+    this.resetTwoFactor();
+    this.dismissDrawer();
     this.actionError.set('');
   }
 
@@ -370,11 +394,12 @@ export class SettingsComponent {
   }
 
   async toggleNotification(key: NotificationKey): Promise<void> {
-    if (this.store.loading() || this.store.loadError()) return;
-    await this.run(this.store.toggleNotification(key));
+    if (this.store.loading() || !this.store.hasPreferences()) return;
+    await this.run(this.store.toggleNotification(key), () => void this.inbox.refresh());
   }
 
   async beginTwoFactorChange(): Promise<void> {
+    if (this.twoFactorBusy()) return;
     this.twoFactorError.set('');
     this.twoFactorCode = '';
     this.twoFactorPassword = '';
@@ -457,9 +482,12 @@ export class SettingsComponent {
     this.twoFactorPassword = '';
   }
 
-  async setSessionTimeout(value: string): Promise<void> {
-    if (this.store.loading() || this.store.loadError()) return;
-    await this.run(this.store.updateSecurity({ sessionTimeout: Number(value) }));
+  async setSessionTimeout(event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    if (!this.store.loading() && this.store.hasPreferences()) {
+      await this.run(this.store.updateSecurity({ sessionTimeout: Number(select.value) }));
+    }
+    select.value = String(this.store.security().sessionTimeout);
   }
 
   async updatePassword(): Promise<void> {
@@ -468,16 +496,17 @@ export class SettingsComponent {
     const errors = this.passwordErrors();
     if (errors.current || errors.next || errors.confirm) return;
     const draft = this.passwordDraft();
-    const result = await firstValueFrom(this.auth.changePassword(draft.current, draft.next));
-    if (!result.ok) {
-      this.passwordError.set(result.message);
-      return;
-    }
-    this.passwordDraft.set({ current: '', next: '', confirm: '' });
-    this.passwordSubmitted.set(false);
-    this.drawer.set(null);
-    this.notice.set('Password updated. Use it the next time you sign in.');
-    await this.reload();
+    await this.run(this.auth.changePassword(draft.current, draft.next), (result) => {
+      if (!result.ok) {
+        this.passwordError.set(result.message);
+        return;
+      }
+      this.passwordDraft.set({ current: '', next: '', confirm: '' });
+      this.passwordSubmitted.set(false);
+      this.resetTwoFactor();
+      this.saved('Use your updated password the next time you sign in.');
+      void this.reload();
+    });
   }
 
   finishNotifications(): void {
@@ -485,7 +514,7 @@ export class SettingsComponent {
   }
 
   async savePharmacy(): Promise<void> {
-    if (!this.canManage()) return;
+    if (!this.canEditOrganization()) return;
     this.pharmacySubmitted.set(true);
     if (Object.values(this.pharmacyErrors()).some(Boolean)) return;
     const draft = this.pharmacyDraft();
@@ -502,7 +531,7 @@ export class SettingsComponent {
   }
 
   async saveFinance(): Promise<void> {
-    if (!this.canManage()) return;
+    if (!this.canEditOrganization() || !this.financeReady()) return;
     this.financeSubmitted.set(true);
     if (Object.values(this.financeErrors()).some(Boolean)) return;
     const draft = this.financeDraft();
@@ -511,9 +540,9 @@ export class SettingsComponent {
       vatRate: Math.round(Number(draft.vatRate) * 100) / 100,
       currency: draft.currency.trim(),
       invoicePrefix: draft.invoicePrefix.trim(),
-      invoiceNext: Math.max(Math.round(Number(draft.invoiceNext)), 1),
+      invoiceNext: draft.invoiceNext,
       receiptPrefix: draft.receiptPrefix.trim(),
-      receiptNext: Math.max(Math.round(Number(draft.receiptNext)), 1),
+      receiptNext: draft.receiptNext,
       receiptFooter: draft.receiptFooter.trim(),
     }), () => this.saved('Finance and receipt settings saved.'));
   }
@@ -531,8 +560,22 @@ export class SettingsComponent {
   }
 
   private saved(message: string): void {
-    this.drawer.set(null);
+    this.dismissDrawer();
     this.notice.set(message);
+  }
+
+  private dismissDrawer(): void {
+    const openedFromAccountMenu = this.drawer() === 'profile' &&
+      this.route.snapshot.queryParamMap.get('panel') === 'account';
+    this.drawer.set(null);
+    if (openedFromAccountMenu && !this.destroyRef.destroyed) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { panel: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
   }
 
   private async run<T>(request: Observable<T>, onSuccess?: (value: T) => void): Promise<void> {
@@ -543,14 +586,9 @@ export class SettingsComponent {
       const result = await firstValueFrom(request);
       onSuccess?.(result);
     } catch (error) {
-      this.actionError.set(error instanceof ApiProblem ? error.message : 'The request failed. Try again.');
+      this.actionError.set(error instanceof ApiProblem ? error.text() : 'The request failed. Try again.');
     } finally {
       this.busy.set(false);
     }
-  }
-
-  confirmLogout(): void {
-    this.auth.logout();
-    this.router.navigateByUrl('/login');
   }
 }

@@ -1,9 +1,8 @@
 <section class="inv-shell set-page">
   <header class="inv-header">
     <div>
-      <p class="inv-eyebrow">Workspace</p>
-      <h1>Setting</h1>
-      <p class="inv-sub">Manage the pharmacy, your account and preferences.</p>
+      <h1>Settings</h1>
+      <p class="inv-sub">Manage your pharmacy and account.</p>
     </div>
   </header>
 
@@ -19,232 +18,211 @@
 
   @if (notice()) {
     <div class="inv-flash inv-flash--success" role="status">
-      <svg lucideShieldCheck [size]="16"></svg>
+      <svg lucideShieldCheck [size]="16" aria-hidden="true"></svg>
       <span><strong>Saved.</strong> {{ notice() }}</span>
     </div>
   }
 
-  <article class="inv-panel set-org">
-    <div class="set-org__body">
-      <div class="set-org__id">
-        <span class="set-org__logo">
-          <svg lucideBuilding2 [size]="20"></svg>
-        </span>
-        <div>
-          <h2>{{ store.pharmacy().tradingName || store.pharmacy().legalName || 'Pharmacy' }}</h2>
-          <p>{{ store.pharmacy().legalName }} · TIN {{ store.pharmacy().tin }}</p>
-        </div>
-      </div>
-      <app-badge
-        size="sm"
-        [dot]="true"
-        [variant]="
-          store.licenseStatus() === 'valid'
-            ? 'success'
-            : store.licenseStatus() === 'expiring'
-              ? 'warning'
-              : 'danger'
-        "
-      >
-        {{ licenseLabel() }}
-      </app-badge>
-    </div>
-
-    <dl class="inv-facts set-facts set-org__facts">
-      <div class="inv-fact">
-        <dt>Licence</dt>
-        <dd>{{ store.pharmacy().licenseNumber }}</dd>
-      </div>
-      <div class="inv-fact">
-        <dt>Expires</dt>
-        <dd>{{ formatDate(store.pharmacy().licenseExpiresAt) }}</dd>
-      </div>
-      <div class="inv-fact">
-        <dt>VAT</dt>
-        <dd>{{ store.finance().vatRate }}%</dd>
-      </div>
-      <div class="inv-fact">
-        <dt>Next invoice</dt>
-        <dd>{{ store.documentNumber(store.finance().invoicePrefix, store.finance().invoiceNext) }}</dd>
-      </div>
-    </dl>
-
-    @if (canManage()) {
-    <div class="set-org__actions">
-      <app-button variant="outline" size="sm" (click)="openPharmacy()">
-        <svg lucideBuilding2 [size]="14"></svg>
-        Pharmacy profile
-      </app-button>
-      <app-button variant="outline" size="sm" (click)="openFinance()">
-        <svg lucideReceipt [size]="14"></svg>
-        Finance &amp; receipts
-      </app-button>
-    </div>
-    }
-  </article>
-
-  <div class="set-grid">
-    <article class="inv-panel set-profile">
-      <div class="set-profile__body">
-        <div class="set-profile__top">
-          <div class="set-profile__id">
-            <h2>{{ store.profile().name }}</h2>
-            <p>{{ store.profile().email }}</p>
-            <div class="set-profile__tags">
-              <app-badge variant="primary" size="sm">{{ store.profile().role }}</app-badge>
-              <app-badge variant="success" size="sm" [dot]="true">Active</app-badge>
-            </div>
+  <div class="set-grid" [class.set-grid--single]="!store.hasOrganization()">
+    @if (store.hasOrganization()) {
+      @let pharmacy = store.pharmacy();
+      <article class="inv-panel set-summary" aria-labelledby="settings-pharmacy-name">
+        <header class="set-summary__header">
+          <span class="set-summary__icon" aria-hidden="true">
+            <svg lucideBuilding2 [size]="20"></svg>
+          </span>
+          <div class="set-summary__identity">
+            <h2 id="settings-pharmacy-name">{{ pharmacy.tradingName || pharmacy.legalName || 'Pharmacy' }}</h2>
+            @if (pharmacy.tin || (pharmacy.tradingName && pharmacy.legalName && pharmacy.legalName !== pharmacy.tradingName)) {
+              <p>
+                @if (pharmacy.tradingName && pharmacy.legalName && pharmacy.legalName !== pharmacy.tradingName) {
+                  {{ pharmacy.legalName }}
+                  @if (pharmacy.tin) { · }
+                }
+                @if (pharmacy.tin) { TIN {{ pharmacy.tin }} }
+              </p>
+            }
           </div>
+        </header>
+
+        <div class="set-summary__status">
+          <app-badge
+            size="sm"
+            [dot]="true"
+            [variant]="
+              store.licenseStatus() === 'valid'
+                ? 'success'
+                : store.licenseStatus() === 'expired'
+                  ? 'danger'
+                  : 'warning'
+            "
+          >{{ licenseLabel() }}</app-badge>
         </div>
 
-        <dl class="inv-facts set-facts">
-          <div class="inv-fact">
-            <dt>Phone</dt>
-            <dd>{{ store.profile().phone }}</dd>
+        <dl class="set-summary__facts">
+          <div>
+            <dt>Licence</dt>
+            <dd>{{ pharmacy.licenseNumber || 'Not set' }}</dd>
           </div>
-          <div class="inv-fact">
-            <dt>Workspace</dt>
-            <dd>{{ store.profile().location }}</dd>
+          <div>
+            <dt>Expires</dt>
+            <dd>{{ pharmacy.licenseExpiresAt ? formatDate(pharmacy.licenseExpiresAt) : 'Not set' }}</dd>
           </div>
-          <div class="inv-fact">
-            <dt>Joined</dt>
-            <dd>{{ formatDate(store.profile().joinedOn) }}</dd>
+          <div>
+            <dt>VAT</dt>
+            <dd>{{ store.finance().vatRate }}%</dd>
           </div>
-          <div class="inv-fact">
-            <dt>Last sign-in</dt>
-            <dd>{{ formatDate(store.profile().lastSignIn) }}</dd>
+          <div>
+            <dt>Next invoice</dt>
+            <dd>{{ store.documentNumber(store.finance().invoicePrefix, store.finance().invoiceNext) }}</dd>
           </div>
         </dl>
+      </article>
+    }
 
-        <div class="set-actions">
-          <app-button size="sm" (click)="openProfile()">
-            <svg lucidePencil [size]="14"></svg>
-            Edit profile
-          </app-button>
-          <app-button variant="outline" size="sm" (click)="openSecurity()">
-            <svg lucideLockKeyhole [size]="14"></svg>
-            Password
-          </app-button>
-        </div>
-      </div>
-    </article>
-
-    <article class="inv-panel">
-      <header class="inv-panel__head">
-        <div>
-          <h2 class="inv-panel__title">Preferences</h2>
-          <p class="inv-panel__meta">Pharmacy, account and data controls</p>
+    @let profile = store.profile();
+    <article class="inv-panel set-summary" aria-labelledby="settings-account-name">
+      <header class="set-summary__header">
+        <span class="set-summary__icon set-summary__icon--avatar" aria-hidden="true">
+          {{ auth.user()?.initials || profile.firstName.slice(0, 1).toUpperCase() }}
+        </span>
+        <div class="set-summary__identity">
+          <h2 id="settings-account-name">{{ profile.name }}</h2>
+          <p>{{ profile.email }}</p>
         </div>
       </header>
 
-      <div class="set-menu">
-        @if (canManage()) {
-        <button type="button" class="set-row" (click)="openPharmacy()">
-          <span class="set-row__icon">
-            <svg lucideBuilding2 [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Pharmacy profile</strong>
-            <small>Legal name, TIN and licence</small>
-          </span>
-          <span class="set-row__meta">TIN {{ store.pharmacy().tin }}</span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
-
-        <button type="button" class="set-row" (click)="openFinance()">
-          <span class="set-row__icon">
-            <svg lucideReceipt [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Finance &amp; receipts</strong>
-            <small>VAT, numbering, rounding and footer</small>
-          </span>
-          <span class="set-row__meta">
-            {{ store.finance().vatRate }}% VAT · {{ store.finance().currency }}
-          </span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
-
+      <div class="set-summary__status">
+        <app-badge variant="primary" size="sm">{{ profile.role }}</app-badge>
+        @if (auth.user()?.status; as status) {
+          <app-badge [variant]="status === 'Active' ? 'success' : 'neutral'" size="sm" [dot]="true">{{ status }}</app-badge>
         }
-        @if (canExport()) {
-        <button type="button" class="set-row" (click)="openBackup()">
-          <span class="set-row__icon">
-            <svg lucideDatabase [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Backup &amp; export</strong>
-            <small>Download a JSON copy of the workspace</small>
-          </span>
-          <span class="set-row__meta">{{ lastBackupLabel() }}</span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
-
-        }
-        <button type="button" class="set-row" (click)="openProfile()">
-          <span class="set-row__icon">
-            <svg lucideUserRound [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Account setting</strong>
-            <small>Name, email, phone and role</small>
-          </span>
-          <span class="set-row__meta">{{ store.profile().email }}</span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
-
-        <button type="button" class="set-row" (click)="openNotifications()">
-          <span class="set-row__icon">
-            <svg lucideBell [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Notification setting</strong>
-            <small>Stock, expiry, claim and requisition alerts</small>
-          </span>
-          <span class="set-row__meta">
-            {{ store.enabledNotifications() }} of {{ store.notificationTotal() }} on
-          </span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
-
-        <button type="button" class="set-row" (click)="openSecurity()">
-          <span class="set-row__icon">
-            <svg lucideShieldCheck [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Privacy &amp; security</strong>
-            <small>Password, verification and sessions</small>
-          </span>
-          <span class="set-row__meta">
-            {{ auth.twoFactorEnabled() ? '2-step on' : '2-step off' }}
-          </span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
-
-        <button type="button" class="set-row" (click)="openSupport()">
-          <span class="set-row__icon">
-            <svg lucideLifeBuoy [size]="17"></svg>
-          </span>
-          <span class="set-row__text">
-            <strong>Help &amp; support</strong>
-            <small>Contact the operations desk</small>
-          </span>
-          <span class="set-row__meta">Mon–Sat</span>
-          <svg lucideChevronRight [size]="16" class="set-row__chevron"></svg>
-        </button>
       </div>
+
+      <dl class="set-summary__facts">
+        <div>
+          <dt>Phone</dt>
+          <dd>{{ profile.phone || 'Not set' }}</dd>
+        </div>
+        <div>
+          <dt>Branch</dt>
+          <dd>{{ profile.location || 'No branch assigned' }}</dd>
+        </div>
+        <div>
+          <dt>Joined</dt>
+          <dd>{{ formatDate(profile.joinedOn) }}</dd>
+        </div>
+        <div>
+          <dt>Last sign-in</dt>
+          <dd>{{ formatDate(profile.lastSignIn) }}</dd>
+        </div>
+      </dl>
     </article>
   </div>
 
-  <article class="set-logout">
-    <span class="set-logout__icon">
-      <svg lucideLogOut [size]="17"></svg>
-    </span>
-    <div class="set-logout__text">
-      <strong>Log out of this device</strong>
-      <small>You will need to sign in again to reach the workspace.</small>
-    </div>
-    <app-button variant="danger" size="sm" (click)="openLogout()">Log out</app-button>
-  </article>
+  @let showWorkspace = (canManage() && store.hasOrganization()) || canExport();
+  <div class="set-grid set-grid--actions" [class.set-grid--single]="!showWorkspace">
+    @if (showWorkspace) {
+      <section class="inv-panel set-group" aria-labelledby="settings-workspace">
+        <h2 id="settings-workspace">Workspace</h2>
+
+        @if (canManage() && store.hasOrganization()) {
+          <button type="button" class="set-row" [disabled]="!canEditOrganization()" (click)="openPharmacy()">
+            <span class="set-row__icon" aria-hidden="true">
+              <svg lucideBuilding2 [size]="17"></svg>
+            </span>
+            <span class="set-row__text">
+              <strong>Pharmacy profile</strong>
+              <small>Legal name, TIN and licence</small>
+            </span>
+            <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+          </button>
+
+          <button type="button" class="set-row" [disabled]="!canEditOrganization()" (click)="openFinance()">
+            <span class="set-row__icon" aria-hidden="true">
+              <svg lucideReceipt [size]="17"></svg>
+            </span>
+            <span class="set-row__text">
+              <strong>Finance &amp; receipts</strong>
+              <small>VAT, numbering, rounding and footer</small>
+            </span>
+            <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+          </button>
+        }
+
+        @if (canExport()) {
+          <button type="button" class="set-row" (click)="openBackup()">
+            <span class="set-row__icon" aria-hidden="true">
+              <svg lucideDatabase [size]="17"></svg>
+            </span>
+            <span class="set-row__text">
+              <strong>Backup &amp; export</strong>
+              <small>{{ lastBackupLabel() }}</small>
+            </span>
+            <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+          </button>
+        }
+      </section>
+    }
+
+    <section class="inv-panel set-group" aria-labelledby="settings-account">
+      <h2 id="settings-account">Account</h2>
+
+      <button type="button" class="set-row" (click)="openProfile()">
+        <span class="set-row__icon" aria-hidden="true">
+          <svg lucideUserRound [size]="17"></svg>
+        </span>
+        <span class="set-row__text">
+          <strong>Account settings</strong>
+          <small>Name, email and phone</small>
+        </span>
+        <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+      </button>
+
+      <button type="button" class="set-row" (click)="openNotifications()">
+        <span class="set-row__icon" aria-hidden="true">
+          <svg lucideBell [size]="17"></svg>
+        </span>
+        <span class="set-row__text">
+          <strong>Notification settings</strong>
+          <small>Stock, expiry, branch and claim alerts</small>
+        </span>
+        <span class="set-row__end">
+          @if (store.hasPreferences()) {
+            <span class="set-row__meta">{{ enabledNotifications() }} of {{ notificationRows.length }} on</span>
+          }
+          <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+        </span>
+      </button>
+
+      <button type="button" class="set-row" (click)="openSecurity()">
+        <span class="set-row__icon" aria-hidden="true">
+          <svg lucideShieldCheck [size]="17"></svg>
+        </span>
+        <span class="set-row__text">
+          <strong>Privacy &amp; security</strong>
+          <small>Password, verification and sessions</small>
+        </span>
+        <span class="set-row__end">
+          <span class="set-row__meta">{{ auth.twoFactorEnabled() ? '2-step on' : '2-step off' }}</span>
+          <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+        </span>
+      </button>
+    </section>
+  </div>
+
+  <div class="inv-panel set-group">
+    <button type="button" class="set-row" (click)="openSupport()">
+      <span class="set-row__icon" aria-hidden="true">
+        <svg lucideLifeBuoy [size]="17"></svg>
+      </span>
+      <span class="set-row__text">
+        <strong>Help &amp; support</strong>
+        <small>Contact the operations desk</small>
+      </span>
+      <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+    </button>
+  </div>
 </section>
 
 <ng-template #requestStatus>
@@ -254,7 +232,7 @@
 </ng-template>
 
 <app-drawer
-  eyebrow="Account setting"
+  eyebrow="Account settings"
   title="Edit profile"
   subtitle="Changes apply across the workspace immediately."
   size="md"
@@ -325,9 +303,9 @@
 </app-drawer>
 
 <app-drawer
-  eyebrow="Notification setting"
+  eyebrow="Notification settings"
   title="Notifications"
-  subtitle="Choose what reaches you and how often."
+  subtitle="Choose which alerts appear in your workspace inbox."
   size="md"
   [open]="drawer() === 'notifications'"
   (closed)="closeDrawer()"
@@ -347,7 +325,7 @@
           [class.set-switch--on]="store.notifications()[row.key]"
           [attr.aria-checked]="store.notifications()[row.key]"
           [attr.aria-label]="row.title"
-          [disabled]="busy() || store.loading() || !!store.loadError()"
+          [disabled]="busy() || store.loading() || !store.hasPreferences()"
           (click)="toggleNotification(row.key)"
         >
           <span></span>
@@ -438,7 +416,7 @@
     }
 
     <div class="inv-drawer-actions">
-      <app-button type="submit" size="sm">Update password</app-button>
+      <app-button type="submit" size="sm" [loading]="busy()" [disabled]="twoFactorBusy()">Update password</app-button>
       <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
     </div>
   </form>
@@ -469,6 +447,8 @@
         <app-button
           size="sm"
           [variant]="auth.twoFactorEnabled() ? 'outline' : 'primary'"
+          [loading]="twoFactorBusy() && twoFactorStage() === 'idle'"
+          [disabled]="busy() || twoFactorStage() !== 'idle'"
           (click)="beginTwoFactorChange()"
         >
           {{ auth.twoFactorEnabled() ? 'Manage' : 'Set up' }}
@@ -597,13 +577,17 @@
         </div>
         <select
           class="inv-select set-select"
-          [ngModel]="store.security().sessionTimeout"
-          [disabled]="busy() || store.loading() || !!store.loadError()"
-          (ngModelChange)="setSessionTimeout($event)"
+          [disabled]="busy() || store.loading() || !store.hasPreferences()"
+          (change)="setSessionTimeout($event)"
           aria-label="Auto sign-out"
         >
+          @if (!sessionTimeouts.some(isSelectedTimeout)) {
+            <option [value]="store.security().sessionTimeout" [selected]="true">
+              After {{ store.security().sessionTimeout }} minutes
+            </option>
+          }
           @for (option of sessionTimeouts; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+            <option [value]="option.value" [selected]="isSelectedTimeout(option)">{{ option.label }}</option>
           }
         </select>
       </div>
@@ -633,20 +617,15 @@
   <ng-container [ngTemplateOutlet]="requestStatus" />
   <form (ngSubmit)="savePharmacy()" novalidate>
     <div class="inv-form-grid">
-      <div
-        class="inv-field"
-        [class.inv-field--invalid]="pharmacySubmitted() && pharmacyErrors().tradingName"
-      >
-        <label for="set-trading-name">Trading name<span class="inv-field__required">*</span></label>
+      <div class="inv-field">
+        <label for="set-trading-name">Trading name</label>
         <input
           id="set-trading-name"
           name="tradingName"
+          maxlength="200"
           [ngModel]="pharmacyDraft().tradingName"
           (ngModelChange)="patchPharmacy({ tradingName: $event })"
         />
-        @if (pharmacySubmitted() && pharmacyErrors().tradingName) {
-          <p class="inv-field__error">{{ pharmacyErrors().tradingName }}</p>
-        }
       </div>
 
       <div
@@ -657,6 +636,7 @@
         <input
           id="set-legal-name"
           name="legalName"
+          maxlength="200"
           [ngModel]="pharmacyDraft().legalName"
           (ngModelChange)="patchPharmacy({ legalName: $event })"
         />
@@ -665,49 +645,30 @@
         }
       </div>
 
-      <div
-        class="inv-field"
-        [class.inv-field--invalid]="pharmacySubmitted() && pharmacyErrors().tin"
-      >
-        <label for="set-tin">TIN<span class="inv-field__required">*</span></label>
+      <div class="inv-field">
+        <label for="set-tin">TIN</label>
         <input
           id="set-tin"
           name="tin"
-          inputmode="numeric"
-          maxlength="10"
+          maxlength="40"
           [ngModel]="pharmacyDraft().tin"
           (ngModelChange)="patchPharmacy({ tin: $event })"
         />
-        @if (pharmacySubmitted() && pharmacyErrors().tin) {
-          <p class="inv-field__error">{{ pharmacyErrors().tin }}</p>
-        } @else {
-          <p class="inv-field__hint">10-digit taxpayer identification number.</p>
-        }
       </div>
 
-      <div
-        class="inv-field"
-        [class.inv-field--invalid]="pharmacySubmitted() && pharmacyErrors().licenseNumber"
-      >
-        <label for="set-license">Licence number<span class="inv-field__required">*</span></label>
+      <div class="inv-field">
+        <label for="set-license">Licence number</label>
         <input
           id="set-license"
           name="licenseNumber"
+          maxlength="80"
           [ngModel]="pharmacyDraft().licenseNumber"
           (ngModelChange)="patchPharmacy({ licenseNumber: $event })"
         />
-        @if (pharmacySubmitted() && pharmacyErrors().licenseNumber) {
-          <p class="inv-field__error">{{ pharmacyErrors().licenseNumber }}</p>
-        }
       </div>
 
-      <div
-        class="inv-field"
-        [class.inv-field--invalid]="pharmacySubmitted() && pharmacyErrors().licenseExpiresAt"
-      >
-        <label for="set-license-expiry">
-          Licence expiry<span class="inv-field__required">*</span>
-        </label>
+      <div class="inv-field">
+        <label for="set-license-expiry">Licence expiry</label>
         <input
           id="set-license-expiry"
           name="licenseExpiresAt"
@@ -715,9 +676,6 @@
           [ngModel]="pharmacyDraft().licenseExpiresAt"
           (ngModelChange)="patchPharmacy({ licenseExpiresAt: $event })"
         />
-        @if (pharmacySubmitted() && pharmacyErrors().licenseExpiresAt) {
-          <p class="inv-field__error">{{ pharmacyErrors().licenseExpiresAt }}</p>
-        }
       </div>
 
       <div class="inv-field">
@@ -782,6 +740,8 @@
   (closed)="closeDrawer()"
 >
   <ng-container [ngTemplateOutlet]="requestStatus" />
+  @if (busy() && !financeReady()) { <p role="status">Loading finance settings…</p> }
+  @if (financeReady()) {
   <form (ngSubmit)="saveFinance()" novalidate>
     <div class="inv-form-grid">
       <div
@@ -795,7 +755,7 @@
           type="number"
           min="0"
           max="100"
-          step="0.5"
+          step="0.01"
           [ngModel]="financeDraft().vatRate"
           (ngModelChange)="setFinanceNumber('vatRate', $event)"
         />
@@ -812,7 +772,7 @@
         <input
           id="set-currency"
           name="currency"
-          maxlength="6"
+          maxlength="10"
           [ngModel]="financeDraft().currency"
           (ngModelChange)="patchFinance({ currency: $event })"
         />
@@ -834,7 +794,7 @@
             <option [value]="option.value">{{ option.label }}</option>
           }
         </select>
-        <p class="inv-field__hint">Applied to the patient total when an invoice is issued.</p>
+        <p class="inv-field__hint">Rounds the customer total when you create an invoice in Billing.</p>
       </div>
     </div>
 
@@ -842,6 +802,7 @@
       <header class="inv-section__head">
         <h3>Document numbering</h3>
       </header>
+      <p class="inv-field__hint">Use <code>&#123;year&#125;</code> in either prefix to include the current year.</p>
 
       <div class="inv-form-grid">
         <div
@@ -852,6 +813,7 @@
           <input
             id="set-invoice-prefix"
             name="invoicePrefix"
+            maxlength="20"
             [ngModel]="financeDraft().invoicePrefix"
             (ngModelChange)="patchFinance({ invoicePrefix: $event })"
           />
@@ -869,7 +831,7 @@
             id="set-invoice-next"
             name="invoiceNext"
             type="number"
-            min="1"
+            [min]="store.finance().invoiceNext"
             step="1"
             [ngModel]="financeDraft().invoiceNext"
             (ngModelChange)="setFinanceNumber('invoiceNext', $event)"
@@ -887,6 +849,7 @@
           <input
             id="set-receipt-prefix"
             name="receiptPrefix"
+            maxlength="20"
             [ngModel]="financeDraft().receiptPrefix"
             (ngModelChange)="patchFinance({ receiptPrefix: $event })"
           />
@@ -904,7 +867,7 @@
             id="set-receipt-next"
             name="receiptNext"
             type="number"
-            min="1"
+            [min]="store.finance().receiptNext"
             step="1"
             [ngModel]="financeDraft().receiptNext"
             (ngModelChange)="setFinanceNumber('receiptNext', $event)"
@@ -970,6 +933,7 @@
       <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
     </div>
   </form>
+  }
 </app-drawer>
 
 <app-drawer
@@ -1025,34 +989,36 @@
   [open]="drawer() === 'support'"
   (closed)="closeDrawer()"
 >
-  <div class="inv-detail-head">
-    <span class="inv-detail-head__icon">
-      <svg lucideHeadphones [size]="22"></svg>
-    </span>
-    <div class="inv-detail-head__body">
-      <h3>Talk to the operations desk</h3>
-      <p>Pharmacists on duty, Monday to Saturday.</p>
-    </div>
-  </div>
-
-  <dl class="inv-facts set-facts set-facts--tight">
-    <div class="inv-fact">
-      <dt>Phone</dt>
-      <dd><svg lucidePhone [size]="12"></svg> +251 11 555 0199</dd>
-    </div>
-    <div class="inv-fact">
-      <dt>Email</dt>
-      <dd><svg lucideMail [size]="12"></svg> support@medstock.et</dd>
-    </div>
-    <div class="inv-fact">
-      <dt>Hours</dt>
-      <dd><svg lucideCalendarDays [size]="12"></svg> Mon–Sat · 8:00–18:00</dd>
-    </div>
-    <div class="inv-fact">
-      <dt>Response time</dt>
-      <dd><svg lucideClock [size]="12"></svg> Within 1 business day</dd>
-    </div>
-  </dl>
+  <ng-container [ngTemplateOutlet]="requestStatus" />
+  @if (busy()) {
+    <p role="status">Loading support contacts…</p>
+  }
+  @if (support(); as contact) {
+    @if (contact.phone || contact.email) {
+      <dl class="inv-facts set-facts set-facts--tight">
+        @if (contact.phone) {
+          <div class="inv-fact">
+            <dt>Phone</dt>
+            <dd><svg lucidePhone [size]="12"></svg> <a [href]="'tel:' + contact.phone">{{ contact.phone }}</a></dd>
+          </div>
+        }
+        @if (contact.email) {
+          <div class="inv-fact">
+            <dt>Email</dt>
+            <dd><svg lucideMail [size]="12"></svg> <a [href]="'mailto:' + contact.email">{{ contact.email }}</a></dd>
+          </div>
+        }
+        @if (contact.hours) {
+          <div class="inv-fact">
+            <dt>Hours</dt>
+            <dd><svg lucideCalendarDays [size]="12"></svg> {{ contact.hours }}</dd>
+          </div>
+        }
+      </dl>
+    } @else {
+      <p>Ask your workspace administrator how to reach the operations desk.</p>
+    }
+  }
 
   <section class="inv-section">
     <header class="inv-section__head">
@@ -1076,24 +1042,5 @@
 
   <div class="inv-drawer-actions">
     <app-button variant="outline" size="sm" (click)="closeDrawer()">Close</app-button>
-  </div>
-</app-drawer>
-
-<app-drawer
-  eyebrow="Session"
-  title="Log out of this device?"
-  subtitle="You will need to sign in again to reach the workspace."
-  size="sm"
-  [open]="drawer() === 'logout'"
-  (closed)="closeDrawer()"
->
-  <div class="inv-flash inv-flash--danger">
-    <svg lucideLogOut [size]="16"></svg>
-    <span>Anything you have not saved in an open drawer will be lost.</span>
-  </div>
-
-  <div class="inv-drawer-actions">
-    <app-button variant="danger" size="sm" (click)="confirmLogout()">Log out</app-button>
-    <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
   </div>
 </app-drawer>

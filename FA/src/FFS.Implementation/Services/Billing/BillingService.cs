@@ -497,7 +497,7 @@ public sealed class BillingService(
         var copay = policyApplies && policy is not null
             ? policy.Copay
             : payer?.DefaultCopay ?? 0m;
-        invoice.ApplyCoverage(payer is null ? null : copay);
+        invoice.ApplyCoverage(payer is null ? null : copay, settings?.Rounding ?? AppDefaults.Rounding);
 
         if (invoice.OnAccount && customer is not null)
         {
@@ -648,7 +648,7 @@ public sealed class BillingService(
         var method = NormalizePaymentMethod(request.Method);
         var payment = new Payment
         {
-            Number = await numbers.NextAsync(DocumentDefaults.Payment, cancellationToken),
+            Number = await numbers.NextAsync(DocumentDefaults.Receipt, cancellationToken),
             BranchId = invoice.BranchId,
             InvoiceId = invoice.Id,
             PayerName = invoice.CustomerName,
@@ -704,7 +704,7 @@ public sealed class BillingService(
 
         var payment = new Payment
         {
-            Number = await numbers.NextAsync(DocumentDefaults.Payment, cancellationToken),
+            Number = await numbers.NextAsync(DocumentDefaults.Receipt, cancellationToken),
             BranchId = currentUser.BranchId
                        ?? openInvoices.FirstOrDefault()?.BranchId
                        ?? throw new ForbiddenAppException(

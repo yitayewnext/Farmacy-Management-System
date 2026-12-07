@@ -31,7 +31,7 @@ import {
   Policy,
   StockShortage
 } from '../../../core/billing';
-import { baseUnits, formatDate, formatMoney, formatPrice, formatStamp, type QuantityUnit } from '../../../core/inventory';
+import { baseUnits, formatDate, formatStamp, type QuantityUnit } from '../../../core/inventory';
 
 type InvoiceFilter = 'all' | InvoiceStatus;
 
@@ -74,8 +74,8 @@ export class BillingInvoicesComponent {
 
   readonly statusFilters = STATUS_FILTERS;
   readonly methods = PAYMENT_METHODS;
-  readonly formatMoney = formatMoney;
-  readonly formatPrice = formatPrice;
+  readonly formatMoney = (amount: number): string => this.store.formatCurrency(amount);
+  readonly formatPrice = this.formatMoney;
   readonly formatDate = formatDate;
   readonly formatStamp = formatStamp;
 
@@ -225,7 +225,7 @@ export class BillingInvoicesComponent {
   }
 
   get coverage(): number {
-    return this.draft.payerId ? Math.round((this.invoiceTotal * this.copayRate) / 100) : 0;
+    return this.draft.payerId ? Math.round(this.invoiceTotal * this.copayRate) / 100 : 0;
   }
 
   get patientDue(): number {
@@ -437,7 +437,7 @@ export class BillingInvoicesComponent {
   }
 
   onPayAmount(value: number): void {
-    this.payment.amount = Math.max(0, Math.round(Number(value) || 0));
+    this.payment.amount = Math.round(Math.max(0, Number(value) || 0) * 100) / 100;
   }
 
   async saveInvoice(): Promise<void> {
@@ -462,10 +462,10 @@ export class BillingInvoicesComponent {
     this.newSubmitted = false;
     this.draft = this.emptyDraft();
     this.notice.set(
-      `${invoice.number} · ${invoice.customerName} billed ${formatMoney(
+      `${invoice.number} · ${invoice.customerName} billed ${this.formatMoney(
         invoice.subtotal + invoice.tax
-      )} (incl. ${formatMoney(invoice.tax)} VAT)${
-        invoice.coverage > 0 ? ` · ${formatMoney(invoice.coverage)} covered by payer` : ''
+      )} (incl. ${this.formatMoney(invoice.tax)} VAT)${
+        invoice.coverage > 0 ? ` · ${this.formatMoney(invoice.coverage)} covered by payer` : ''
       }${claim ? ` · claim ${claim.number} drafted` : ''}.`
     );
     this.select(invoice);
@@ -547,29 +547,29 @@ export class BillingInvoicesComponent {
             rows: invoice.lines.map((line) => [
               `${this.medicineFor(line)} · ${this.medicineSub(line)}`,
               `${line.qty}`,
-              formatPrice(line.unitPrice),
-              formatMoney(line.qty * line.unitPrice)
+              this.formatPrice(line.unitPrice),
+              this.formatMoney(line.qty * line.unitPrice)
             ])
           }
         },
         {
           heading: 'Summary',
           fields: [
-            ...(invoice.discount ? [{ label: 'Discount', value: formatPrice(invoice.discount) }] : []),
-            { label: 'Net subtotal', value: formatMoney(invoice.subtotal) },
+            ...(invoice.discount ? [{ label: 'Discount', value: this.formatPrice(invoice.discount) }] : []),
+            { label: 'Net subtotal', value: this.formatMoney(invoice.subtotal) },
             ...(invoice.tax > 0
-              ? [{ label: `VAT (${invoice.taxRate}%)`, value: formatMoney(invoice.tax) }]
+              ? [{ label: `VAT (${invoice.taxRate}%)`, value: this.formatMoney(invoice.tax) }]
               : []),
             {
               label: 'Invoice total',
-              value: formatMoney(invoice.subtotal + invoice.tax)
+              value: this.formatMoney(invoice.subtotal + invoice.tax)
             },
             ...(invoice.coverage > 0
-              ? [{ label: 'Payer coverage', value: `− ${formatMoney(invoice.coverage)}` }]
+              ? [{ label: 'Payer coverage', value: `− ${this.formatMoney(invoice.coverage)}` }]
               : []),
-            { label: 'Customer due', value: formatMoney(invoice.patientDue) },
-            { label: 'Paid', value: formatMoney(invoice.paid) },
-            { label: 'Balance', value: formatMoney(this.store.invoiceBalance(invoice)) }
+            { label: 'Customer due', value: this.formatMoney(invoice.patientDue) },
+            { label: 'Paid', value: this.formatMoney(invoice.paid) },
+            { label: 'Balance', value: this.formatMoney(this.store.invoiceBalance(invoice)) }
           ]
         },
         ...(payments.length > 0
@@ -583,7 +583,7 @@ export class BillingInvoicesComponent {
                     payment.number,
                     payment.method,
                     formatDate(payment.receivedAt),
-                    formatMoney(payment.amount)
+                    this.formatMoney(payment.amount)
                   ])
                 }
               }
@@ -604,16 +604,16 @@ export class BillingInvoicesComponent {
       { label: 'Received', value: formatDate(payment.receivedAt) },
       { label: 'Method', value: payment.method },
       { label: 'Received by', value: payment.receivedBy },
-      { label: 'Amount', value: formatMoney(payment.amount) }
+      { label: 'Amount', value: this.formatMoney(payment.amount) }
     ];
     if (payment.note) fields.push({ label: 'Reference', value: payment.note });
     if (invoice) {
       fields.push({
         label: 'Invoice balance now',
-        value: formatMoney(this.store.invoiceBalance(invoice))
+        value: this.formatMoney(this.store.invoiceBalance(invoice))
       });
     } else if (account) {
-      fields.push({ label: 'Account balance now', value: formatMoney(account.balance) });
+      fields.push({ label: 'Account balance now', value: this.formatMoney(account.balance) });
     }
 
     this.documents.print({
@@ -631,7 +631,7 @@ export class BillingInvoicesComponent {
                   align: ['left', 'right'] as DocumentAlign[],
                   rows: payment.appliedTo.map((line) => [
                     this.store.invoiceById(line.invoiceId)?.number ?? line.invoiceId,
-                    formatMoney(line.amount)
+                    this.formatMoney(line.amount)
                   ])
                 }
               }
@@ -653,7 +653,7 @@ export class BillingInvoicesComponent {
 
     this.paymentError = false;
     this.notice.set(
-      `${payment.number} · ${formatMoney(payment.amount)} received from ${
+      `${payment.number} · ${this.formatMoney(payment.amount)} received from ${
         invoice.customerName
       } via ${payment.method.toLowerCase()}.`
     );

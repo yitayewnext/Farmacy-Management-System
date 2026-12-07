@@ -42,6 +42,10 @@ public sealed record RequisitionSignal(
     int LineCount,
     DateTimeOffset CreatedAt);
 
+public sealed record TransferSignal(Guid Id, string Number, string Status, string Origin, string Destination);
+
+public sealed record SalesDigestSignal(long Units, decimal GrossMargin, int Dispenses);
+
 public interface INotificationFeedQuery
 {
     Task<IReadOnlyList<LowStockSignal>> LowStockAsync(
@@ -60,6 +64,12 @@ public interface INotificationFeedQuery
     Task<IReadOnlyList<RequisitionSignal>> PendingRequisitionsAsync(
         Guid? branchId,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TransferSignal>> OpenTransfersAsync(
+        Guid? branchId, CancellationToken cancellationToken = default);
+
+    Task<SalesDigestSignal> SalesDigestAsync(
+        Guid? branchId, DateOnly start, DateOnly end, CancellationToken cancellationToken = default);
 }
 
 public interface INotificationReadRepository

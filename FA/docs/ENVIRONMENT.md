@@ -8,7 +8,7 @@ section separators (`Jwt__SigningKey`).
 
 | Key | Default (`appsettings.json`) | Notes |
 | --- | --- | --- |
-| `ConnectionStrings:Default` | LocalDB `FFS` | Required; startup fails if missing |
+| `ConnectionStrings:Default` | LocalDB `FFS`; Development targets the Docker SQL Server | Required; supply SQL credentials through `ConnectionStrings__Default` |
 | `Jwt:Issuer` | `FFS.Api` | Must match between issue and validation |
 | `Jwt:Audience` | `FFS.UI` | |
 | `Jwt:SigningKey` | empty | Required, minimum 32 characters; supply as a secret |
@@ -50,6 +50,7 @@ For multiple origins, use `Cors__AllowedOrigins__0`, `__1`, and so on.
 - Locally, prefer environment variables or .NET user-secrets:
   ```bash
   dotnet user-secrets init --project src/FFS.Api
+  dotnet user-secrets set "ConnectionStrings:Default" "Server=196.190.251.194,1433;Database=FFS;User Id=…;Password=…;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True" --project src/FFS.Api
   dotnet user-secrets set "Jwt:SigningKey" "<local random secret>" --project src/FFS.Api
   ```
   (Initializing user-secrets adds a `UserSecretsId` to the project file; do that only if your

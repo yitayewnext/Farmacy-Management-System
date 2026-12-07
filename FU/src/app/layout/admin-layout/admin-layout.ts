@@ -13,9 +13,13 @@ import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router
 import { filter } from 'rxjs';
 import { LucideBell } from '@lucide/angular';
 import { SidebarComponent } from '../sidebar/sidebar';
+import { AuthStore } from '../../core/auth';
 import { SettingsStore } from '../../core/settings';
+import { IdleSignOut } from '../../core/idle-sign-out';
 import { NotificationBellComponent } from '../notification-bell/notification-bell';
 import { GlobalSearchComponent } from '../global-search/global-search';
+import { ButtonComponent } from '../../shared/components/button/button';
+import { DrawerComponent } from '../../shared/components/drawer/drawer';
 import { DrawerHandle, DrawerStack } from '../../shared/components/drawer/drawer-stack';
 
 type NavFocusTarget = 'toggle' | 'main' | null;
@@ -23,18 +27,22 @@ type NavFocusTarget = 'toggle' | 'main' | null;
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
+  providers: [IdleSignOut],
   imports: [
     RouterOutlet,
     RouterLink,
     SidebarComponent,
     LucideBell,
     NotificationBellComponent,
-    GlobalSearchComponent
+    GlobalSearchComponent,
+    ButtonComponent,
+    DrawerComponent
   ],
   templateUrl: './admin-layout.html',
   styleUrl: './admin-layout.scss'
 })
 export class AdminLayoutComponent implements OnDestroy {
+  private readonly auth = inject(AuthStore);
   private readonly settings = inject(SettingsStore);
   private readonly stack = inject(DrawerStack);
   private readonly router = inject(Router);
@@ -42,13 +50,19 @@ export class AdminLayoutComponent implements OnDestroy {
   private readonly narrow = window.matchMedia('(max-width: 860px)');
   private readonly navToggle = viewChild<ElementRef<HTMLButtonElement>>('navToggle');
   private readonly sidebar = viewChild(SidebarComponent, { read: ElementRef });
+  private readonly sidebarController = viewChild(SidebarComponent);
   private readonly shellContent = viewChild<ElementRef<HTMLElement>>('shellContent');
 
   readonly navOpen = signal(false);
+  readonly signOutOpen = signal(false);
 
   private readonly handle: DrawerHandle = {
     panel: () => this.sidebar()?.nativeElement,
-    dismiss: () => this.closeNav('toggle')
+    dismiss: () => {
+      const sidebar = this.sidebarController();
+      if (sidebar?.menuOpen()) sidebar.closeMenu();
+      else this.closeNav('toggle');
+    }
   };
 
   private readonly onViewportChange = (): void => {
@@ -56,6 +70,7 @@ export class AdminLayoutComponent implements OnDestroy {
   };
 
   constructor() {
+    inject(IdleSignOut);
     this.narrow.addEventListener('change', this.onViewportChange);
     this.settings.load().pipe(takeUntilDestroyed()).subscribe();
 
@@ -92,6 +107,7 @@ export class AdminLayoutComponent implements OnDestroy {
   closeNav(focusTarget: NavFocusTarget): void {
     if (!this.navOpen()) return;
 
+    this.sidebarController()?.closeMenu(false);
     this.navOpen.set(false);
     this.stack.unregister(this.handle);
 
@@ -100,6 +116,17 @@ export class AdminLayoutComponent implements OnDestroy {
     } else if (focusTarget === 'main') {
       this.shellContent()?.nativeElement.focus();
     }
+  }
+
+  openSignOut(): void {
+    this.closeNav('toggle');
+    this.signOutOpen.set(true);
+  }
+
+  confirmSignOut(): void {
+    this.signOutOpen.set(false);
+    this.auth.logout();
+    void this.router.navigateByUrl('/login');
   }
 
   ngOnDestroy(): void {
