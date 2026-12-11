@@ -177,8 +177,15 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(x => x.Amount).HasPrecision(18, 2);
         builder.Property(x => x.Method).HasMaxLength(40).IsRequired();
         builder.Property(x => x.Note).HasMaxLength(1000);
+        builder.Property(x => x.RefundReason).HasMaxLength(500);
+        builder.Ignore(x => x.IsRefund);
         builder.HasIndex(x => x.Number).IsUnique();
         builder.HasIndex(x => new { x.BranchId, x.ReceivedAt });
+        builder.HasIndex(x => x.RefundOfPaymentId).IsUnique();
+        builder.HasOne<Payment>()
+            .WithMany()
+            .HasForeignKey(x => x.RefundOfPaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Branch>()
             .WithMany()
             .HasForeignKey(x => x.BranchId)
@@ -255,3 +262,42 @@ public sealed class ChronicMedicationConfiguration : IEntityTypeConfiguration<Ch
     }
 }
 
+
+public sealed class InvoiceReturnConfiguration : IEntityTypeConfiguration<InvoiceReturn>
+{
+    public void Configure(EntityTypeBuilder<InvoiceReturn> builder)
+    {
+        builder.ToTable("InvoiceReturns", DbSchemas.Billing);
+        builder.Property(x => x.Number).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.BatchNo).HasMaxLength(80).IsRequired();
+        builder.Property(x => x.NetAmount).HasPrecision(18, 2);
+        builder.Property(x => x.Tax).HasPrecision(18, 2);
+        builder.Property(x => x.Refund).HasPrecision(18, 2);
+        builder.Property(x => x.Reason).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.Disposition).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Note).HasMaxLength(1000);
+        builder.HasIndex(x => x.Number).IsUnique();
+        builder.HasIndex(x => x.InvoiceId);
+        builder.HasIndex(x => new { x.BranchId, x.LoggedAt });
+        builder.HasOne(x => x.Invoice)
+            .WithMany()
+            .HasForeignKey(x => x.InvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Medicine)
+            .WithMany()
+            .HasForeignKey(x => x.MedicineId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Batch)
+            .WithMany()
+            .HasForeignKey(x => x.BatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.RefundPayment)
+            .WithMany()
+            .HasForeignKey(x => x.RefundPaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

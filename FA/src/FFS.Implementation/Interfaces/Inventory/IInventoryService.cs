@@ -28,6 +28,8 @@ public interface IInventoryService
 
     Task ArchiveMedicineAsync(Guid id, Guid? branchId, CancellationToken cancellationToken);
 
+    Task<MedicineDto> RestoreMedicineAsync(Guid id, CancellationToken cancellationToken);
+
     Task<PagedResult<BatchDto>> ListBatchesAsync(
         PageRequest page,
         Guid? medicineId,
@@ -37,6 +39,10 @@ public interface IInventoryService
 
     Task<BatchDto> CreateBatchAsync(CreateBatchRequest request, CancellationToken cancellationToken);
     Task<BatchDto> SetBatchQuarantineAsync(Guid id, bool quarantined, CancellationToken cancellationToken);
+
+    Task<BatchDto> GetBatchAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<BatchDto> UpdateBatchAsync(Guid id, UpdateBatchRequest request, CancellationToken cancellationToken);
 
     Task<PagedResult<StockAdjustmentDto>> ListAdjustmentsAsync(
         PageRequest page,

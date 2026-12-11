@@ -225,6 +225,7 @@ export class DispensingStore {
   readonly error = this.state.error;
   readonly pharmacist = computed(() => this.state.user()?.name ?? '');
   readonly doctors = computed(() => this.state.data().doctors);
+  readonly canManageClinical = computed(() => this.state.user()?.permissions.includes('prescriptions.verify') ?? false);
   readonly patients = computed(() => this.state.data().patients);
   readonly prescriptions = computed(() => this.state.data().prescriptions);
   readonly dispenses = computed(() => this.state.data().dispenses);
@@ -468,6 +469,28 @@ export class DispensingStore {
     return result && mapDoctor(result);
   }
 
+  async updateDoctor(id: string, draft: DoctorRequest): Promise<Doctor | undefined> {
+    const result = await this.state.save(this.api.put<DoctorDto>(`dispensing/doctors/${id}`, draft),
+      'Could not update the prescriber.', (item) => this.state.update((state) => ({
+        ...state, doctors: upsert(state.doctors, mapDoctor(item))
+      })));
+    return result && mapDoctor(result);
+  }
+
+  async archiveDoctor(id: string): Promise<boolean> {
+    return !!await this.state.save(this.api.post<DoctorDto>(`dispensing/doctors/${id}/archive`),
+      'Could not archive the prescriber.', () => this.state.update((state) => ({
+        ...state, doctors: state.doctors.filter((doctor) => doctor.id !== id)
+      })));
+  }
+
+  async archivePatient(id: string): Promise<boolean> {
+    return !!await this.state.save(this.api.post<PatientDto>(`dispensing/patients/${id}/archive`),
+      'Could not archive the patient.', () => this.state.update((state) => ({
+        ...state, patients: state.patients.filter((patient) => patient.id !== id)
+      })));
+  }
+
   addPatient(draft: PatientDraft): Promise<Patient | undefined> {
     return this.savePatient(draft);
   }
@@ -496,13 +519,15 @@ export class DispensingStore {
   }
 
   async addPrescription(draft: PrescriptionDraft): Promise<Prescription | undefined> {
-    const request: CreatePrescriptionRequest = {
-      patientId: draft.patientId, doctorId: draft.doctorId, issuedAt: draft.issuedAt,
-      uploadedFile: draft.uploadedFile || null, attachmentId: draft.attachmentId ?? null,
-      note: draft.note, lines: draft.lines.map(({ medicineId, qty, instruction }) => ({ medicineId, quantity: qty, instruction }))
-    };
-    const result = await this.state.save(this.api.post<PrescriptionDto>('dispensing/prescriptions', request),
+    const result = await this.state.save(this.api.post<PrescriptionDto>('dispensing/prescriptions', prescriptionRequest(draft)),
       'Could not record the prescription.', (item) => this.updatePrescription(item));
+    return result && mapPrescription(result);
+  }
+
+  async editPrescription(id: string, draft: PrescriptionDraft): Promise<Prescription | undefined> {
+    const result = await this.state.save(
+      this.api.put<PrescriptionDto>(`dispensing/prescriptions/${id}`, prescriptionRequest(draft)),
+      'Could not update the prescription.', (item) => this.updatePrescription(item));
     return result && mapPrescription(result);
   }
 
@@ -590,5 +615,13 @@ function mapDispenseReturn(dto: DispenseReturnDto): DispenseReturn {
   return {
     ...dto, qty: dto.quantity, loggedBy: dto.loggedByName,
     reason: dto.reason as DispenseReturnReason, disposition: dto.disposition as ReturnDisposition, refundMethod: dto.refundMethod as RefundMethod
+  };
+}
+
+function prescriptionRequest(draft: PrescriptionDraft): CreatePrescriptionRequest {
+  return {
+    patientId: draft.patientId, doctorId: draft.doctorId, issuedAt: draft.issuedAt,
+    uploadedFile: draft.uploadedFile || null, attachmentId: draft.attachmentId ?? null,
+    note: draft.note, lines: draft.lines.map(({ medicineId, qty, instruction }) => ({ medicineId, quantity: qty, instruction }))
   };
 }

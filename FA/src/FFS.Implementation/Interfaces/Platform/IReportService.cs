@@ -4,35 +4,43 @@ namespace FFS.Implementation.Interfaces.Platform;
 
 public interface IReportService
 {
+    Task<IReadOnlyList<MedicineSaleDto>> GetMedicineSalesAsync(
+        Guid medicineId,
+        ReportRange range,
+        Guid? branchId,
+        int take,
+        CancellationToken cancellationToken);
+
     Task<SalesSummaryDto> GetSalesSummaryAsync(
-        int days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<MovementRowDto>> GetMovementAsync(
-        int days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<MarginReportDto> GetMarginsAsync(
-        int days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken);
 
+    /// <summary>Per-medicine margins in a category, or across every category when it is blank.</summary>
     Task<IReadOnlyList<MedicineMarginRowDto>> GetMedicineMarginsAsync(
-        string category,
-        int days,
+        string? category,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<ExpiryReportDto> GetExpiryReportAsync(
-        int? days,
+        ReportRange range,
         int atRiskDays,
         Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<ControlledReportDto> GetControlledReportAsync(
-        int? days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken);
 

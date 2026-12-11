@@ -69,6 +69,8 @@ public sealed class FinanceQuery(FFSDbContext db) : IFinanceQuery
 
     public async Task<DayCloseInputs> DayCloseInputsAsync(
         DateOnly businessDate,
+        Guid branchId,
+        bool includeSupplierPayments,
         CancellationToken cancellationToken = default)
     {
         var start = new DateTimeOffset(
@@ -78,19 +80,20 @@ public sealed class FinanceQuery(FFSDbContext db) : IFinanceQuery
 
         var invoices = await db.Invoices
             .AsNoTracking()
-            .Where(x => x.VoidedAt == null && x.IssuedAt == businessDate)
+            .Where(x => x.BranchId == branchId && x.VoidedAt == null && x.IssuedAt == businessDate)
             .Select(x => x.Subtotal)
             .ToListAsync(cancellationToken);
 
         var payments = await db.Payments
             .AsNoTracking()
-            .Where(x => x.ReceivedAt >= start && x.ReceivedAt < end)
+            .Where(x => x.BranchId == branchId && x.ReceivedAt >= start && x.ReceivedAt < end)
             .Select(x => new { x.Amount, x.Method })
             .ToListAsync(cancellationToken);
 
         var claims = await db.Claims
             .AsNoTracking()
             .Where(x =>
+                x.Invoice.BranchId == branchId &&
                 (x.SubmittedAt ?? x.CreatedAt) >= start &&
                 (x.SubmittedAt ?? x.CreatedAt) < end)
             .Select(x => new { x.Claimed, x.Approved, x.Status })
@@ -98,27 +101,31 @@ public sealed class FinanceQuery(FFSDbContext db) : IFinanceQuery
 
         var returns = await db.DispenseReturns
             .AsNoTracking()
-            .Where(x => x.LoggedAt >= start && x.LoggedAt < end)
+            .Where(x => x.BranchId == branchId && x.LoggedAt >= start && x.LoggedAt < end)
             .Select(x => new { x.Refund, x.RefundMethod })
             .ToListAsync(cancellationToken);
 
         var expenses = await db.Expenses
             .AsNoTracking()
-            .Where(x => x.Date == businessDate)
+            .Where(x => x.BranchId == branchId && x.Date == businessDate)
             .Select(x => new { x.Amount, x.Method })
             .ToListAsync(cancellationToken);
 
-        var supplierPayments = await db.SupplierPayments
-            .AsNoTracking()
-            .Where(x => x.PaidAt == businessDate)
-            .Select(x => x.Amount)
-            .ToListAsync(cancellationToken);
+        // Supplier payments are organisation-wide (they carry no branch); they land in the warehouse's close.
+        var supplierPayments = includeSupplierPayments
+            ? await db.SupplierPayments
+                .AsNoTracking()
+                .Where(x => x.PaidAt == businessDate)
+                .Select(x => x.Amount)
+                .ToListAsync(cancellationToken)
+            : [];
 
         var shifts = await db.Shifts
             .AsNoTracking()
             .Where(x =>
-                (x.OpenedAt >= start && x.OpenedAt < end) ||
-                (x.ClosedAt != null && x.ClosedAt >= start && x.ClosedAt < end))
+                x.BranchId == branchId &&
+                ((x.OpenedAt >= start && x.OpenedAt < end) ||
+                 (x.ClosedAt != null && x.ClosedAt >= start && x.ClosedAt < end)))
             .Select(x => new
             {
                 x.OpeningFloat,

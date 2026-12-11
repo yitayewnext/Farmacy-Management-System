@@ -1,5 +1,6 @@
 import { focusRecord } from '../../../core/focus-record';
 import { Component, computed, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   LucideDownload,
@@ -13,8 +14,11 @@ import { DrawerComponent } from '../../../shared/components/drawer/drawer';
 import { downloadCsv } from '../../../core/csv';
 import {
   Batch,
+  DOSAGE_FORMS,
   InventoryStore,
   Medicine,
+  MedicineDraft,
+  THERAPEUTIC_CLASSES,
   StockState,
   daysUntil,
   expiryState,
@@ -34,6 +38,7 @@ type StatusFilter = 'all' | StockState;
     BadgeComponent,
     ButtonComponent,
     DrawerComponent,
+    FormsModule,
     LucideSearch,
     LucideScanBarcode,
     LucideDownload,
@@ -52,6 +57,14 @@ export class InventoryCatalogComponent {
   readonly priceDraft = signal('');
   readonly priceError = signal('');
   readonly priceNotice = signal('');
+  readonly editing = signal(false);
+  readonly editError = signal('');
+  readonly confirmArchive = signal(false);
+  readonly showArchived = signal(false);
+  readonly listNotice = signal('');
+  editDraft: MedicineDraft | null = null;
+  readonly forms = DOSAGE_FORMS;
+  readonly classes = THERAPEUTIC_CLASSES;
 
   readonly formatDate = formatDate;
   readonly formatMoney = formatMoney;
@@ -134,6 +147,82 @@ export class InventoryCatalogComponent {
   closeDetail(): void {
     this.selected.set(null);
     this.editingPrice.set(false);
+    this.editing.set(false);
+    this.confirmArchive.set(false);
+  }
+
+  startEdit(): void {
+    const medicine = this.selected();
+    if (!medicine) return;
+    this.editDraft = { ...medicine, costPrice: medicine.costPrice };
+    this.editError.set('');
+    this.priceNotice.set('');
+    this.editingPrice.set(false);
+    this.confirmArchive.set(false);
+    this.editing.set(true);
+  }
+
+  cancelEdit(): void {
+    this.editing.set(false);
+    this.editDraft = null;
+    this.editError.set('');
+  }
+
+  async saveEdit(): Promise<void> {
+    const medicine = this.selected();
+    const draft = this.editDraft;
+    if (!medicine || !draft) return;
+    if (!draft.generic.trim() || !draft.brand.trim() || !draft.strength.trim() || !draft.sku.trim()) {
+      this.editError.set('Generic name, brand, strength and SKU are required.');
+      return;
+    }
+    if (draft.reorderMin < 0 || draft.reorderMax < draft.reorderMin) {
+      this.editError.set('The reorder maximum must be at least the minimum.');
+      return;
+    }
+    if (!(draft.unitPrice > 0) || (draft.costPrice ?? 0) < 0) {
+      this.editError.set('Enter a unit price above zero and a cost that is not negative.');
+      return;
+    }
+
+    const updated = await this.store.updateMedicine(medicine.id, draft);
+    if (!updated) {
+      this.editError.set(this.store.error() || 'The medicine could not be updated.');
+      return;
+    }
+    this.selected.set(updated);
+    this.cancelEdit();
+    this.priceNotice.set('Medicine details saved. Audit entry recorded.');
+  }
+
+  async archiveSelected(): Promise<void> {
+    const medicine = this.selected();
+    if (!medicine) return;
+    if (!this.confirmArchive()) {
+      this.confirmArchive.set(true);
+      return;
+    }
+    const archived = await this.store.archiveMedicine(medicine.id);
+    this.confirmArchive.set(false);
+    if (!archived) {
+      this.editError.set(this.store.error() || 'The medicine could not be archived.');
+      return;
+    }
+    this.closeDetail();
+    this.listNotice.set(`${medicine.brand || medicine.generic} was archived. Restore it from the archived list.`);
+  }
+
+  async toggleArchived(): Promise<void> {
+    const next = !this.showArchived();
+    this.showArchived.set(next);
+    if (next) await this.store.loadArchivedMedicines();
+  }
+
+  async restore(medicine: Medicine): Promise<void> {
+    const restored = await this.store.restoreMedicine(medicine.id);
+    this.listNotice.set(restored
+      ? `${medicine.brand || medicine.generic} is back in the drug master.`
+      : this.store.error() || 'The medicine could not be restored.');
   }
 
   startPriceEdit(): void {

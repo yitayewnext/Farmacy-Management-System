@@ -9,6 +9,7 @@ public interface IProcurementService
         PageRequest page,
         string? search,
         string? status,
+        bool archived,
         CancellationToken cancellationToken);
 
     Task<SupplierDto> GetSupplierAsync(Guid id, CancellationToken cancellationToken);
@@ -25,10 +26,25 @@ public interface IProcurementService
         SetSupplierStatusRequest request,
         CancellationToken cancellationToken);
 
+    Task<SupplierDto> ArchiveSupplierAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<SupplierDto> RestoreSupplierAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<PurchaseOrderDto> UpdatePurchaseOrderAsync(
+        Guid id,
+        CreatePurchaseOrderRequest request,
+        CancellationToken cancellationToken);
+
+    Task<PurchaseReturnDto> CancelPurchaseReturnAsync(
+        Guid id,
+        CancelPurchaseReturnRequest request,
+        CancellationToken cancellationToken);
+
     Task<PagedResult<PurchaseOrderDto>> ListPurchaseOrdersAsync(
         PageRequest page,
         string? status,
         Guid? supplierId,
+        Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<PurchaseOrderDto> GetPurchaseOrderAsync(Guid id, CancellationToken cancellationToken);

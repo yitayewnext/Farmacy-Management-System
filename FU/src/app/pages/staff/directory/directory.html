@@ -212,6 +212,34 @@
 
     <section class="inv-section">
       <div class="inv-section__head">
+        <h3>Contact &amp; licence</h3>
+      </div>
+      <form class="inv-form-grid" (ngSubmit)="saveDetails()" novalidate>
+        @if (detailsError) { <p class="inv-form-error inv-field--full" role="alert">{{ detailsError }}</p> }
+        <div class="inv-field">
+          <label for="staff-edit-name">Full name</label>
+          <input id="staff-edit-name" name="name" [(ngModel)]="details.name" />
+        </div>
+        <div class="inv-field">
+          <label for="staff-edit-phone">Phone</label>
+          <input id="staff-edit-phone" name="phone" type="tel" [(ngModel)]="details.phone" />
+        </div>
+        <div class="inv-field">
+          <label for="staff-edit-licence">Professional licence no.</label>
+          <input id="staff-edit-licence" name="licence" [(ngModel)]="details.licenseNumber" />
+        </div>
+        <div class="inv-field">
+          <label for="staff-edit-expiry">Licence expiry</label>
+          <input id="staff-edit-expiry" name="expiry" type="date" [(ngModel)]="details.licenseExpiresAt" />
+        </div>
+        <div class="inv-drawer-actions inv-field--full">
+          <app-button size="sm" type="submit" [disabled]="!detailsChanged" [loading]="store.busy()">Save details</app-button>
+        </div>
+      </form>
+    </section>
+
+    <section class="inv-section">
+      <div class="inv-section__head">
         <h3>Role &amp; access</h3>
         <span class="inv-muted">{{ selectedScope }}</span>
       </div>

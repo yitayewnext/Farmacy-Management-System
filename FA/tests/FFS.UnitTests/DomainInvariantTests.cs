@@ -92,6 +92,56 @@ public sealed class DomainInvariantTests
     }
 
     [Fact]
+    public void Policy_limit_caps_coverage_and_the_patient_pays_the_rest()
+    {
+        var policy = new Policy { AnnualLimit = 100m, UsedAmount = 90m };
+        var invoice = new Invoice { Subtotal = 100m, TaxRate = 15m, Tax = 15m };
+        invoice.ApplyCoverage(80m);
+        invoice.Coverage.Should().Be(92m);
+
+        invoice.CapCoverage(policy.RemainingLimit!.Value);
+        policy.Consume(invoice.Coverage);
+
+        invoice.Coverage.Should().Be(10m);
+        invoice.PatientDue.Should().Be(105m);
+        policy.UsedAmount.Should().Be(100m);
+        policy.RemainingLimit.Should().Be(0m);
+
+        policy.Release(10m);
+        policy.UsedAmount.Should().Be(90m);
+        new Policy { AnnualLimit = 0m }.RemainingLimit.Should().BeNull();
+    }
+
+    [Fact]
+    public void Invoice_refund_reduces_paid_and_cannot_exceed_it()
+    {
+        var invoice = new Invoice { Subtotal = 100m, TaxRate = 15m, Tax = 15m };
+        invoice.ApplyCoverage(null);
+        invoice.RecordPatientPayment(50m);
+
+        var act = () => invoice.RecordPatientRefund(60m);
+        act.Should().Throw<Exception>();
+
+        invoice.RecordPatientRefund(50m).Should().Be(50m);
+        invoice.Paid.Should().Be(0m);
+    }
+
+    [Fact]
+    public void Invoice_with_fully_refunded_receipts_can_be_voided()
+    {
+        var invoice = new Invoice { Subtotal = 100m, TaxRate = 15m, Tax = 15m };
+        invoice.ApplyCoverage(null);
+        invoice.RecordPatientPayment(115m);
+        invoice.PaymentAllocations.Add(new PaymentAllocation { Amount = 115m });
+        invoice.RecordPatientRefund(115m);
+        invoice.PaymentAllocations.Add(new PaymentAllocation { Amount = -115m });
+
+        invoice.Void(Now, "Refunded");
+
+        invoice.VoidedAt.Should().Be(Now);
+    }
+
+    [Fact]
     public void Invoice_without_payer_bills_the_patient_in_full()
     {
         var invoice = new Invoice { Subtotal = 50m, TaxRate = 15m, Tax = 7.5m };

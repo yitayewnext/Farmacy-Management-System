@@ -32,11 +32,13 @@ public interface IFinanceService
 
     Task<PagedResult<DayCloseDto>> ListDayClosesAsync(
         PageRequest page,
+        Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<DayCloseDto> PreviewDayCloseAsync(
         DateOnly businessDate,
         decimal? countedCash,
+        Guid? branchId,
         CancellationToken cancellationToken);
 
     Task<DayCloseDto> CloseDayAsync(

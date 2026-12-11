@@ -4,6 +4,7 @@ using FFS.Implementation.Interfaces.Finance;
 using FFS.Implementation.Interfaces.Common;
 using FFS.Implementation.Interfaces.Core;
 using FFS.Implementation.Interfaces.Procurement;
+using FFS.Infrastructure.Models.Core;
 using FFS.Infrastructure.Models.Finance;
 using FFS.Implementation.Services.Common;
 using FFS.Implementation.DTOs.Finance;
@@ -190,6 +191,7 @@ public sealed class FinanceService(
         };
 
         supplierPaymentStore.Add(payment);
+        supplier.RecordSettlement(amount);
         audit.Write("Supplier payment recorded", "SupplierPayment", payment.Id.ToString(),
             $"{amount} paid to {supplier.Name} by {payment.Method}" +
             (payment.Reference.Length > 0 ? $" ({payment.Reference})" : string.Empty) + ".",
@@ -289,9 +291,11 @@ public sealed class FinanceService(
 
     public async Task<PagedResult<DayCloseDto>> ListDayClosesAsync(
         PageRequest page,
+        Guid? branchId,
         CancellationToken cancellationToken)
     {
         var (closes, total) = await dayCloseStore.ListPagedAsync(
+            ServiceHelpers.BranchFilter(currentUser, branchId),
             (page.NormalizedPage - 1) * page.NormalizedPageSize,
             page.NormalizedPageSize,
             cancellationToken);
@@ -301,6 +305,9 @@ public sealed class FinanceService(
                 .Select(x => (Guid?)x.ClosedByUserId)
                 .Concat(closes.Select(x => x.ReopenedByUserId)),
             cancellationToken);
+        var branches = await branchLookup.NamesAsync(
+            closes.Select(x => x.BranchId).Distinct().ToList(),
+            cancellationToken);
 
         return PagedResult<DayCloseDto>.From(
             closes
@@ -309,7 +316,8 @@ public sealed class FinanceService(
                     users.GetValueOrDefault(close.ClosedByUserId),
                     close.ReopenedByUserId is { } reopenedBy
                         ? users.GetValueOrDefault(reopenedBy)
-                        : null))
+                        : null,
+                    branches.GetValueOrDefault(close.BranchId)))
                 .ToList(),
             page.NormalizedPage,
             page.NormalizedPageSize,
@@ -319,6 +327,7 @@ public sealed class FinanceService(
     public async Task<DayCloseDto> PreviewDayCloseAsync(
         DateOnly businessDate,
         decimal? countedCash,
+        Guid? branchId,
         CancellationToken cancellationToken)
     {
         if (businessDate > clock.Today)
@@ -326,7 +335,10 @@ public sealed class FinanceService(
             throw new ValidationAppException("businessDate", "A future business date cannot be closed.");
         }
 
+        var branch = await ServiceHelpers.LoadBranchAsync(
+            branchStore, ServiceHelpers.ResolveBranch(currentUser, branchId), cancellationToken);
         var snapshot = await BuildSnapshotAsync(
+            branch,
             businessDate,
             countedCash is { } counted ? Math.Max(0m, MoneyMath.Round(counted)) : null,
             cancellationToken);
@@ -335,6 +347,8 @@ public sealed class FinanceService(
         {
             Id = Guid.Empty,
             Number = string.Empty,
+            BranchId = branch.Id,
+            BranchName = branch.Name,
             BusinessDate = businessDate,
             ClosedAt = clock.UtcNow,
             ClosedByName = currentUser.Name ?? string.Empty,
@@ -357,17 +371,20 @@ public sealed class FinanceService(
             throw new ValidationAppException("countedCash", "The counted cash cannot be negative.");
         }
 
+        var branch = await ServiceHelpers.LoadBranchAsync(
+            branchStore, ServiceHelpers.ResolveBranch(currentUser, request.BranchId), cancellationToken);
         var existing = await dayCloseStore.FindByDateAsync(
+            branch.Id,
             businessDate,
             tracking: true,
             cancellationToken);
         if (existing is not null && existing.ReopenedAt is null)
         {
-            throw new ConflictAppException($"{businessDate} is already closed.");
+            throw new ConflictAppException($"{businessDate} is already closed for {branch.Name}.");
         }
 
         var counted = MoneyMath.Round(request.CountedCash);
-        var snapshot = await BuildSnapshotAsync(businessDate, counted, cancellationToken);
+        var snapshot = await BuildSnapshotAsync(branch, businessDate, counted, cancellationToken);
         var userId = currentUser.RequireUserId();
 
         DayClose close;
@@ -376,6 +393,7 @@ public sealed class FinanceService(
             close = new DayClose
             {
                 Number = await numbers.NextAsync(DocumentDefaults.ZReport, cancellationToken),
+                BranchId = branch.Id,
                 BusinessDate = businessDate
             };
             dayCloseStore.Add(close);
@@ -394,7 +412,7 @@ public sealed class FinanceService(
         close.Notes = request.Notes?.Trim() ?? string.Empty;
 
         audit.Write("Business day closed", "DayClose", close.Id.ToString(),
-            $"{businessDate} closed with {snapshot.SalesTotal} sales and a {snapshot.DrawerVariance} drawer variance.",
+            $"{branch.Name} {businessDate} closed with {snapshot.SalesTotal} sales and a {snapshot.DrawerVariance} drawer variance.",
             AuditCategories.Finance,
             Math.Abs(snapshot.DrawerVariance) <= AppDefaults.DrawerTolerance
                 ? AuditSeverities.Info
@@ -402,7 +420,7 @@ public sealed class FinanceService(
             close.Number);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return MapDayClose(close, currentUser.Name, null);
+        return MapDayClose(close, currentUser.Name, null, branch.Name);
     }
 
     public async Task<DayCloseDto> ReopenDayAsync(
@@ -412,6 +430,11 @@ public sealed class FinanceService(
     {
         var close = await dayCloseStore.FindAsync(id, tracking: true, cancellationToken)
             ?? throw new AppNotFoundException("The day close was not found.");
+
+        if (!currentUser.IsInRole(SystemRoles.SuperAdmin) && currentUser.BranchId != close.BranchId)
+        {
+            throw new ForbiddenAppException("This day close belongs to another branch.");
+        }
 
         if (close.ReopenedAt is not null)
         {
@@ -432,11 +455,16 @@ public sealed class FinanceService(
     }
 
     private async Task<DayCloseSnapshotDto> BuildSnapshotAsync(
+        Branch branch,
         DateOnly businessDate,
         decimal? countedOverride,
         CancellationToken cancellationToken)
     {
-        var inputs = await finance.DayCloseInputsAsync(businessDate, cancellationToken);
+        var inputs = await finance.DayCloseInputsAsync(
+            businessDate,
+            branch.Id,
+            string.Equals(branch.Kind, BranchKinds.Warehouse, StringComparison.OrdinalIgnoreCase),
+            cancellationToken);
         var invoices = inputs.InvoiceSubtotals;
         var payments = inputs.Payments;
         var claims = inputs.Claims;
@@ -592,7 +620,8 @@ public sealed class FinanceService(
     private static DayCloseDto MapDayClose(
         DayClose close,
         string? closedByName,
-        string? reopenedByName)
+        string? reopenedByName,
+        string? branchName = null)
     {
         DayCloseSnapshotDto snapshot;
         try
@@ -610,6 +639,8 @@ public sealed class FinanceService(
         {
             Id = close.Id,
             Number = close.Number,
+            BranchId = close.BranchId,
+            BranchName = branchName ?? string.Empty,
             BusinessDate = close.BusinessDate,
             ClosedAt = close.ClosedAt,
             ClosedByName = closedByName ?? string.Empty,

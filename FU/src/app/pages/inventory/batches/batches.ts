@@ -13,6 +13,7 @@ import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
 import {
   Batch,
+  BatchCorrection,
   BatchDraft,
   InventoryStore,
   Medicine,
@@ -54,6 +55,9 @@ export class InventoryBatchesComponent {
   readonly query = signal('');
   readonly selected = signal<Batch | null>(null);
   readonly notice = signal<Notice | null>(null);
+  readonly correcting = signal(false);
+  readonly correctionError = signal('');
+  correction: BatchCorrection = { expiry: '', unitCost: 0, location: '', reason: '' };
 
   receiveOpen = false;
   readonly formatDate = formatDate;
@@ -186,10 +190,42 @@ export class InventoryBatchesComponent {
 
   openDetail(batch: Batch): void {
     this.selected.set(batch);
+    this.correcting.set(false);
   }
 
   closeDetail(): void {
     this.selected.set(null);
+    this.correcting.set(false);
+  }
+
+  startCorrection(batch: Batch): void {
+    this.correction = { expiry: batch.expiry.slice(0, 10), unitCost: batch.unitCost ?? 0, location: batch.location, reason: '' };
+    this.correctionError.set('');
+    this.correcting.set(true);
+  }
+
+  async saveCorrection(batch: Batch): Promise<void> {
+    if (!this.correction.expiry || !this.correction.reason.trim()) {
+      this.correctionError.set('Enter the corrected expiry and the reason for the change.');
+      return;
+    }
+    if (!(this.correction.unitCost >= 0)) {
+      this.correctionError.set('The unit cost cannot be negative.');
+      return;
+    }
+    const updated = await this.store.updateBatch(batch.id, this.correction);
+    if (!updated) {
+      this.correctionError.set(this.store.error() || 'The batch could not be corrected.');
+      return;
+    }
+    this.selected.set(updated);
+    this.correcting.set(false);
+    this.notice.set({
+      tone: 'success',
+      message: updated.quarantined && !batch.quarantined
+        ? `${updated.batchNo} corrected and quarantined because the new expiry has passed.`
+        : `${updated.batchNo} corrected. Audit entry recorded.`
+    });
   }
 
   dismissNotice(): void {

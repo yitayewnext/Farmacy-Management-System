@@ -14,6 +14,10 @@ public interface IBillingService
 
     Task<PayerDto> UpdatePayerAsync(Guid id, PayerRequest request, CancellationToken cancellationToken);
 
+    Task<PayerDto> ArchivePayerAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<CustomerAccountDto> ArchiveAccountAsync(Guid id, CancellationToken cancellationToken);
+
     Task<PagedResult<PolicyDto>> ListPoliciesAsync(
         PageRequest page,
         Guid? customerId,
@@ -67,6 +71,20 @@ public interface IBillingService
     Task<PaymentDto> RecordInvoicePaymentAsync(
         Guid invoiceId,
         RecordPaymentRequest request,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<InvoiceReturnDto>> ListInvoiceReturnsAsync(
+        Guid invoiceId,
+        CancellationToken cancellationToken);
+
+    Task<InvoiceReturnDto> CreateInvoiceReturnAsync(
+        Guid invoiceId,
+        CreateInvoiceReturnRequest request,
+        CancellationToken cancellationToken);
+
+    Task<PaymentDto> RefundPaymentAsync(
+        Guid paymentId,
+        RefundPaymentRequest request,
         CancellationToken cancellationToken);
 
     Task<PaymentDto> RecordAccountPaymentAsync(

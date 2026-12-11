@@ -62,6 +62,7 @@ export class ProcurementOrdersComponent {
 
   newOpen = false;
   newSubmitted = false;
+  editingOrderId: string | null = null;
   cancelOpen = false;
   cancelReason = '';
   cancelError: string | null = null;
@@ -233,7 +234,21 @@ export class ProcurementOrdersComponent {
     this.notice.set(null);
   }
 
+  openEdit(order: PurchaseOrder): void {
+    this.draft = {
+      supplierId: order.supplierId,
+      expectedAt: order.expectedAt.slice(0, 10),
+      note: order.note,
+      lines: order.lines.map((line) => ({ medicineId: line.medicineId, orderedQty: line.orderedQty, unitCost: line.unitCost }))
+    };
+    this.editingOrderId = order.id;
+    this.newSubmitted = false;
+    this.selected.set(null);
+    this.newOpen = true;
+  }
+
   openNew(supplierId = ''): void {
+    this.editingOrderId = null;
     this.draft = this.emptyDraft();
     if (supplierId) {
       this.draft.supplierId = supplierId;
@@ -244,6 +259,7 @@ export class ProcurementOrdersComponent {
 
   closeNew(): void {
     this.newOpen = false;
+    this.editingOrderId = null;
   }
 
   setSupplier(supplierId: string): void {
@@ -294,11 +310,19 @@ export class ProcurementOrdersComponent {
       return;
     }
 
-    const order = await this.store.createPo(this.draft);
+    const editingId = this.editingOrderId;
+    const order = editingId
+      ? await this.store.updatePo(editingId, this.draft)
+      : await this.store.createPo(this.draft);
     if (!order) return;
 
     this.newOpen = false;
     this.newSubmitted = false;
+    this.editingOrderId = null;
+    if (editingId) {
+      this.notice.set(`${order.number} updated — ${order.lines.length} line${order.lines.length === 1 ? '' : 's'} · ${formatMoney(this.store.orderTotal(order))}.`);
+      return;
+    }
     this.notice.set(
       `${order.number} raised for ${this.supplierName(order)} — ${
         order.lines.length

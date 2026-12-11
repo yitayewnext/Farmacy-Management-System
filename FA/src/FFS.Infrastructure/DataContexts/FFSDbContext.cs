@@ -66,6 +66,7 @@ public sealed class FFSDbContext(DbContextOptions<FFSDbContext> options)
     public DbSet<InvoiceStockAllocation> InvoiceStockAllocations => Set<InvoiceStockAllocation>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<InvoiceReturn> InvoiceReturns => Set<InvoiceReturn>();
     public DbSet<CustomerAccount> CustomerAccounts => Set<CustomerAccount>();
     public DbSet<ChronicMedication> ChronicMedications => Set<ChronicMedication>();
 

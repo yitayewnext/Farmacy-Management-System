@@ -220,6 +220,9 @@ public sealed class ControlledEntryDto
 public sealed class DispensingKpiDto
 {
     public int PendingPrescriptions { get; init; }
+
+    /// <summary>Of <see cref="PendingPrescriptions"/>, those already partly dispensed.</summary>
+    public int PartialPrescriptions { get; init; }
     public int DispensedToday { get; init; }
     public decimal RevenueToday { get; init; }
     public int ControlledToday { get; init; }

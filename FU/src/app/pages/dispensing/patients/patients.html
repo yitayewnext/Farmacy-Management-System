@@ -254,7 +254,16 @@
       <app-button size="md" variant="outline" (click)="openEdit(patient)">
         Edit details
       </app-button>
+      @if (store.canManageClinical()) {
+        <app-button size="md" variant="outline" [disabled]="store.busy()" (click)="archive(patient)">
+          {{ confirmArchiveId() === patient.id ? 'Confirm archive' : 'Archive patient' }}
+        </app-button>
+      }
       <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+      @if (confirmArchiveId() === patient.id) {
+        <p class="inv-field__hint" role="alert">Archived patients leave the register and pickers; dispensing history is kept.</p>
+      }
+      @if (store.error()) { <p class="inv-form-error" role="alert">{{ store.error() }}</p> }
     </div>
   }
 </app-drawer>

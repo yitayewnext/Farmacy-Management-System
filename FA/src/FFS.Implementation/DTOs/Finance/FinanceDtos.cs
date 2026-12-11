@@ -119,6 +119,8 @@ public sealed class DayCloseDto
 {
     public Guid Id { get; init; }
     public string Number { get; init; } = string.Empty;
+    public Guid BranchId { get; init; }
+    public string BranchName { get; init; } = string.Empty;
     public DateOnly BusinessDate { get; init; }
     public DateTimeOffset ClosedAt { get; init; }
     public string ClosedByName { get; init; } = string.Empty;
@@ -131,6 +133,8 @@ public sealed class DayCloseDto
 
 public sealed class CloseDayRequest
 {
+    /// <summary>Defaults to the signed-in user's branch; only a Super Admin may close another branch.</summary>
+    public Guid? BranchId { get; set; }
     public DateOnly? BusinessDate { get; set; }
     public decimal CountedCash { get; set; }
     public string? Notes { get; set; }

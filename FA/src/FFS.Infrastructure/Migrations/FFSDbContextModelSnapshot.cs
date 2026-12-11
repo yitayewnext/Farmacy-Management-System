@@ -704,6 +704,107 @@ namespace FFS.Infrastructure.Migrations
                     b.ToTable("InvoiceLines", "billing");
                 });
 
+            modelBuilder.Entity("FFS.Infrastructure.Models.Billing.InvoiceReturn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BatchNo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Disposition")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("LoggedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("LoggedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MedicineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal>("Refund")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("RefundPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("MedicineId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("RefundPaymentId");
+
+                    b.HasIndex("BranchId", "LoggedAt");
+
+                    b.ToTable("InvoiceReturns", "billing");
+                });
+
             modelBuilder.Entity("FFS.Infrastructure.Models.Billing.InvoiceStockAllocation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -724,6 +825,9 @@ namespace FFS.Infrastructure.Migrations
 
                     b.Property<bool>("Restored")
                         .HasColumnType("bit");
+
+                    b.Property<int>("ReturnedQuantity")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -867,6 +971,17 @@ namespace FFS.Infrastructure.Migrations
                     b.Property<Guid>("ReceivedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("RefundOfPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RefundReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("RefundedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -887,6 +1002,10 @@ namespace FFS.Infrastructure.Migrations
 
                     b.HasIndex("Number")
                         .IsUnique();
+
+                    b.HasIndex("RefundOfPaymentId")
+                        .IsUnique()
+                        .HasFilter("[RefundOfPaymentId] IS NOT NULL");
 
                     b.HasIndex("BranchId", "ReceivedAt");
 
@@ -1337,12 +1456,14 @@ namespace FFS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(40)");
 
                     b.Property<int>("NextNumber")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<int>("Padding")
                         .HasColumnType("int");
 
                     b.Property<string>("Prefix")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
@@ -2245,6 +2366,9 @@ namespace FFS.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("BusinessDate")
                         .HasColumnType("date");
 
@@ -2297,10 +2421,10 @@ namespace FFS.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BusinessDate")
+                    b.HasIndex("Number")
                         .IsUnique();
 
-                    b.HasIndex("Number")
+                    b.HasIndex("BranchId", "BusinessDate")
                         .IsUnique();
 
                     b.ToTable("DayCloses", "finance");
@@ -3103,6 +3227,9 @@ namespace FFS.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("CancelReason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -3152,6 +3279,8 @@ namespace FFS.Infrastructure.Migrations
 
                     b.HasIndex("Number")
                         .IsUnique();
+
+                    b.HasIndex("BranchId", "Status");
 
                     b.HasIndex("SupplierId", "Status");
 
@@ -3337,9 +3466,15 @@ namespace FFS.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int>("OnTimeDeliveries")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("OnTimeRate")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("OrderDeliveries")
+                        .HasColumnType("int");
 
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
@@ -3558,6 +3693,46 @@ namespace FFS.Infrastructure.Migrations
                     b.Navigation("Medicine");
                 });
 
+            modelBuilder.Entity("FFS.Infrastructure.Models.Billing.InvoiceReturn", b =>
+                {
+                    b.HasOne("FFS.Infrastructure.Models.Inventory.Batch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FFS.Infrastructure.Models.Core.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FFS.Infrastructure.Models.Billing.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FFS.Infrastructure.Models.Inventory.Medicine", "Medicine")
+                        .WithMany()
+                        .HasForeignKey("MedicineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FFS.Infrastructure.Models.Billing.Payment", "RefundPayment")
+                        .WithMany()
+                        .HasForeignKey("RefundPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Batch");
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("Medicine");
+
+                    b.Navigation("RefundPayment");
+                });
+
             modelBuilder.Entity("FFS.Infrastructure.Models.Billing.InvoiceStockAllocation", b =>
                 {
                     b.HasOne("FFS.Infrastructure.Models.Inventory.Batch", "Batch")
@@ -3606,6 +3781,11 @@ namespace FFS.Infrastructure.Migrations
                     b.HasOne("FFS.Infrastructure.Models.Billing.Invoice", "Invoice")
                         .WithMany()
                         .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FFS.Infrastructure.Models.Billing.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("RefundOfPaymentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Account");
@@ -3969,6 +4149,15 @@ namespace FFS.Infrastructure.Migrations
                     b.Navigation("Prescription");
                 });
 
+            modelBuilder.Entity("FFS.Infrastructure.Models.Finance.DayClose", b =>
+                {
+                    b.HasOne("FFS.Infrastructure.Models.Core.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FFS.Infrastructure.Models.Finance.Expense", b =>
                 {
                     b.HasOne("FFS.Infrastructure.Models.Core.Branch", null)
@@ -4125,6 +4314,12 @@ namespace FFS.Infrastructure.Migrations
 
             modelBuilder.Entity("FFS.Infrastructure.Models.Procurement.PurchaseOrder", b =>
                 {
+                    b.HasOne("FFS.Infrastructure.Models.Core.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("FFS.Infrastructure.Models.Procurement.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId")

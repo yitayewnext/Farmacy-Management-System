@@ -140,7 +140,7 @@
                 <td>
                   <div class="inv-med">
                     <strong>{{ row.medicine.category }}</strong>
-                    <small>{{ row.medicine.schedule }} · {{ row.medicine.supplier }}</small>
+                    <small>{{ row.medicine.schedule }} · {{ row.medicine.sku }}</small>
                   </div>
                 </td>
                 <td>
@@ -197,7 +197,7 @@
       </span>
       <div class="inv-detail-head__body">
         <h3>{{ row.medicine.brand }}</h3>
-        <p>{{ row.medicine.sku }} · {{ row.medicine.supplier }}</p>
+        <p>{{ row.medicine.sku }} · {{ row.medicine.generic }}</p>
         <div class="inv-tagrow">
           <app-badge size="sm" [variant]="bandTone(row.band)">
             {{ bandLabel[row.band] }}
@@ -254,6 +254,7 @@
       }
     </section>
 
+    @if (store.canViewFinancial()) {
     <section class="inv-section">
       <div class="inv-section__head">
         <h3>Recent sales</h3>
@@ -261,7 +262,7 @@
       </div>
       @if (selectedSales().length > 0) {
         <ul class="mov-list">
-          @for (sale of selectedSales(); track sale.reference + sale.at + sale.medicineId) {
+          @for (sale of selectedSales(); track $index) {
             <li class="mov-list__row">
               <div>
                 <strong class="inv-mono">{{ sale.reference }}</strong>
@@ -277,6 +278,7 @@
         <p class="inv-muted">No sales recorded in this window.</p>
       }
     </section>
+    }
 
     <div class="inv-drawer-actions">
       <app-button size="sm" variant="secondary" (click)="close()">Close</app-button>

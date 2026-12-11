@@ -78,6 +78,12 @@ export class NotificationStore {
       'Could not mark the alert as read.', () => this.load());
   }
 
+  async markUnread(id: string): Promise<void> {
+    if (!this.isRead(id)) return;
+    await this.state.save(this.api.delete<NotificationActionResult>(`notifications/read/${encodeURIComponent(id)}`),
+      'Could not mark the alert as unread.', () => this.load());
+  }
+
   async markAllRead(): Promise<void> {
     await this.state.save(this.api.post<NotificationActionResult>('notifications/read-all'),
       'Could not mark alerts as read.', () => this.load());

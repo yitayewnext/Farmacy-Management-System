@@ -153,6 +153,28 @@ public sealed class BranchService(
         return Map(branch, stats.GetValueOrDefault(id));
     }
 
+    public async Task<BranchDto> ArchiveAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var branch = await branches.FindAsync(id, includeArchived: false, tracking: true, cancellationToken)
+            ?? throw new AppNotFoundException("The branch was not found.");
+
+        var open = await branches.OpenWorkAsync(id, cancellationToken);
+        if (open.Count > 0)
+        {
+            throw new BusinessRuleAppException(
+                $"{branch.Name} still has {string.Join(", ", open)}. Move or close them before archiving.");
+        }
+
+        branch.IsArchived = true;
+        branch.State = BranchStates.Paused;
+        audit.Write("Branch archived", "Branch", branch.Id.ToString(),
+            $"{branch.Name} ({branch.Code}) was archived.",
+            AuditCategories.Facility, AuditSeverities.Warning);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Map(branch, null);
+    }
+
     private static void Validate(BranchRequest request)
     {
         if (!BranchKinds.IsValid(request.Kind))

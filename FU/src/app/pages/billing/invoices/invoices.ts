@@ -32,6 +32,7 @@ import {
   StockShortage
 } from '../../../core/billing';
 import { baseUnits, formatDate, formatStamp, type QuantityUnit } from '../../../core/inventory';
+import { DISPENSE_RETURN_REASONS, type DispenseReturnReason, type ReturnDisposition } from '../../../core/dispensing';
 
 type InvoiceFilter = 'all' | InvoiceStatus;
 
@@ -185,6 +186,11 @@ export class BillingInvoicesComponent {
     return this.selectedPayer?.defaultCopay ?? 0;
   }
 
+  /** Walk-in invoices may only carry OTC, non-controlled items; Rx items go through dispensing. */
+  sellableOverCounter(medicine: { schedule: string; controlledSchedule?: string }): boolean {
+    return medicine.schedule !== 'Rx' && !medicine.controlledSchedule;
+  }
+
   get accountSelected(): CustomerAccount | undefined {
     return this.store.accountById(this.draft.customerId);
   }
@@ -293,7 +299,7 @@ export class BillingInvoicesComponent {
 
   selectedCopayLabel(invoice: Invoice): string {
     const policy = this.store.policyById(invoice.policyId);
-    if (policy) return `${policy.number} · ${policy.copay}% copay`;
+    if (policy) return `${policy.number} · ${policy.copay}% covered`;
     const payer = this.store.payerById(invoice.payerId);
     return payer ? `No policy · ${payer.defaultCopay}% default` : '';
   }
@@ -314,6 +320,8 @@ export class BillingInvoicesComponent {
 
   select(invoice: Invoice): void {
     this.selectedId.set(invoice.id);
+    this.returnOpen = false;
+    void this.store.loadReturns(invoice.id);
     this.payment = this.emptyPayment(invoice ? this.store.invoiceBalance(invoice) : 0);
     this.paymentError = false;
     this.voidOpen = false;
@@ -344,6 +352,102 @@ export class BillingInvoicesComponent {
     this.voidOpen = false;
     this.voidReason = '';
     this.voidError = null;
+  }
+
+  readonly returnReasons = DISPENSE_RETURN_REASONS;
+  readonly returnDispositions: ReturnDisposition[] = ['Restock', 'Quarantine', 'Destroy'];
+  returnOpen = false;
+  returnError: string | null = null;
+  returnDraft = this.emptyReturn();
+
+  /** One row per batch sold on the selected invoice that still has units left to return. */
+  get returnables(): { key: string; medicineId: string; batchId: string; label: string; available: number }[] {
+    const invoice = this.selectedInvoice;
+    if (!invoice) return [];
+    const rows = new Map<string, { key: string; medicineId: string; batchId: string; label: string; available: number }>();
+    for (const line of invoice.stockTaken ?? []) {
+      const key = `${line.medicineId}:${line.batchId}`;
+      const row = rows.get(key) ?? {
+        key, medicineId: line.medicineId, batchId: line.batchId, available: 0,
+        label: `${this.medicineFor({ medicineId: line.medicineId } as InvoiceLine)} · batch ${line.batchNo}`
+      };
+      row.available += line.qty - line.returned;
+      rows.set(key, row);
+    }
+    return [...rows.values()].filter((row) => row.available > 0);
+  }
+
+  openReturn(): void {
+    this.returnDraft = this.emptyReturn();
+    this.returnDraft.key = this.returnables[0]?.key ?? '';
+    this.returnError = null;
+    this.returnOpen = true;
+  }
+
+  async confirmReturn(): Promise<void> {
+    const invoice = this.selectedInvoice;
+    const row = this.returnables.find((item) => item.key === this.returnDraft.key);
+    if (!invoice || !row) return;
+    const quantity = Math.floor(Number(this.returnDraft.quantity));
+    if (!(quantity >= 1 && quantity <= row.available)) {
+      this.returnError = `Enter a quantity from 1 to ${row.available}.`;
+      return;
+    }
+
+    const result = await this.store.recordReturn(invoice.id, {
+      medicineId: row.medicineId, batchId: row.batchId, quantity,
+      reason: this.returnDraft.reason, disposition: this.returnDraft.disposition,
+      note: this.returnDraft.note.trim() || null
+    });
+    if (!result) {
+      this.returnError = this.store.error() ?? 'The return could not be recorded.';
+      return;
+    }
+
+    this.returnOpen = false;
+    this.notice.set(
+      `${result.number}: ${quantity} unit(s) returned — refund ${this.formatMoney(result.refund)}` +
+      (result.refundMethod ? ` by ${result.refundMethod.toLowerCase()}.` : '.')
+    );
+  }
+
+  private emptyReturn(): { key: string; quantity: number; reason: DispenseReturnReason; disposition: ReturnDisposition; note: string } {
+    return { key: '', quantity: 1, reason: 'Customer changed mind', disposition: 'Restock', note: '' };
+  }
+
+  refundTarget: Payment | null = null;
+  refundReason = '';
+  refundError: string | null = null;
+
+  openRefund(payment: Payment): void {
+    this.refundTarget = payment;
+    this.refundReason = '';
+    this.refundError = null;
+  }
+
+  cancelRefund(): void {
+    this.refundTarget = null;
+    this.refundError = null;
+  }
+
+  async confirmRefund(): Promise<void> {
+    const target = this.refundTarget;
+    if (!target) return;
+    if (!this.refundReason.trim()) {
+      this.refundError = 'Enter a reason for the refund.';
+      return;
+    }
+
+    const refund = await this.store.refundPayment(target.id, this.refundReason.trim());
+    if (!refund) {
+      this.refundError = this.store.error() ?? 'The payment could not be refunded.';
+      return;
+    }
+
+    this.refundTarget = null;
+    this.notice.set(
+      `Receipt ${target.number} refunded (${refund.number}). Return ${this.formatMoney(target.amount)} by ${target.method.toLowerCase()}.`
+    );
   }
 
   async confirmVoid(): Promise<void> {

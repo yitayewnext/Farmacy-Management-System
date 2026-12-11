@@ -216,6 +216,11 @@
           </dd>
         </div>
       </dl>
+      @if (order.creditWarning) {
+        <div class="inv-form-error" role="alert">
+          <span>Supplier credit limit: {{ order.creditWarning }}</span>
+        </div>
+      }
       @if (order.note) {
         <p class="proc-note">{{ order.note }}</p>
       }
@@ -305,6 +310,7 @@
     <div class="inv-drawer-actions">
       @if (order.status === "draft" && !cancelOpen) {
         <app-button [disabled]="store.busy()" (click)="sendOrder(order)">Mark as sent</app-button>
+        <app-button size="md" variant="outline" (click)="openEdit(order)">Edit draft</app-button>
       }
       @if (store.isOutstanding(order) && !cancelOpen) {
         <app-button size="md" (click)="receive(order)">
@@ -326,8 +332,8 @@
 <app-drawer
   [open]="newOpen"
   eyebrow="Procurement"
-  title="New purchase order"
-  subtitle="Raise an order and send it to the supplier for confirmation."
+  [title]="editingOrderId ? 'Edit draft order' : 'New purchase order'"
+  [subtitle]="editingOrderId ? 'Change the supplier, dates or lines before the order is sent.' : 'Raise an order and send it to the supplier for confirmation.'"
   size="lg"
   (closed)="closeNew()"
 >
@@ -468,7 +474,8 @@
     </section>
 
     <div class="inv-drawer-actions">
-      <app-button type="submit" size="md">Raise purchase order</app-button>
+      @if (store.error()) { <p class="inv-form-error" role="alert">{{ store.error() }}</p> }
+      <app-button type="submit" size="md" [disabled]="store.busy()">{{ editingOrderId ? 'Save draft' : 'Raise purchase order' }}</app-button>
       <app-button type="button" variant="outline" size="md" (click)="closeNew()">
         Cancel
       </app-button>

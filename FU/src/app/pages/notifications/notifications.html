@@ -104,6 +104,11 @@
             </div>
 
             <div class="notif-row__actions">
+              @if (store.isRead(item.id)) {
+                <button type="button" class="inv-link-btn" [disabled]="store.busy()" (click)="store.markUnread(item.id)">
+                  Mark unread
+                </button>
+              }
               @if (!store.isRead(item.id)) {
                 <button type="button" class="inv-link-btn" (click)="store.markRead(item.id)">
                   Mark read

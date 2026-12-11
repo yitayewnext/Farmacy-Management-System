@@ -1,20 +1,19 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { LucideDownload } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
-import { downloadCsv } from '../../../core/csv';
 import {
   BatchValue,
   ExpiryCategoryRow,
   REPORT_PERIODS,
   ReportPeriod,
-  ReportsStore
+  ReportsStore,
+  rangeForDays
 } from '../../../core/reports';
 import {
   InventoryStore,
   daysUntil,
   expiryHint,
-  expiryState,
   formatDate,
   formatMoney,
   formatPrice,
@@ -44,17 +43,27 @@ export class ReportExpiryComponent {
   readonly expiryHint = expiryHint;
   readonly daysUntil = daysUntil;
 
-  readonly writeOffs = computed(() => this.store.expiryWriteOffs(this.period()));
+  readonly range = computed(() => rangeForDays(this.period()));
 
-  readonly categories = computed<ExpiryCategoryRow[]>(() =>
-    this.store.expiryByCategory(this.period())
-  );
+  readonly writeOffs = computed(() => this.store.expiry()?.writeOffs ?? []);
 
-  readonly shelfRisk = computed<BatchValue[]>(() =>
-    [...this.store.expiredBatches(), ...this.store.atRiskBatches()].sort((a, b) =>
-      a.batch.expiry.localeCompare(b.batch.expiry)
-    )
-  );
+  readonly categories = computed<ExpiryCategoryRow[]>(() => this.store.expiry()?.byCategory ?? []);
+
+  readonly shelfRisk = computed<BatchValue[]>(() => {
+    const report = this.store.expiry();
+    return report
+      ? [...report.expiredBatches, ...report.atRiskBatches].sort((a, b) =>
+          a.batch.expiry.localeCompare(b.batch.expiry)
+        )
+      : [];
+  });
+
+  constructor() {
+    effect(() => {
+      const range = this.range();
+      untracked(() => void this.store.loadExpiry(range));
+    });
+  }
 
   readonly totalWriteOff = computed(() =>
     this.writeOffs().reduce((total, row) => total + row.value, 0)
@@ -85,11 +94,8 @@ export class ReportExpiryComponent {
   }
 
   shelfTone(row: BatchValue): 'danger' | 'warning' | 'info' {
-    return expiryState(row.batch) === 'expired'
-      ? 'danger'
-      : expiryState(row.batch) === 'quarantined'
-        ? 'info'
-        : 'warning';
+    if (daysUntil(row.batch.expiry) < 0) return 'danger';
+    return row.batch.quarantined ? 'info' : 'warning';
   }
 
   isExpired(row: BatchValue): boolean {
@@ -108,7 +114,7 @@ export class ReportExpiryComponent {
   async confirmDispose(row: BatchValue): Promise<void> {
     if (this.disposeTarget() !== row.batch.id) return;
     const qty = row.batch.qty;
-    const label = `${row.medicine?.brand ?? 'Batch'} ${row.batch.batchNo}`;
+    const label = `${row.medicineName || 'Batch'} ${row.batch.batchNo}`;
     const adjustment = await this.inventory.logAdjustment({
       medicineId: row.batch.medicineId,
       batchId: row.batch.id,
@@ -117,6 +123,7 @@ export class ReportExpiryComponent {
       note: `Expired batch ${row.batch.batchNo} disposed from ${row.batch.location}.`
     });
     this.disposeTarget.set(null);
+    if (adjustment) await this.store.loadExpiry(this.range());
     this.disposeNotice.set(
       adjustment
         ? `${qty} units of ${label} written off — expiry disposal recorded.`
@@ -125,32 +132,6 @@ export class ReportExpiryComponent {
   }
 
   exportCsv(): void {
-    downloadCsv(
-      `expiry-write-offs-${this.period()}d.csv`,
-      [
-        'Date',
-        'Medicine',
-        'Generic',
-        'Category',
-        'Batch',
-        'Qty',
-        'Cost value',
-        'Unit cost',
-        'Logged by',
-        'Note'
-      ],
-      this.writeOffs().map((row) => [
-        row.loggedAt,
-        row.medicine?.brand ?? '',
-        row.medicine?.generic ?? '',
-        row.medicine?.category ?? '',
-        row.batchNo,
-        row.qty,
-        row.value.toFixed(2),
-        row.qty > 0 ? (row.value / row.qty).toFixed(2) : '',
-        row.user,
-        row.note
-      ])
-    );
+    void this.store.export('expiry', this.range());
   }
 }

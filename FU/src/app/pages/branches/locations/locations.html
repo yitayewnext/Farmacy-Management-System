@@ -310,6 +310,14 @@
         @if (branch.kind === 'branch' && branch.state === 'opening-soon') {
           <app-button size="sm" [loading]="store.busy()" (click)="resume(branch)">Open branch</app-button>
         }
+        <app-button size="sm" variant="outline" [loading]="store.busy()" (click)="archive(branch)">
+          {{ confirmArchiveId() === branch.id ? 'Confirm archive' : 'Archive location' }}
+        </app-button>
+        @if (confirmArchiveId() === branch.id) {
+          <p class="inv-field__hint" role="alert">
+            Archiving needs the location empty: no stock, staff, open shifts, orders, transfers or requisitions.
+          </p>
+        }
       }
     </div>
   }

@@ -8,6 +8,9 @@ public sealed class PurchaseOrder : AuditableEntity
     public string Number { get; set; } = string.Empty;
     public Guid SupplierId { get; set; }
     public Supplier Supplier { get; set; } = null!;
+
+    /// <summary>The branch (or warehouse) the goods are ordered for and delivered to.</summary>
+    public Guid BranchId { get; set; }
     public string Status { get; set; } = "draft";
     public DateOnly ExpectedAt { get; set; }
     public string Note { get; set; } = string.Empty;
@@ -15,6 +18,15 @@ public sealed class PurchaseOrder : AuditableEntity
     public string CancelReason { get; set; } = string.Empty;
 
     public ICollection<PurchaseOrderLine> Lines { get; set; } = [];
+
+    /// <summary>Only a draft may be edited; once sent the supplier holds a copy.</summary>
+    public void EnsureEditable()
+    {
+        if (!string.Equals(Status, PurchaseOrderStatuses.Draft, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainRuleException("Only draft purchase orders can be edited.");
+        }
+    }
 
     public void Send()
     {

@@ -214,7 +214,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | `/staff` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/status`, POST `{id}/renew-license` |
 | `/roles` | GET list, GET `/permissions`, PUT `{roleCode}/permissions` |
 | `/shifts` | GET list, POST open, POST `{id}/close` |
-| `/branches` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/state` |
+| `/branches` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/state`, POST `{id}/archive` (refused while the location holds stock, staff, open shifts, orders, transfers or requisitions) |
 | `/settings` | GET, GET `/support`, PUT `/pharmacy`, PUT `/finance`, GET/PUT `/preferences`, PUT `/profile` |
 
 ### Inventory
@@ -223,10 +223,16 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | --- | --- |
 | GET/POST | `/inventory/medicines` |
 | GET/PUT/DELETE | `/inventory/medicines/{id}` (DELETE archives) |
+| POST | `/inventory/medicines/{id}/restore` (un-archives; list archived with `?includeArchived=true`) |
 | GET/POST | `/inventory/batches` |
+| GET/PUT | `/inventory/batches/{id}` (PUT corrects expiry, unit cost and location with a required `reason`; needs `adjustments.approve`; a past expiry quarantines the batch) |
 | GET/POST | `/inventory/adjustments` |
 | GET | `/inventory/kpis?branchId=` |
 | GET | `/inventory/reorder?branchId=` |
+| GET/POST | `/inventory/stock-counts` |
+| GET | `/inventory/stock-counts/{id}` |
+| PUT | `/inventory/stock-counts/{id}/lines` (saves partial progress while Open; `counted` may be null) |
+| POST | `/inventory/stock-counts/{id}/submit`, `/approve`, `/cancel` |
 
 ### Branch operations (transfers and requisitions)
 
@@ -246,17 +252,19 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 
 | Method | Path |
 | --- | --- |
-| GET/POST | `/procurement/suppliers` |
-| GET/PUT | `/procurement/suppliers/{id}` |
+| GET/POST | `/procurement/suppliers?archived=` |
+| GET/PUT | `/procurement/suppliers/{id}` (the request's `catalogMedicineIds` replaces the supplier catalog) |
 | POST | `/procurement/suppliers/{id}/status` |
-| GET/POST | `/procurement/orders` |
-| GET | `/procurement/orders/{id}` |
+| POST | `/procurement/suppliers/{id}/archive` (refused while the supplier has open orders), `/restore` |
+| GET/POST | `/procurement/orders?branchId=` (orders belong to a branch; DTO carries `creditWarning`) |
+| GET/PUT | `/procurement/orders/{id}` (PUT edits draft orders only) |
 | POST | `/procurement/orders/{id}/send` |
 | POST | `/procurement/orders/{id}/cancel` |
 | GET/POST | `/procurement/receipts` |
 | GET | `/procurement/receipts/{id}` |
 | GET/POST | `/procurement/returns` |
 | POST | `/procurement/returns/{id}/credit` |
+| POST | `/procurement/returns/{id}/cancel` (pending only; puts the stock back on the batch) |
 | GET | `/procurement/kpis?branchId=` |
 
 ### Dispensing
@@ -265,10 +273,12 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | --- | --- |
 | GET/POST | `/dispensing/doctors` |
 | PUT | `/dispensing/doctors/{id}` |
+| POST | `/dispensing/doctors/{id}/archive` |
 | GET/POST | `/dispensing/patients` |
 | GET/PUT | `/dispensing/patients/{id}` |
+| POST | `/dispensing/patients/{id}/archive` |
 | GET/POST | `/dispensing/prescriptions` |
-| GET | `/dispensing/prescriptions/{id}` |
+| GET/PUT | `/dispensing/prescriptions/{id}` (PUT edits pending prescriptions; `attachmentId` must name an uploaded file) |
 | POST | `/dispensing/prescriptions/{id}/verify` |
 | POST | `/dispensing/prescriptions/{id}/cancel` |
 | GET | `/dispensing/prescriptions/{id}/interactions` |
@@ -277,7 +287,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | GET | `/dispensing/patients/{patientId}/returnables` |
 | GET/POST | `/dispensing/returns` |
 | GET | `/dispensing/controlled-entries?branchId=` |
-| GET | `/dispensing/kpis?branchId=` |
+| GET | `/dispensing/kpis?branchId=` (includes `partialPrescriptions`) |
 
 ### Billing
 
@@ -285,6 +295,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | --- | --- |
 | GET/POST | `/billing/payers` |
 | PUT | `/billing/payers/{id}` |
+| POST | `/billing/payers/{id}/archive` |
 | GET/POST | `/billing/policies` |
 | POST | `/billing/policies/{id}/verify` |
 | GET | `/billing/claims` |
@@ -296,11 +307,14 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | GET/POST | `/billing/invoices` |
 | GET | `/billing/invoices/{id}` |
 | POST | `/billing/invoices/{id}/void` |
+| GET/POST | `/billing/invoices/{id}/returns` (walk-in sale returns; POST needs `refunds.record`) |
+| POST | `/billing/payments/{id}/refund` (reverses a receipt; needs `refunds.record`) |
 | GET | `/billing/payments` |
 | POST | `/billing/invoices/{invoiceId}/payments` |
 | POST | `/billing/accounts/{accountId}/payments` |
 | GET/POST | `/billing/accounts` |
 | GET/PUT | `/billing/accounts/{id}` |
+| POST | `/billing/accounts/{id}/archive` (refused while the balance is not zero) |
 | GET/POST | `/billing/accounts/{accountId}/chronic` |
 | POST | `/billing/chronic/{id}/refill` |
 | GET | `/billing/kpis?branchId=` |
@@ -315,7 +329,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | GET | `/finance/payables?branchId=` |
 | GET | `/finance/day-closes?branchId=` |
 | GET | `/finance/day-closes/preview?branchId=` |
-| POST | `/finance/day-closes` |
+| POST | `/finance/day-closes` (one close per branch and date; body may carry `branchId`) |
 | POST | `/finance/day-closes/{id}/reopen` |
 
 ### Platform
@@ -323,13 +337,41 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | Method | Path |
 | --- | --- |
 | GET | `/audit?…` and `/audit/export` (CSV) |
-| GET | `/notifications`, `/notifications` mark-read endpoints |
-| GET | `/reports/sales`, `/movement`, `/margins`, `/margins/medicines`, `/expiry`, `/controlled` |
+| GET | `/notifications`; POST `/notifications/read`, `/notifications/read-all`; DELETE `/notifications/read/{id}` marks one unread |
+| GET | `/dashboard/summary?branchId=`: home-page figures in one call (any signed-in user) |
+| GET | `/reports/sales`, `/margins`, `/margins/medicines?category=` (category optional: all medicines when omitted), `/medicines/{medicineId}/sales?take=` |
+| GET | `/reports/movement`, `/expiry?atRiskDays=`, `/controlled` |
+| GET | `/reports/export/{report}`: CSV of `sales`, `movement`, `margins`, `expiry` or `controlled` |
 | GET | `/reports/recall/batches`, `/recall/sold-batches`, `/recall/{batchNo}` |
 | POST | `/reports/recall/{batchNo}/quarantine` |
 | POST | `/files` (multipart), `GET /files`, `GET /files/{id}/content`, `DELETE /files/{id}` |
 | GET | `/search?term=` |
 | GET | `/backup/preview`, `GET /backup/export` (super admin) |
+
+### Report windows and access
+
+Every report except recall takes a window and an optional `branchId`:
+
+- `?days=N`: the last N days up to today. The default is 30 days for sales and margins, and all
+  time for expiry write-offs and the controlled register.
+- `?from=YYYY-MM-DD&to=YYYY-MM-DD`: an inclusive date range, at most ten years long. Explicit
+  dates take precedence over `days`. Sending only one of them, or an end before the start,
+  returns 400.
+
+`/reports/sales` returns one `daily` point for every day in the window (at most 366 points).
+
+Access depends on the report:
+
+| Reports | Permission |
+| --- | --- |
+| Sales, margins, medicine sales, and the sales and margins exports | `reports.financial` |
+| Movement, expiry, recall, and their exports | Any of `reports.financial`, `stock.audit`, `controlled.oversee`, `audit.export` |
+| The controlled register and its export | `controlled.oversee` |
+| Recall quarantine | `adjustments.approve` |
+
+`/dashboard/summary` returns `revenue` and `previousRevenue` (the 30 days before) only to
+holders of `reports.financial`; for other users both are null. `recentInvoices` (the latest
+five) is filled only for users with `reports.financial` or `pos.sales`.
 
 Exact filter parameters are documented in the Scalar UI (`/scalar/v1`), which is generated
 from the controllers.

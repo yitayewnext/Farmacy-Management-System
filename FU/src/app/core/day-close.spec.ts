@@ -19,7 +19,9 @@ describe('DayCloseStore', () => {
     expect(store.hasPreview(date)).toBe(true);
     expect(store.snapshot(date, 50).drawerVariance).toBe(10);
     await store.closeDay(date, 42, 'Counted at counter');
-    expect(api.post).toHaveBeenCalledWith('finance/day-closes', { businessDate: date, countedCash: 42, notes: 'Counted at counter' });
+    expect(api.post).toHaveBeenCalledWith('finance/day-closes', {
+      branchId: expect.any(String), businessDate: date, countedCash: 42, notes: 'Counted at counter'
+    });
     expect(store.closeFor(date)?.zNumber).toBe(dto.number);
     expect(store.closeFor(date)?.snapshot.drawerVariance).toBe(2);
   });

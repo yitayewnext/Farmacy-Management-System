@@ -122,7 +122,7 @@
                   <app-badge
                     size="sm"
                     [dot]="true"
-                    [variant]="item.status === 'credited' ? 'success' : 'warning'"
+                    [variant]="statusVariant(item)"
                   >
                     {{ statusLabel(item) }}
                   </app-badge>
@@ -178,7 +178,7 @@
           <app-badge
             size="sm"
             [dot]="true"
-            [variant]="item.status === 'credited' ? 'success' : 'warning'"
+            [variant]="statusVariant(item)"
           >
             {{ statusLabel(item) }}
           </app-badge>
@@ -227,7 +227,13 @@
         <label for="received-credit-note">Supplier credit note</label>
         <input id="received-credit-note" [(ngModel)]="creditNote" />
         <app-button size="md" [disabled]="!creditNote.trim() || store.busy()" (click)="markCredited(item)">Mark credited</app-button>
+        <label for="cancel-return-reason">Reason to cancel</label>
+        <input id="cancel-return-reason" placeholder="e.g. Supplier refused collection" [(ngModel)]="cancelReason" />
+        <app-button size="md" variant="outline" [disabled]="!cancelReason.trim() || store.busy()" (click)="cancelReturn(item)">
+          Cancel return &amp; restock
+        </app-button>
       }
+      @if (store.error()) { <p class="inv-form-error" role="alert">{{ store.error() }}</p> }
       <app-button size="md" variant="outline" (click)="printCreditNote(item)">
         <svg lucidePrinter [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
         Print credit note

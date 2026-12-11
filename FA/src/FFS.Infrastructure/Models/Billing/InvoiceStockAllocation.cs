@@ -11,5 +11,9 @@ public sealed class InvoiceStockAllocation : EntityBase
     public Guid BatchId { get; set; }
     public Batch Batch { get; set; } = null!;
     public int Quantity { get; set; }
+
+    /// <summary>Units already handed back through an <see cref="InvoiceReturn"/>.</summary>
+    public int ReturnedQuantity { get; set; }
+
     public bool Restored { get; set; }
 }

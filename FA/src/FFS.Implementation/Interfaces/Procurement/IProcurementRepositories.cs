@@ -26,6 +26,7 @@ public interface ISupplierRepository
         int skip,
         int take,
         bool includeCatalog = false,
+        bool archived = false,
         CancellationToken cancellationToken = default);
 
     Task<Supplier?> FindAsync(
@@ -47,6 +48,7 @@ public interface IPurchaseOrderRepository
     Task<(IReadOnlyList<PurchaseOrder> Items, int Total)> ListAsync(
         string? status,
         Guid? supplierId,
+        Guid? branchId,
         int skip,
         int take,
         CancellationToken cancellationToken = default);
@@ -55,6 +57,8 @@ public interface IPurchaseOrderRepository
         Guid id,
         bool tracking = false,
         CancellationToken cancellationToken = default);
+
+    Task<bool> AnyOpenForSupplierAsync(Guid supplierId, CancellationToken cancellationToken = default);
 
     void Add(PurchaseOrder order);
 }

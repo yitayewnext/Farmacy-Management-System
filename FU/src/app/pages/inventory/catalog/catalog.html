@@ -55,11 +55,45 @@
     <span class="inv-toolbar__note">
       {{ rows().length }} of {{ store.medicines().length }} medicines
     </span>
+    @if (store.canEditCatalog()) {
+      <app-button variant="outline" size="sm" [attr.aria-pressed]="showArchived()" (click)="toggleArchived()">
+        {{ showArchived() ? 'Hide archived' : 'Archived' }}
+      </app-button>
+    }
     <app-button variant="outline" size="sm" (click)="exportCsv()">
       <svg lucideDownload [size]="14" [strokeWidth]="2" aria-hidden="true"></svg>
       Export
     </app-button>
   </div>
+
+  @if (listNotice()) {
+    <p class="inv-price-notice" role="status">{{ listNotice() }}</p>
+  }
+
+  @if (showArchived()) {
+    <article class="inv-panel">
+      <div class="inv-section__head">
+        <h3>Archived medicines</h3>
+        <span class="inv-panel__meta">{{ store.archivedMedicines().length }} archived</span>
+      </div>
+      <div class="inv-batch-list">
+        @for (medicine of store.archivedMedicines(); track medicine.id) {
+          <div class="inv-batch-row">
+            <div class="inv-batch-row__main">
+              <strong>{{ medicine.brand || medicine.generic }}</strong>
+              <small>{{ medicine.generic }} · {{ medicine.strength }} {{ medicine.form }} · {{ medicine.sku }}</small>
+            </div>
+            <app-button size="sm" variant="outline" [disabled]="store.busy()" (click)="restore(medicine)">Restore</app-button>
+          </div>
+        } @empty {
+          <div class="inv-empty">
+            <strong>No archived medicines</strong>
+            <span>Archived items appear here and can be restored.</span>
+          </div>
+        }
+      </div>
+    </article>
+  }
 
   <article class="inv-panel">
     @if (rows().length > 0) {
@@ -258,9 +292,11 @@
               }
             } @else {
               <span class="inv-price-value">{{ formatPrice(medicine.unitPrice) }}</span>
-              <button type="button" class="inv-link-btn" (click)="startPriceEdit()">
-                Edit price
-              </button>
+              @if (store.canEditCatalog()) {
+                <button type="button" class="inv-link-btn" (click)="startPriceEdit()">
+                  Edit price
+                </button>
+              }
             }
           </dd>
         </div>
@@ -269,6 +305,97 @@
         <p class="inv-price-notice">{{ priceNotice() }}</p>
       }
     </section>
+
+    @if (editing() && editDraft; as draft) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Edit details</h3>
+          <span class="inv-panel__meta">Changes are audited</span>
+        </div>
+        <form class="inv-form-grid" (ngSubmit)="saveEdit()" novalidate>
+          @if (editError()) { <p class="inv-form-error inv-field--full" role="alert">{{ editError() }}</p> }
+        <div class="inv-field">
+          <label for="edit-generic">Generic name</label>
+          <input id="edit-generic" name="generic" type="text" [(ngModel)]="draft.generic" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-brand">Brand name</label>
+          <input id="edit-brand" name="brand" type="text" [(ngModel)]="draft.brand" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-strength">Strength</label>
+          <input id="edit-strength" name="strength" type="text" [(ngModel)]="draft.strength" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-form">Dosage form</label>
+          <select id="edit-form" name="form" [(ngModel)]="draft.form">
+            @for (form of forms; track form) { <option [ngValue]="form">{{ form }}</option> }
+          </select>
+        </div>
+        <div class="inv-field">
+          <label for="edit-category">Therapeutic class</label>
+          <select id="edit-category" name="category" [(ngModel)]="draft.category">
+            @for (item of classes; track item) { <option [ngValue]="item">{{ item }}</option> }
+          </select>
+        </div>
+        <div class="inv-field">
+          <label for="edit-schedule">Dispensing</label>
+          <select id="edit-schedule" name="schedule" [(ngModel)]="draft.schedule">
+            <option ngValue="Rx">Rx only</option>
+            <option ngValue="OTC">OTC</option>
+          </select>
+        </div>
+        <div class="inv-field">
+          <label for="edit-sku">Internal SKU</label>
+          <input id="edit-sku" name="sku" type="text" [(ngModel)]="draft.sku" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-barcode">Barcode / GTIN</label>
+          <input id="edit-barcode" name="barcode" type="text" inputmode="numeric" [(ngModel)]="draft.barcode" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-reorderMin">Reorder minimum</label>
+          <input id="edit-reorderMin" name="reorderMin" type="number" min="0" step="1" [(ngModel)]="draft.reorderMin" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-reorderMax">Reorder maximum</label>
+          <input id="edit-reorderMax" name="reorderMax" type="number" min="0" step="1" [(ngModel)]="draft.reorderMax" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-unitPrice">Unit price (Br)</label>
+          <input id="edit-unitPrice" name="unitPrice" type="number" min="0.01" step="0.01" [(ngModel)]="draft.unitPrice" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-costPrice">Cost price (Br)</label>
+          <input id="edit-costPrice" name="costPrice" type="number" min="0" step="0.01" [(ngModel)]="draft.costPrice" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-unitsPerPack">Units per pack</label>
+          <input id="edit-unitsPerPack" name="unitsPerPack" type="number" min="1" step="1" [(ngModel)]="draft.unitsPerPack" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-packsPerBox">Packs per box</label>
+          <input id="edit-packsPerBox" name="packsPerBox" type="number" min="1" step="1" [(ngModel)]="draft.packsPerBox" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-leadTimeDays">Lead time (days)</label>
+          <input id="edit-leadTimeDays" name="leadTimeDays" type="number" min="0" step="1" [(ngModel)]="draft.leadTimeDays" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-shelf">Shelf location</label>
+          <input id="edit-shelf" name="shelf" type="text" [(ngModel)]="draft.shelf" />
+        </div>
+        <div class="inv-field">
+          <label for="edit-storage">Storage</label>
+          <input id="edit-storage" name="storage" type="text" [(ngModel)]="draft.storage" />
+        </div>
+          <div class="inv-drawer-actions inv-field--full">
+            <app-button size="sm" variant="primary" type="submit" [disabled]="store.busy()">Save details</app-button>
+            <app-button size="sm" variant="outline" (click)="cancelEdit()">Cancel</app-button>
+          </div>
+        </form>
+      </section>
+    }
 
     <section class="inv-section">
       <div class="inv-section__head">
@@ -297,8 +424,23 @@
       </div>
     </section>
 
+    @if (confirmArchive()) {
+      <p class="inv-price-error" role="alert">
+        Archive {{ medicine.brand || medicine.generic }}? It disappears from sales and ordering until restored.
+        Stock must be written off or transferred first.
+      </p>
+    }
+    @if (editError() && !editing()) {
+      <p class="inv-price-error" role="alert">{{ editError() }}</p>
+    }
     <div class="inv-drawer-actions">
       <app-button size="sm" variant="outline" (click)="closeDetail()">Close</app-button>
+      @if (store.canEditCatalog() && !editing()) {
+        <app-button size="sm" variant="outline" (click)="startEdit()">Edit details</app-button>
+        <app-button size="sm" variant="outline" [disabled]="store.busy()" (click)="archiveSelected()">
+          {{ confirmArchive() ? 'Confirm archive' : 'Archive' }}
+        </app-button>
+      }
       <app-button size="sm" variant="secondary" (click)="goToBatches()">
         Open batch queue
       </app-button>

@@ -239,7 +239,7 @@ export class DayCloseStore {
       expenses: this.api.allPages<ExpenseDto>('finance/expenses', { params: { branchId: user.branchId } }),
       payments: this.api.allPages<SupplierPaymentDto>('finance/supplier-payments'),
       ledger: this.api.get<SupplierLedgerDto[]>('finance/payables'),
-      closes: this.api.allPages<DayCloseDto>('finance/day-closes')
+      closes: this.api.allPages<DayCloseDto>('finance/day-closes', { params: { branchId: user.branchId } })
     }).pipe(map(({ expenses, payments, ledger, closes }) => ({
       expenses: expenses.map(mapExpense), payments: payments.map(mapPayment), ledger, closes: closes.map(mapClose)
     }))), 'Could not load finance.');
@@ -352,7 +352,9 @@ export class DayCloseStore {
   }
 
   async closeDay(date: string, countedCash: number, notes: string): Promise<DayClose | undefined> {
-    const request: CloseDayRequest = { businessDate: date, countedCash, notes };
+    const request: CloseDayRequest = {
+      branchId: this.state.user()?.branchId ?? null, businessDate: date, countedCash, notes
+    };
     const result = await this.state.save(this.api.post<DayCloseDto>('finance/day-closes', request),
       'Could not close the business day.', (item) => this.updateClose(item));
     return result && mapClose(result);

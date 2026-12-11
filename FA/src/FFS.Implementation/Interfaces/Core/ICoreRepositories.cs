@@ -21,6 +21,9 @@ public interface IBranchRepository
         Guid? excludeBranchId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Short descriptions of documents still open at the branch, e.g. "2 open purchase order(s)".</summary>
+    Task<IReadOnlyList<string>> OpenWorkAsync(Guid id, CancellationToken cancellationToken = default);
+
     void Add(Branch branch);
 }
 

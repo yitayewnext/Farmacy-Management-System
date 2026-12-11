@@ -470,7 +470,15 @@
         <app-button size="md" variant="outline" (click)="newInvoice()">
           New invoice for account
         </app-button>
+        <app-button size="md" variant="outline" (click)="openEdit()">Edit account</app-button>
+        <app-button size="md" variant="outline" [disabled]="!!archiveBlockReason(account) || store.busy()" (click)="archiveAccount(account)">
+          {{ confirmArchiveId() === account.id ? 'Confirm archive' : 'Archive account' }}
+        </app-button>
         <app-button size="md" variant="outline" (click)="close()">Close</app-button>
+        @if (archiveBlockReason(account); as reason) {
+          <p class="inv-field__hint">{{ reason }}</p>
+        }
+        @if (store.error()) { <p class="inv-form-error" role="alert">{{ store.error() }}</p> }
       </div>
     }
   }
@@ -479,7 +487,7 @@
 <app-drawer
   [open]="newOpen"
   eyebrow="Credit intake"
-  title="Add account"
+  [title]="editingAccountId ? 'Edit account' : 'Add account'"
   subtitle="Set the limit and terms for a corporate client or regular patient."
   size="md"
   (closed)="closeNew()"
@@ -550,7 +558,7 @@
     </div>
 
     <div class="inv-drawer-actions">
-      <app-button size="md" type="submit">Open account</app-button>
+      <app-button size="md" type="submit">{{ editingAccountId ? 'Save changes' : 'Open account' }}</app-button>
       <app-button size="md" variant="outline" (click)="closeNew()">Cancel</app-button>
     </div>
   </form>

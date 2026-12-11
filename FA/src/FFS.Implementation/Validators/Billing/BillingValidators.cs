@@ -65,6 +65,31 @@ public sealed class VoidInvoiceRequestValidator : AbstractValidator<VoidInvoiceR
     }
 }
 
+public sealed class RefundPaymentRequestValidator : AbstractValidator<RefundPaymentRequest>
+{
+    public RefundPaymentRequestValidator()
+    {
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
+    }
+}
+
+public sealed class CreateInvoiceReturnRequestValidator : AbstractValidator<CreateInvoiceReturnRequest>
+{
+    public CreateInvoiceReturnRequestValidator()
+    {
+        RuleFor(x => x.MedicineId).NotEmpty();
+        RuleFor(x => x.BatchId).NotEmpty();
+        RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.Reason)
+            .Must(DispenseReturnReasons.IsValid)
+            .WithMessage("Choose a supported return reason.");
+        RuleFor(x => x.Disposition)
+            .Must(ReturnDispositions.IsValid)
+            .WithMessage("Choose Restock, Quarantine or Destroy.");
+        RuleFor(x => x.Note).MaximumLength(1000);
+    }
+}
+
 public sealed class RecordPaymentRequestValidator : AbstractValidator<RecordPaymentRequest>
 {
     public RecordPaymentRequestValidator()

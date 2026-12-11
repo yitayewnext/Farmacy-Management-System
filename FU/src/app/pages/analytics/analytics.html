@@ -18,14 +18,14 @@
   <article class="panel">
     <h2>Daily revenue · last 7 days</h2>
     <apx-chart
-      [series]="series"
+      [series]="series()"
       [chart]="chart"
       [plotOptions]="plotOptions"
       [dataLabels]="dataLabels"
       [colors]="colors"
       [grid]="grid"
-      [xaxis]="xaxis"
-      [yaxis]="yaxis"
+      [xaxis]="xaxis()"
+      [yaxis]="yaxis()"
       [tooltip]="tooltip"
       [legend]="{ show: false }"
     />

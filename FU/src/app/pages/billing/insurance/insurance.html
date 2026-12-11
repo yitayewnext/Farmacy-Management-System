@@ -12,7 +12,7 @@
       <div>
         <p class="inv-panel__title">Insurance partners</p>
         <p class="inv-panel__meta">
-          Payer contracts, default copay and settlement terms.
+          Payer contracts, default coverage and settlement terms.
         </p>
       </div>
       <app-button size="sm" variant="outline" (click)="openNewPayer()">
@@ -22,12 +22,12 @@
     </div>
 
     <div class="inv-table-wrap">
-      <table class="inv-table inv-table--hover ins-table">
+      <table class="inv-table inv-table--hover inv-table--clickable ins-table">
         <thead>
           <tr>
             <th scope="col">Partner</th>
             <th scope="col">Contact</th>
-            <th scope="col">Copay</th>
+            <th scope="col">Coverage</th>
             <th scope="col">Settlement</th>
             <th scope="col">Policies</th>
             <th scope="col">Open claims</th>
@@ -35,7 +35,8 @@
         </thead>
         <tbody>
           @for (payer of store.payers(); track payer.id) {
-            <tr>
+            <tr tabindex="0" title="Edit payer"
+              (click)="openEditPayer(payer)" (keydown.enter)="openEditPayer(payer)">
               <td>
                 <div class="inv-med">
                   <strong>{{ payer.name }}</strong>
@@ -128,7 +129,7 @@
               <th scope="col">Policy</th>
               <th scope="col">Customer</th>
               <th scope="col">Payer</th>
-              <th scope="col">Copay</th>
+              <th scope="col">Coverage</th>
               <th scope="col">Coverage used</th>
               <th scope="col">Valid until</th>
               <th scope="col">Status</th>
@@ -226,7 +227,7 @@
           <app-badge size="sm" [variant]="store.policyTone(status(policy))">
             {{ status(policy) }}
           </app-badge>
-          <app-badge size="sm" variant="info">{{ policy.copay }}% copay</app-badge>
+          <app-badge size="sm" variant="info">{{ policy.copay }}% covered</app-badge>
           <app-badge size="sm" variant="neutral">{{ selectedPayerName }}</app-badge>
         </div>
       </div>
@@ -353,7 +354,7 @@
         />
       </div>
       <div class="inv-field">
-        <label for="pol-copay">Copay %</label>
+        <label for="pol-copay">Payer coverage %</label>
         <input id="pol-copay" name="copay" type="number" min="0" max="100" [(ngModel)]="policyDraft.copay" />
       </div>
       <div class="inv-field">
@@ -392,7 +393,7 @@
 <app-drawer
   [open]="payerOpen"
   eyebrow="Payer contract"
-  title="Add insurance partner"
+  [title]="editingPayerId ? 'Edit insurance partner' : 'Add insurance partner'"
   subtitle="Record the contract defaults used when a policy is not on file."
   size="md"
   (closed)="closeNewPayer()"
@@ -430,7 +431,7 @@
         <input id="pay-email" name="email" type="email" placeholder="claims@payer.example" [(ngModel)]="payerDraft.email" />
       </div>
       <div class="inv-field">
-        <label for="pay-copay">Default copay %</label>
+        <label for="pay-copay">Default payer coverage %</label>
         <input id="pay-copay" name="copay" type="number" min="0" max="100" [(ngModel)]="payerDraft.defaultCopay" />
       </div>
       <div class="inv-field">
@@ -450,8 +451,16 @@
     </div>
 
     <div class="inv-drawer-actions">
-      <app-button size="md" type="submit">Add partner</app-button>
+      <app-button size="md" type="submit">{{ editingPayerId ? 'Save changes' : 'Add partner' }}</app-button>
       <app-button size="md" variant="outline" (click)="closeNewPayer()">Cancel</app-button>
+      @if (editingPayerId) {
+        <app-button size="md" variant="outline" [disabled]="store.busy()" (click)="archivePayer()">
+          {{ confirmArchivePayer ? 'Confirm archive' : 'Archive partner' }}
+        </app-button>
+      }
+      @if (confirmArchivePayer) {
+        <p class="inv-field__hint" role="alert">Existing policies and claims stay on file; new invoices cannot use this partner.</p>
+      }
     </div>
   </form>
 </app-drawer>

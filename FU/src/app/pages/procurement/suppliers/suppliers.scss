@@ -116,3 +116,34 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+.proc-catalog-edit {
+  border: 1px solid #e5d9c3;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.proc-catalog-edit legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.proc-catalog-edit__list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.proc-catalog-edit__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.proc-catalog-edit__option small {
+  color: var(--text-muted);
+}

@@ -57,6 +57,10 @@ public sealed class DayCloseConfiguration : IEntityTypeConfiguration<DayClose>
         builder.Property(x => x.Notes).HasMaxLength(1000);
         builder.Property(x => x.ReopenReason).HasMaxLength(1000);
         builder.HasIndex(x => x.Number).IsUnique();
-        builder.HasIndex(x => x.BusinessDate).IsUnique();
+        builder.HasIndex(x => new { x.BranchId, x.BusinessDate }).IsUnique();
+        builder.HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

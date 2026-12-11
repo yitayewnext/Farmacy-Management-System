@@ -108,9 +108,16 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   },
   {
     title: 'Counter & cash',
-    permissions: ['pos.sales', 'drawer.manage', 'refunds.record']
+    permissions: ['pos.sales', 'billing.discount', 'drawer.manage', 'refunds.record']
   }
 ];
+
+export interface StaffDetailsDraft {
+  name: string;
+  phone: string;
+  licenseNumber: string;
+  licenseExpiresAt: string;
+}
 
 export interface StaffMember {
   id: string;
@@ -406,6 +413,18 @@ export class StaffStore {
       roleCode: STAFF_ROLE_CODES[role],
       licenseNumber: licenseNumber || null,
       licenseExpiresAt: licenseExpiresAt || null
+    };
+    return this.mutate(this.api.put<StaffDto>(`staff/${member.id}`, request), (dto) => this.saveStaff(dto));
+  }
+
+  /** Saves name, phone and licence details while keeping the member's role and branch. */
+  updateDetails(member: StaffMember, details: StaffDetailsDraft): Promise<StaffMember | null> {
+    const request: UpdateStaffRequest = {
+      name: details.name.trim(), email: member.email, phone: details.phone.trim(),
+      branchId: member.branchId ?? null, note: member.note,
+      roleCode: STAFF_ROLE_CODES[member.role],
+      licenseNumber: details.licenseNumber.trim() || null,
+      licenseExpiresAt: details.licenseExpiresAt || null
     };
     return this.mutate(this.api.put<StaffDto>(`staff/${member.id}`, request), (dto) => this.saveStaff(dto));
   }

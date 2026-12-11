@@ -118,7 +118,17 @@ public interface IInvoiceRepository
         Guid accountId,
         CancellationToken cancellationToken = default);
 
+    Task<Invoice?> FindForReturnAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<InvoiceReturn>> ListReturnsAsync(
+        Guid invoiceId,
+        CancellationToken cancellationToken = default);
+
     void Add(Invoice invoice);
+
+    void AddReturn(InvoiceReturn invoiceReturn);
 }
 
 public interface IPaymentRepository
@@ -132,6 +142,10 @@ public interface IPaymentRepository
         CancellationToken cancellationToken = default);
 
     Task<Payment?> FindWithDetailsAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
+    Task<Payment?> FindForRefundAsync(
         Guid id,
         CancellationToken cancellationToken = default);
 

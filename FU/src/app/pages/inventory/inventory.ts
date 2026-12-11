@@ -30,7 +30,8 @@ import {
   expiryHint,
   formatDate,
   formatMoney,
-  formatPrice
+  formatPrice,
+  internalBarcode
 } from '../../core/inventory';
 
 import { ApiSessionStore } from '../../core/api/api-session';
@@ -160,10 +161,18 @@ export class InventoryComponent implements OnDestroy {
       .slice(0, 3)
       .toUpperCase()
       .padEnd(3, 'X');
-    const suffix = `${this.store.medicines().length + 1}`.padStart(3, '0');
+    const known = [...this.store.medicines(), ...this.store.archivedMedicines()];
+    const skus = new Set(known.map((medicine) => medicine.sku.toUpperCase()));
+    const barcodes = new Set(known.map((medicine) => medicine.barcode));
+    let sequence = known.length + 1;
+    while (skus.has(`${brand}-${`${sequence}`.padStart(3, '0')}`) || barcodes.has(internalBarcode(sequence))) {
+      sequence++;
+    }
 
-    this.draft.sku = `${brand}-${suffix}`;
-    this.draft.barcode = `89${Math.floor(1_000_000_000 + Math.random() * 8_999_999_999)}`;
+    this.draft.sku = `${brand}-${`${sequence}`.padStart(3, '0')}`;
+    if (!this.draft.barcode.trim()) {
+      this.draft.barcode = internalBarcode(sequence);
+    }
   }
 
   get scanResult(): Medicine | undefined {

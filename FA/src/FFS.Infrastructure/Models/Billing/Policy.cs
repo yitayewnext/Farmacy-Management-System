@@ -17,6 +17,13 @@ public sealed class Policy : AuditableEntity
     public DateTimeOffset? VerifiedAt { get; set; }
     public string Note { get; set; } = string.Empty;
 
+    /// <summary>Coverage still available this policy year; null when the policy has no annual limit.</summary>
+    public decimal? RemainingLimit => AnnualLimit > 0 ? Math.Max(AnnualLimit - UsedAmount, 0m) : null;
+
+    public void Consume(decimal amount) => UsedAmount = Math.Round(UsedAmount + Math.Max(amount, 0m), 2);
+
+    public void Release(decimal amount) => UsedAmount = Math.Max(Math.Round(UsedAmount - Math.Max(amount, 0m), 2), 0m);
+
     public bool Verify(DateOnly today, DateTimeOffset at)
     {
         var renewed = ValidUntil < today;

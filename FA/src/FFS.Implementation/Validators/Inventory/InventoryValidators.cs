@@ -82,3 +82,14 @@ public sealed class CreateAdjustmentRequestValidator : AbstractValidator<CreateA
         RuleFor(x => x.Note).MaximumLength(500);
     }
 }
+
+public sealed class UpdateBatchRequestValidator : AbstractValidator<UpdateBatchRequest>
+{
+    public UpdateBatchRequestValidator()
+    {
+        RuleFor(x => x.Expiry).NotEmpty();
+        RuleFor(x => x.UnitCost).GreaterThanOrEqualTo(0m);
+        RuleFor(x => x.Location).MaximumLength(40);
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
+    }
+}

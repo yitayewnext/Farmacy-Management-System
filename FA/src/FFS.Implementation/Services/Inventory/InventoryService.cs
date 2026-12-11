@@ -8,6 +8,7 @@ using FFS.Implementation.DTOs.Inventory;
 using FFS.Shared.Api;
 using FFS.Shared.Authentication;
 using FFS.Shared.Constants;
+using FFS.Shared.Domain;
 using FFS.Shared.Exceptions;
 using FFS.Shared.Time;
 
@@ -301,6 +302,72 @@ public sealed class InventoryService(
             AuditCategories.Pricing, AuditSeverities.Warning);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<MedicineDto> RestoreMedicineAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var medicine = await medicines.FindAsync(id, includeArchived: true, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The medicine was not found.");
+
+        if (!medicine.IsArchived)
+        {
+            throw new BusinessRuleAppException("This medicine is not archived.");
+        }
+
+        medicine.IsArchived = false;
+        audit.Write("Medicine restored", "Medicine", medicine.Id.ToString(),
+            $"{medicine.Generic} {medicine.Strength} was restored to the catalogue.",
+            AuditCategories.Pricing, AuditSeverities.Info);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        var detail = await GetMedicineAsync(medicine.Id, null, cancellationToken);
+        return detail.Medicine;
+    }
+
+    public async Task<BatchDto> GetBatchAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var batch = await batches.FindByIdAsync(id, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The batch was not found.");
+        ServiceHelpers.ResolveBranch(currentUser, batch.BranchId);
+
+        var detail = await GetMedicineAsync(batch.MedicineId, batch.BranchId, cancellationToken);
+        return detail.Batches.First(item => item.Id == id);
+    }
+
+    public async Task<BatchDto> UpdateBatchAsync(Guid id, UpdateBatchRequest request, CancellationToken cancellationToken)
+    {
+        var batch = await batches.FindByIdAsync(id, tracking: true, cancellationToken)
+            ?? throw new AppNotFoundException("The batch was not found.");
+        ServiceHelpers.ResolveBranch(currentUser, batch.BranchId);
+
+        var cost = MoneyMath.Round(request.UnitCost);
+        var location = request.Location.Trim();
+        var changes = new List<string>();
+        if (batch.Expiry != request.Expiry) changes.Add($"expiry {batch.Expiry:yyyy-MM-dd} → {request.Expiry:yyyy-MM-dd}");
+        if (batch.UnitCost != cost) changes.Add($"unit cost {batch.UnitCost} → {cost}");
+        if (!string.Equals(batch.Location, location, StringComparison.Ordinal)) changes.Add($"location '{batch.Location}' → '{location}'");
+
+        if (changes.Count > 0)
+        {
+            batch.Expiry = request.Expiry;
+            batch.UnitCost = cost;
+            batch.Location = location;
+
+            // An expired batch must not stay sellable after a correction.
+            if (batch.Expiry < clock.Today)
+            {
+                batch.Quarantined = true;
+                changes.Add("quarantined because the corrected expiry has passed");
+            }
+
+            audit.Write("Batch corrected", "Batch", id.ToString(),
+                $"{string.Join("; ", changes)} — {request.Reason.Trim()}",
+                AuditCategories.Facility, AuditSeverities.Warning, batch.BatchNo);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        var detail = await GetMedicineAsync(batch.MedicineId, batch.BranchId, cancellationToken);
+        return detail.Batches.First(item => item.Id == id);
     }
 
     public async Task<PagedResult<BatchDto>> ListBatchesAsync(

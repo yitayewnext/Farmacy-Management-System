@@ -281,18 +281,53 @@ export class BillingInsuranceComponent {
     this.selectedPolicyId.set(policy.id);
   }
 
+  /** Set while the payer drawer edits an existing partner instead of adding one. */
+  editingPayerId: string | null = null;
+
   openNewPayer(): void {
+    this.editingPayerId = null;
     this.payerDraft = this.emptyPayerDraft();
+    this.payerSubmitted = false;
+    this.payerOpen = true;
+  }
+
+  openEditPayer(payer: Payer): void {
+    this.editingPayerId = payer.id;
+    this.payerDraft = {
+      name: payer.name, type: payer.type, contactPerson: payer.contactPerson, phone: payer.phone,
+      email: payer.email, defaultCopay: payer.defaultCopay, settlementDays: payer.settlementDays, notes: payer.notes
+    };
     this.payerSubmitted = false;
     this.payerOpen = true;
   }
 
   closeNewPayer(): void {
     this.payerOpen = false;
+    this.confirmArchivePayer = false;
+  }
+
+  confirmArchivePayer = false;
+
+  async archivePayer(): Promise<void> {
+    const id = this.editingPayerId;
+    if (!id) return;
+    if (!this.confirmArchivePayer) {
+      this.confirmArchivePayer = true;
+      return;
+    }
+    const name = this.payerDraft.name;
+    this.confirmArchivePayer = false;
+    if (!(await this.store.archivePayer(id))) return;
+    this.payerOpen = false;
+    this.editingPayerId = null;
+    this.notice.set(`${name} archived — it can no longer be chosen on new invoices.`);
   }
 
   async savePayer(): Promise<void> {
-    const payer = await this.store.addPayer(this.payerDraft);
+    const editing = this.editingPayerId;
+    const payer = editing
+      ? await this.store.updatePayer(editing, this.payerDraft)
+      : await this.store.addPayer(this.payerDraft);
     if (!payer) {
       this.payerSubmitted = true;
       return;
@@ -300,7 +335,10 @@ export class BillingInsuranceComponent {
 
     this.payerOpen = false;
     this.payerSubmitted = false;
-    this.notice.set(`${payer.name} added to the payer panel at ${payer.defaultCopay}% copay.`);
+    this.editingPayerId = null;
+    this.notice.set(editing
+      ? `${payer.name} updated — new invoices use ${payer.defaultCopay}% payer coverage.`
+      : `${payer.name} added to the payer panel at ${payer.defaultCopay}% payer coverage.`);
   }
 
   private emptyPayerDraft(): PayerDraft {

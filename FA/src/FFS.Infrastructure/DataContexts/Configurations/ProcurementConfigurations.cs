@@ -60,6 +60,11 @@ public sealed class PurchaseOrderConfiguration : IEntityTypeConfiguration<Purcha
         builder.Property(x => x.CancelReason).HasMaxLength(1000);
         builder.HasIndex(x => x.Number).IsUnique();
         builder.HasIndex(x => new { x.SupplierId, x.Status });
+        builder.HasIndex(x => new { x.BranchId, x.Status });
+        builder.HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Supplier)
             .WithMany()
             .HasForeignKey(x => x.SupplierId)

@@ -33,6 +33,11 @@ public sealed class DispensingController(IDispensingService dispensing) : ApiCon
         CancellationToken cancellationToken) =>
         Envelope(await dispensing.UpdateDoctorAsync(id, request, cancellationToken), "Doctor updated.");
 
+    [HttpPost("doctors/{id:guid}/archive")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.VerifyPrescriptions)]
+    public async Task<ActionResult<ApiResponse<DoctorDto>>> ArchiveDoctor(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await dispensing.ArchiveDoctorAsync(id, cancellationToken), "Doctor archived.");
+
     [HttpGet("patients")]
     public async Task<ActionResult<ApiResponse<PagedResult<PatientDto>>>> ListPatients(
         [FromQuery] PageRequest page,
@@ -58,6 +63,11 @@ public sealed class DispensingController(IDispensingService dispensing) : ApiCon
         [FromBody] PatientRequest request,
         CancellationToken cancellationToken) =>
         Envelope(await dispensing.UpdatePatientAsync(id, request, cancellationToken), "Patient updated.");
+
+    [HttpPost("patients/{id:guid}/archive")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.VerifyPrescriptions)]
+    public async Task<ActionResult<ApiResponse<PatientDto>>> ArchivePatient(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await dispensing.ArchivePatientAsync(id, cancellationToken), "Patient archived.");
 
     [HttpGet("prescriptions")]
     public async Task<ActionResult<ApiResponse<PagedResult<PrescriptionDto>>>> ListPrescriptions(
@@ -89,6 +99,14 @@ public sealed class DispensingController(IDispensingService dispensing) : ApiCon
         Guid id,
         CancellationToken cancellationToken) =>
         Envelope(await dispensing.VerifyPrescriptionAsync(id, cancellationToken), "Prescription verified.");
+
+    [HttpPut("prescriptions/{id:guid}")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.VerifyPrescriptions)]
+    public async Task<ActionResult<ApiResponse<PrescriptionDto>>> UpdatePrescription(
+        Guid id,
+        [FromBody] CreatePrescriptionRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await dispensing.UpdatePrescriptionAsync(id, request, cancellationToken), "Prescription updated.");
 
     [HttpPost("prescriptions/{id:guid}/cancel")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.VerifyPrescriptions)]
@@ -146,6 +164,7 @@ public sealed class DispensingController(IDispensingService dispensing) : ApiCon
         Envelope(await dispensing.CreateReturnAsync(request, cancellationToken), "Return recorded.");
 
     [HttpGet("controlled-entries")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.OverseeControlledDrugs)]
     public async Task<ActionResult<ApiResponse<PagedResult<ControlledEntryDto>>>> ListControlledEntries(
         [FromQuery] PageRequest page,
         [FromQuery] Guid? branchId,

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideCalendar,
@@ -30,19 +30,22 @@ export class ReportsComponent {
   readonly store = inject(ReportsStore);
   readonly audit = inject(AuditStore);
 
-  constructor() {
-    void this.store.load();
-    void this.audit.load();
-  }
   readonly auth = inject(AuthStore);
 
   readonly formatMoney = formatMoney;
 
-  get writeOffValue90(): number {
-    return this.store.expiryWriteOffs(90).reduce((total, row) => total + row.value, 0);
-  }
+  readonly overview = this.store.overview;
+  readonly expiry = computed(() => this.overview()?.expiry ?? null);
+  readonly margins = computed(() => this.overview()?.margins ?? null);
+  readonly writeOffValue90 = computed(() => this.expiry()?.writeOffValue ?? 0);
+  readonly shelfRiskCount = computed(() => {
+    const expiry = this.expiry();
+    return expiry ? expiry.expiredBatches.length + expiry.atRiskBatches.length : 0;
+  });
+  readonly marginPct = computed(() => `${(this.margins()?.totals.marginPct ?? 0).toFixed(1)}%`);
 
-  get marginPct(): string {
-    return `${this.store.marginSummary90().marginPct.toFixed(1)}%`;
+  constructor() {
+    void this.store.loadOverview();
+    if (this.auth.has('audit.export')) void this.audit.load();
   }
 }

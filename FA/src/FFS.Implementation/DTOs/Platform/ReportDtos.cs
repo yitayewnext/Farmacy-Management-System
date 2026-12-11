@@ -1,5 +1,16 @@
 namespace FFS.Implementation.DTOs.Platform;
 
+/// <summary>
+/// A report window: the last <see cref="Days"/> days up to today, or an explicit
+/// <see cref="From"/>–<see cref="To"/> date range (both inclusive). The dates win when given.
+/// </summary>
+public sealed class ReportRange
+{
+    public int? Days { get; set; }
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+}
+
 public sealed class MedicineRefDto
 {
     public Guid Id { get; init; }
@@ -39,6 +50,8 @@ public sealed class DailySalesDto
 public sealed class SalesSummaryDto
 {
     public int Days { get; init; }
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
     public MoneyTotalsDto Totals { get; init; } = new();
     public int Invoices { get; init; }
     public int SalesLines { get; init; }
@@ -75,6 +88,8 @@ public sealed class MedicineMarginRowDto : MoneyTotalsDto
 public sealed class MarginReportDto
 {
     public int Days { get; init; }
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
     public MoneyTotalsDto Totals { get; init; } = new();
     public IReadOnlyList<CategoryMarginRowDto> Categories { get; init; } = [];
     public IReadOnlyList<SegmentMarginRowDto> Segments { get; init; } = [];
@@ -119,6 +134,8 @@ public sealed class BatchValueDto
 public sealed class ExpiryReportDto
 {
     public int? Days { get; init; }
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
     public int AtRiskDays { get; init; }
     public decimal WriteOffValue { get; init; }
     public decimal AtRiskValue { get; init; }
@@ -171,6 +188,8 @@ public sealed class ControlledSummaryDto
 public sealed class ControlledReportDto
 {
     public int? Days { get; init; }
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
     public ControlledSummaryDto Summary { get; init; } = new();
     public IReadOnlyList<ControlledRowDto> Rows { get; init; } = [];
 }
@@ -237,4 +256,22 @@ public sealed class QuarantineResultDto
     public string BatchNo { get; init; } = string.Empty;
     public int Batches { get; init; }
     public string Message { get; init; } = string.Empty;
+}
+
+/// <summary>One invoiced sale of a medicine, newest first in the medicine sales listing.</summary>
+public sealed class MedicineSaleDto
+{
+    public DateOnly Date { get; init; }
+    public string InvoiceNumber { get; init; } = string.Empty;
+    public int Quantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public decimal LineTotal { get; init; }
+}
+
+public sealed class ReportExportDto
+{
+    public string FileName { get; init; } = string.Empty;
+    public string ContentType { get; init; } = "text/csv";
+    public string Content { get; init; } = string.Empty;
+    public int Rows { get; init; }
 }

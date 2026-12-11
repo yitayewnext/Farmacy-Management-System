@@ -101,6 +101,7 @@ public sealed class StockAllocationDto
     public string BatchNo { get; init; } = string.Empty;
     public Guid MedicineId { get; init; }
     public int Quantity { get; init; }
+    public int ReturnedQuantity { get; init; }
     public bool Restored { get; init; }
 }
 
@@ -187,7 +188,46 @@ public sealed class PaymentDto
     public DateTimeOffset ReceivedAt { get; init; }
     public string ReceivedByName { get; init; } = string.Empty;
     public string Note { get; init; } = string.Empty;
+    public Guid? RefundOfPaymentId { get; init; }
+    public DateTimeOffset? RefundedAt { get; init; }
+    public string RefundReason { get; init; } = string.Empty;
     public IReadOnlyList<PaymentAllocationDto> Allocations { get; init; } = [];
+}
+
+public sealed class RefundPaymentRequest
+{
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class CreateInvoiceReturnRequest
+{
+    public Guid MedicineId { get; set; }
+    public Guid BatchId { get; set; }
+    public int Quantity { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string Disposition { get; set; } = string.Empty;
+    public string? Note { get; set; }
+}
+
+public sealed class InvoiceReturnDto
+{
+    public Guid Id { get; init; }
+    public string Number { get; init; } = string.Empty;
+    public Guid InvoiceId { get; init; }
+    public Guid MedicineId { get; init; }
+    public string MedicineName { get; init; } = string.Empty;
+    public Guid BatchId { get; init; }
+    public string BatchNo { get; init; } = string.Empty;
+    public int Quantity { get; init; }
+    public decimal NetAmount { get; init; }
+    public decimal Tax { get; init; }
+    public decimal Refund { get; init; }
+    public string Reason { get; init; } = string.Empty;
+    public string Disposition { get; init; } = string.Empty;
+    public string? RefundPaymentNumber { get; init; }
+    public string RefundMethod { get; init; } = string.Empty;
+    public DateTimeOffset LoggedAt { get; init; }
+    public string Note { get; init; } = string.Empty;
 }
 
 public sealed class RecordPaymentRequest

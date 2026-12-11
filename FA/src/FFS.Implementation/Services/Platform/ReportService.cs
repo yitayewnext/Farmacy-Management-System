@@ -22,40 +22,65 @@ public sealed class ReportService(
     IClock clock) : IReportService
 {
     private const int MaxReportDays = 3650;
+    private const int DefaultDays = 30;
+    private const int MaxDailyPoints = 366;
     private const int MaxBatchMatches = 1000;
 
+    public async Task<IReadOnlyList<MedicineSaleDto>> GetMedicineSalesAsync(
+        Guid medicineId,
+        ReportRange range,
+        Guid? branchId,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var period = Resolve(range, DefaultDays);
+        var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
+        var rows = await reports.MedicineSalesAsync(
+            medicineId, period.From, period.To, scope, Math.Clamp(take, 1, 200), cancellationToken);
+
+        return rows.Select(row => new MedicineSaleDto
+        {
+            Date = row.IssuedAt,
+            InvoiceNumber = row.Number,
+            Quantity = row.Quantity,
+            UnitPrice = row.UnitPrice,
+            LineTotal = row.LineTotal
+        }).ToList();
+    }
+
     public async Task<SalesSummaryDto> GetSalesSummaryAsync(
-        int days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken)
     {
-        EnsureDays(days);
+        var period = Resolve(range, DefaultDays);
         var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
-        var from = StartDate(days);
 
-        var sales = await LoadSalesAsync(from, scope, cancellationToken);
-        var dailySales = from == clock.Today.AddDays(-6)
-            ? sales
-            : await LoadSalesAsync(clock.Today.AddDays(-6), scope, cancellationToken);
+        var sales = await LoadSalesAsync(period, scope, cancellationToken);
         var totals = Totals(sales);
 
-        var daily = Enumerable.Range(0, 7)
-            .Select(offset => clock.Today.AddDays(-6 + offset))
+        // One point per day across the window (the most recent MaxDailyPoints days of a longer one).
+        var last = period.To ?? clock.Today;
+        var first = period.From is { } start && start > last.AddDays(-(MaxDailyPoints - 1))
+            ? start
+            : last.AddDays(-(MaxDailyPoints - 1));
+        var byDate = sales
+            .GroupBy(x => x.IssuedAt)
+            .ToDictionary(group => group.Key, group => (Revenue: group.Sum(x => x.LineTotal), Units: group.Sum(x => x.Quantity)));
+        var daily = Enumerable.Range(0, last.DayNumber - first.DayNumber + 1)
+            .Select(offset => first.AddDays(offset))
             .Select(date =>
             {
-                var day = dailySales.Where(x => x.IssuedAt == date).ToList();
-                return new DailySalesDto
-                {
-                    Date = date,
-                    Revenue = day.Sum(x => x.LineTotal),
-                    Units = day.Sum(x => x.Quantity)
-                };
+                var day = byDate.GetValueOrDefault(date);
+                return new DailySalesDto { Date = date, Revenue = day.Revenue, Units = day.Units };
             })
             .ToList();
 
         return new SalesSummaryDto
         {
-            Days = days,
+            Days = period.Days,
+            From = period.From,
+            To = period.To,
             Totals = totals,
             Invoices = sales.Select(x => x.Number).Distinct(StringComparer.Ordinal).Count(),
             SalesLines = sales.Count,
@@ -64,13 +89,14 @@ public sealed class ReportService(
     }
 
     public async Task<IReadOnlyList<MovementRowDto>> GetMovementAsync(
-        int days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken)
     {
-        EnsureDays(days);
+        var period = Resolve(range, DefaultDays);
+        var days = period.Days;
         var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
-        var sales = await LoadSalesAsync(StartDate(days), scope, cancellationToken);
+        var sales = await LoadSalesAsync(period, scope, cancellationToken);
         var onHand = await OnHandAsync(scope, cancellationToken);
 
         var unitsSold = sales
@@ -120,13 +146,13 @@ public sealed class ReportService(
     }
 
     public async Task<MarginReportDto> GetMarginsAsync(
-        int days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken)
     {
-        EnsureDays(days);
+        var period = Resolve(range, DefaultDays);
         var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
-        var sales = await LoadSalesAsync(StartDate(days), scope, cancellationToken);
+        var sales = await LoadSalesAsync(period, scope, cancellationToken);
 
         var categories = sales
             .GroupBy(x => x.Category)
@@ -155,7 +181,9 @@ public sealed class ReportService(
 
         return new MarginReportDto
         {
-            Days = days,
+            Days = period.Days,
+            From = period.From,
+            To = period.To,
             Totals = Totals(sales),
             Categories = categories,
             Segments = segments
@@ -163,23 +191,19 @@ public sealed class ReportService(
     }
 
     public async Task<IReadOnlyList<MedicineMarginRowDto>> GetMedicineMarginsAsync(
-        string category,
-        int days,
+        string? category,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(category))
-        {
-            throw new ValidationAppException("category", "Choose a medicine category.");
-        }
-
-        EnsureDays(days);
+        var filter = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
+        var period = Resolve(range, DefaultDays);
         var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
-        var sales = (await LoadSalesAsync(StartDate(days), scope, cancellationToken))
-            .Where(x => string.Equals(x.Category, category.Trim(), StringComparison.OrdinalIgnoreCase))
+        var sales = (await LoadSalesAsync(period, scope, cancellationToken))
+            .Where(x => filter is null || string.Equals(x.Category, filter, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        var medicines = await reports.MedicinesByCategoryAsync(category.Trim(), cancellationToken);
+        var medicines = await reports.MedicinesByCategoryAsync(filter, cancellationToken);
         var onHand = await OnHandAsync(scope, cancellationToken);
         var byId = medicines.ToDictionary(x => x.Id);
 
@@ -192,7 +216,7 @@ public sealed class ReportService(
                 return new MedicineMarginRowDto
                 {
                     Medicine = medicine is null
-                        ? new MedicineRefDto { Id = group.Key, Category = category.Trim() }
+                        ? new MedicineRefDto { Id = group.Key, Category = group.First().Category }
                         : PlatformMapper.Medicine(medicine, onHand.GetValueOrDefault(medicine.Id)),
                     Revenue = totals.Revenue,
                     Cost = totals.Cost,
@@ -206,25 +230,18 @@ public sealed class ReportService(
     }
 
     public async Task<ExpiryReportDto> GetExpiryReportAsync(
-        int? days,
+        ReportRange range,
         int atRiskDays,
         Guid? branchId,
         CancellationToken cancellationToken)
     {
-        if (days is { } value)
-        {
-            EnsureDays(value);
-        }
-
+        var period = Resolve(range, null);
         atRiskDays = Math.Clamp(atRiskDays, 0, 365);
         var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
         var today = clock.Today;
-        var from = days is { } period ? StartDate(period) : (DateOnly?)null;
 
-        var startAt = from is { } start
-            ? new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
-            : (DateTimeOffset?)null;
-        var adjustments = await reports.ExpiredAdjustmentsAsync(scope, startAt, cancellationToken);
+        var adjustments = await reports.ExpiredAdjustmentsAsync(
+            scope, StartOf(period.From), StartOf(period.To?.AddDays(1)), cancellationToken);
         var userIds = adjustments.Select(x => x.LoggedByUserId).Distinct().ToList();
         var users = userIds.Count == 0
             ? new Dictionary<Guid, string>()
@@ -312,7 +329,9 @@ public sealed class ReportService(
 
         return new ExpiryReportDto
         {
-            Days = days,
+            Days = period.From is null ? null : period.Days,
+            From = period.From,
+            To = period.To,
             AtRiskDays = atRiskDays,
             WriteOffValue = writeOffs.Sum(x => x.Value),
             AtRiskValue = atRisk.Sum(x => x.Value),
@@ -325,21 +344,15 @@ public sealed class ReportService(
     }
 
     public async Task<ControlledReportDto> GetControlledReportAsync(
-        int? days,
+        ReportRange range,
         Guid? branchId,
         CancellationToken cancellationToken)
     {
-        if (days is { } value)
-        {
-            EnsureDays(value);
-        }
-
+        var period = Resolve(range, null);
         var scope = ServiceHelpers.BranchFilter(currentUser, branchId);
-        var startAt = days is { } period
-            ? new DateTimeOffset(StartDate(period).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
-            : (DateTimeOffset?)null;
 
-        var entries = await reports.ControlledEntriesAsync(scope, startAt, cancellationToken);
+        var entries = await reports.ControlledEntriesAsync(
+            scope, StartOf(period.From), StartOf(period.To?.AddDays(1)), cancellationToken);
         var onHand = await OnHandAsync(scope, cancellationToken);
         var branchNames = await BranchNamesAsync(cancellationToken);
 
@@ -370,7 +383,9 @@ public sealed class ReportService(
 
         return new ControlledReportDto
         {
-            Days = days,
+            Days = period.From is null ? null : period.Days,
+            From = period.From,
+            To = period.To,
             Summary = new ControlledSummaryDto
             {
                 Entries = rows.Count,
@@ -585,11 +600,11 @@ public sealed class ReportService(
     }
 
     private async Task<List<SalesLine>> LoadSalesAsync(
-        DateOnly? from,
+        ReportPeriod period,
         Guid? scope,
         CancellationToken cancellationToken)
     {
-        var rows = await reports.SalesLinesAsync(from, scope, cancellationToken);
+        var rows = await reports.SalesLinesAsync(period.From, period.To, scope, cancellationToken);
 
         return rows
             .Select(row => new SalesLine(
@@ -686,6 +701,47 @@ public sealed class ReportService(
     }
 
     private DateOnly StartDate(int days) => clock.Today.AddDays(-(days - 1));
+
+    /// <summary>
+    /// Turns the request into a window. Explicit dates win; otherwise the last <c>days</c> up to today
+    /// (open-ended, as before). With neither and no default the report covers all time.
+    /// </summary>
+    private ReportPeriod Resolve(ReportRange? range, int? defaultDays)
+    {
+        if (range?.From is not null || range?.To is not null)
+        {
+            if (range.From is not { } start || range.To is not { } end)
+            {
+                throw new ValidationAppException("from", "Choose both a start and an end date.");
+            }
+
+            if (end < start)
+            {
+                throw new ValidationAppException("to", "The end date must be on or after the start date.");
+            }
+
+            var span = end.DayNumber - start.DayNumber + 1;
+            if (span > MaxReportDays)
+            {
+                throw new ValidationAppException("from", $"Choose a report period of at most {MaxReportDays} days.");
+            }
+
+            return new ReportPeriod(start, end, span);
+        }
+
+        if ((range?.Days ?? defaultDays) is not { } days)
+        {
+            return new ReportPeriod(null, null, 0);
+        }
+
+        EnsureDays(days);
+        return new ReportPeriod(StartDate(days), null, days);
+    }
+
+    private static DateTimeOffset? StartOf(DateOnly? date) =>
+        date is { } value ? new DateTimeOffset(value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null;
+
+    private sealed record ReportPeriod(DateOnly? From, DateOnly? To, int Days);
 
     private static string Label(string brand, string strength) =>
         string.Join(' ', new[] { brand, strength }.Where(value => !string.IsNullOrWhiteSpace(value)));

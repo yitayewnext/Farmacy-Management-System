@@ -49,16 +49,18 @@ public sealed class FinanceController(IFinanceService finance) : ApiControllerBa
     [HttpGet("day-closes")]
     public async Task<ActionResult<ApiResponse<PagedResult<DayCloseDto>>>> ListDayCloses(
         [FromQuery] PageRequest page,
+        [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await finance.ListDayClosesAsync(page, cancellationToken));
+        Envelope(await finance.ListDayClosesAsync(page, branchId, cancellationToken));
 
     [HttpGet("day-closes/preview")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ManageDrawer)]
     public async Task<ActionResult<ApiResponse<DayCloseDto>>> PreviewDayClose(
         [FromQuery] DateOnly businessDate,
         [FromQuery] decimal? countedCash,
+        [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await finance.PreviewDayCloseAsync(businessDate, countedCash, cancellationToken));
+        Envelope(await finance.PreviewDayCloseAsync(businessDate, countedCash, branchId, cancellationToken));
 
     [HttpPost("day-closes")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ManageDrawer)]

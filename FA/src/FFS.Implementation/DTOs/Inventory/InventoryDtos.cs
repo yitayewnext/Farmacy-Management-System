@@ -96,6 +96,16 @@ public sealed class BatchDto
     public string? SupplierName { get; init; }
 }
 
+public sealed class UpdateBatchRequest
+{
+    public DateOnly Expiry { get; set; }
+    public decimal UnitCost { get; set; }
+    public string Location { get; set; } = string.Empty;
+
+    /// <summary>Why the batch record is being corrected; kept in the audit trail.</summary>
+    public string Reason { get; set; } = string.Empty;
+}
+
 public sealed class CreateBatchRequest
 {
     public string? QuantityUnit { get; set; }

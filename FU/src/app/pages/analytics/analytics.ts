@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   ApexAxisChartSeries,
@@ -15,8 +15,13 @@ import {
   ChartComponent
 } from 'ng-apexcharts';
 import { StatCardComponent } from '../../shared/components/stat-card/stat-card';
-import { InventoryStore, formatMoney, formatPrice } from '../../core/inventory';
-import { ReportsStore, type SalesLine } from '../../core/reports';
+import { formatMoney, formatPrice } from '../../core/inventory';
+import {
+  MedicineMarginRow,
+  MoneyTotals,
+  ReportsStore,
+  rangeEndingDaysAgo
+} from '../../core/reports';
 
 type StatTone = 'up' | 'warning' | 'danger' | 'muted';
 
@@ -44,7 +49,6 @@ interface TopMedicine {
   growthTone: 'up' | 'down' | 'muted';
 }
 
-const MS_DAY = 86_400_000;
 const CATEGORY_COLORS = ['#f5a30a', '#ea8c00', '#fbbf24', '#fb923c', '#fdba74', '#d98a1e'];
 
 @Component({
@@ -56,11 +60,16 @@ const CATEGORY_COLORS = ['#f5a30a', '#ea8c00', '#fbbf24', '#fb923c', '#fdba74', 
 })
 export class AnalyticsComponent {
   private readonly reports = inject(ReportsStore);
-  private readonly inventory = inject(InventoryStore);
+
+  private readonly current = rangeEndingDaysAgo(30);
+  private readonly prior = rangeEndingDaysAgo(30, 30);
+  private readonly priorTotals = signal<MoneyTotals | null>(null);
+  private readonly currentMedicines = signal<MedicineMarginRow[]>([]);
+  private readonly priorMedicines = signal<MedicineMarginRow[]>([]);
 
   readonly stats = computed<AnalyticsStat[]>(() => {
-    const current = this.reports.totals(this.reports.salesWithin(30));
-    const prior = this.reports.totals(this.salesBetween(30, 60));
+    const current = this.reports.sales()?.totals ?? EMPTY_TOTALS;
+    const prior = this.priorTotals() ?? EMPTY_TOTALS;
     const revenueDelta = prior.revenue > 0
       ? ((current.revenue - prior.revenue) / prior.revenue) * 100
       : null;
@@ -91,7 +100,7 @@ export class AnalyticsComponent {
   });
 
   readonly categoryRows = computed<CategorySlice[]>(() => {
-    const rows = this.reports.marginByCategory(30);
+    const rows = this.reports.margins()?.categories ?? [];
     const total = rows.reduce((grand, row) => grand + row.revenue, 0);
 
     return rows.slice(0, 6).map((row, index) => ({
@@ -109,20 +118,20 @@ export class AnalyticsComponent {
   readonly donutColors = computed(() => this.categoryRows().map((row) => row.color));
 
   readonly topMedicines = computed<TopMedicine[]>(() => {
-    const current = this.medicineTotals(this.reports.salesWithin(30));
-    const prior = this.medicineTotals(this.salesBetween(30, 60));
+    const prior = new Map(this.priorMedicines().map((row) => [row.medicine.id, row.units]));
 
-    return [...current.entries()]
-      .map(([id, totals]) => {
-        const medicine = this.inventory.medicineById(id);
-        const previousUnits = prior.get(id)?.units ?? 0;
+    return this.currentMedicines()
+      .map((totals) => {
+        const medicine = totals.medicine;
+        const id = medicine.id;
+        const previousUnits = prior.get(id) ?? 0;
         const growth = previousUnits > 0
           ? ((totals.units - previousUnits) / previousUnits) * 100
           : null;
         return {
           id,
-          name: medicine ? `${medicine.brand} ${medicine.strength}` : 'Unknown medicine',
-          detail: medicine?.generic ?? '',
+          name: medicine.brand ? `${medicine.brand} ${medicine.strength}` : 'Unknown medicine',
+          detail: medicine.generic,
           units: totals.units,
           revenueValue: totals.revenue,
           growth: growth === null
@@ -144,7 +153,22 @@ export class AnalyticsComponent {
       }));
   });
 
-  series: ApexAxisChartSeries = [{ name: 'Revenue', data: [] }];
+  private readonly lastSevenDays = computed(() => {
+    const daily = this.reports.sales()?.daily ?? [];
+    const days = daily.slice(-7);
+    return {
+      categories: days.map((day) =>
+        new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit' }).format(
+          localDate(day.date)
+        )
+      ),
+      data: days.map((day) => Math.round(day.revenue * 100) / 100)
+    };
+  });
+
+  readonly series = computed<ApexAxisChartSeries>(() => [
+    { name: 'Revenue', data: this.lastSevenDays().data }
+  ]);
 
   chart: ApexChart = {
     type: 'bar',
@@ -170,23 +194,23 @@ export class AnalyticsComponent {
     xaxis: { lines: { show: false } }
   };
 
-  xaxis: ApexXAxis = {
-    categories: [],
+  readonly xaxis = computed<ApexXAxis>(() => ({
+    categories: this.lastSevenDays().categories,
     labels: { style: { colors: '#3f3f3f', fontSize: '13px' } },
     axisBorder: { show: false },
     axisTicks: { show: false }
-  };
+  }));
 
-  yaxis: ApexYAxis = {
+  readonly yaxis = computed<ApexYAxis>(() => ({
     min: 0,
-    max: 1000,
+    max: niceAxisMax(this.lastSevenDays().data),
     tickAmount: 4,
     labels: {
       style: { colors: '#3f3f3f', fontSize: '12px' },
       formatter: (value) =>
         value >= 1000 ? `${Math.round(value / 1000)}k` : `${Math.round(value)}`
     }
-  };
+  }));
 
   tooltip: ApexTooltip = {
     theme: 'light',
@@ -213,56 +237,13 @@ export class AnalyticsComponent {
   donutFill: ApexFill = { type: 'solid' };
 
   constructor() {
-    void this.reports.load();
-    const daily = this.lastSevenDays();
-    this.series = [{ name: 'Revenue', data: daily.data }];
-    this.xaxis = { ...this.xaxis, categories: daily.categories };
-    this.yaxis = { ...this.yaxis, max: niceAxisMax(daily.data) };
-  }
-
-  private lastSevenDays(): { categories: string[]; data: number[] } {
-    const today = startOfToday();
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const start = today - (6 - index) * MS_DAY;
-      let total = 0;
-      for (const line of this.reports.salesLedger()) {
-        const at = Date.parse(line.at);
-        if (at >= start && at < start + MS_DAY) total += (line.lineTotal ?? line.qty * line.unitPrice);
-      }
-      return {
-        label: new Intl.DateTimeFormat('en-GB', {
-          weekday: 'short',
-          day: '2-digit'
-        }).format(new Date(start)),
-        value: Math.round(total * 100) / 100
-      };
-    });
-
-    return {
-      categories: days.map((day) => day.label),
-      data: days.map((day) => day.value)
-    };
-  }
-
-  private salesBetween(startDaysAgo: number, endDaysAgo: number) {
-    const now = Date.now();
-    const from = now - startDaysAgo * MS_DAY;
-    const to = now - endDaysAgo * MS_DAY;
-    return this.reports.salesLedger().filter((line) => {
-      const at = Date.parse(line.at);
-      return at >= from && at < to;
-    });
-  }
-
-  private medicineTotals(lines: SalesLine[]) {
-    const totals = new Map<string, { units: number; revenue: number }>();
-    for (const line of lines) {
-      const bucket = totals.get(line.medicineId) ?? { units: 0, revenue: 0 };
-      bucket.units += line.qty;
-      bucket.revenue += (line.lineTotal ?? line.qty * line.unitPrice);
-      totals.set(line.medicineId, bucket);
-    }
-    return totals;
+    void this.reports.loadSales(this.current);
+    void this.reports.loadMargins(this.current);
+    void this.reports.fetchSales(this.prior).then((summary) =>
+      this.priorTotals.set(summary?.totals ?? null)
+    );
+    void this.reports.medicineMargins(this.current).then((rows) => this.currentMedicines.set(rows));
+    void this.reports.medicineMargins(this.prior).then((rows) => this.priorMedicines.set(rows));
   }
 
   private changeLabel(delta: number | null): string {
@@ -271,9 +252,11 @@ export class AnalyticsComponent {
   }
 }
 
-function startOfToday(): number {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+const EMPTY_TOTALS: MoneyTotals = { revenue: 0, cost: 0, margin: 0, marginPct: 0, units: 0 };
+
+function localDate(iso: string): Date {
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(year, month - 1, day);
 }
 
 function niceAxisMax(data: number[]): number {

@@ -49,6 +49,12 @@ public interface IDispensingService
 
     Task<PrescriptionDto> CancelPrescriptionAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<PrescriptionDto> UpdatePrescriptionAsync(Guid id, CreatePrescriptionRequest request, CancellationToken cancellationToken);
+
+    Task<DoctorDto> ArchiveDoctorAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<PatientDto> ArchivePatientAsync(Guid id, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<InteractionWarningDto>> InteractionsAsync(
         Guid prescriptionId,
         CancellationToken cancellationToken);

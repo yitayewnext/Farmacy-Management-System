@@ -36,6 +36,7 @@ public sealed class ProcurementService(
         PageRequest page,
         string? search,
         string? status,
+        bool archived,
         CancellationToken cancellationToken)
     {
         var (suppliers, total) = await supplierStore.SearchAsync(
@@ -44,7 +45,8 @@ public sealed class ProcurementService(
             (page.NormalizedPage - 1) * page.NormalizedPageSize,
             page.NormalizedPageSize,
             includeCatalog: true,
-            cancellationToken);
+            archived: archived,
+            cancellationToken: cancellationToken);
 
         return PagedResult<SupplierDto>.From(
             suppliers.Select(MapSupplier).ToList(),
@@ -58,6 +60,7 @@ public sealed class ProcurementService(
         var supplier = await supplierStore.FindAsync(
                 id,
                 includeCatalog: true,
+                includeArchived: true,
                 cancellationToken: cancellationToken)
             ?? throw new AppNotFoundException("The supplier was not found.");
 
@@ -140,15 +143,155 @@ public sealed class ProcurementService(
         return await GetSupplierAsync(id, cancellationToken);
     }
 
+    public async Task<SupplierDto> ArchiveSupplierAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var supplier = await supplierStore.FindAsync(id, includeArchived: true, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The supplier was not found.");
+        if (supplier.IsArchived)
+        {
+            throw new ConflictAppException("This supplier is already archived.");
+        }
+
+        if (await purchaseOrderStore.AnyOpenForSupplierAsync(id, cancellationToken))
+        {
+            throw new BusinessRuleAppException("Receive or cancel this supplier's open purchase orders before archiving it.");
+        }
+
+        supplier.IsArchived = true;
+        audit.Write("Supplier archived", "Supplier", supplier.Id.ToString(),
+            $"{supplier.Name} ({supplier.Code}) was archived.",
+            AuditCategories.Finance, AuditSeverities.Warning);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetSupplierAsync(id, cancellationToken);
+    }
+
+    public async Task<SupplierDto> RestoreSupplierAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var supplier = await supplierStore.FindAsync(id, includeArchived: true, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The supplier was not found.");
+        if (!supplier.IsArchived)
+        {
+            throw new ConflictAppException("This supplier is not archived.");
+        }
+
+        supplier.IsArchived = false;
+        audit.Write("Supplier restored", "Supplier", supplier.Id.ToString(),
+            $"{supplier.Name} ({supplier.Code}) was restored.",
+            AuditCategories.Finance, AuditSeverities.Info);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetSupplierAsync(id, cancellationToken);
+    }
+
+    public async Task<PurchaseOrderDto> UpdatePurchaseOrderAsync(
+        Guid id,
+        CreatePurchaseOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        var order = await purchaseOrderStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The purchase order was not found.");
+        EnsureOrderVisible(order);
+        order.EnsureEditable();
+
+        var lines = NormalizeOrderLines(request.Lines);
+        if (request.ExpectedAt < clock.Today)
+        {
+            throw new ValidationAppException("expectedAt", "The expected date cannot be in the past.");
+        }
+
+        var supplier = await supplierStore.FindAsync(request.SupplierId, cancellationToken: cancellationToken)
+            ?? throw new ValidationAppException("supplierId", "Choose an existing supplier.");
+        if (string.Equals(supplier.Status, SupplierStatuses.OnHold, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessRuleAppException("This supplier is on hold and cannot receive new orders.");
+        }
+
+        await EnsureMedicinesAsync(lines.Select(x => x.MedicineId), cancellationToken);
+
+        var branchId = ServiceHelpers.ResolveBranch(currentUser, request.BranchId ?? order.BranchId);
+        await ServiceHelpers.LoadBranchAsync(branchStore, branchId, cancellationToken);
+
+        order.SupplierId = supplier.Id;
+        order.BranchId = branchId;
+        order.ExpectedAt = request.ExpectedAt;
+        order.Note = request.Note?.Trim() ?? string.Empty;
+
+        var wanted = lines.ToDictionary(x => x.MedicineId);
+        foreach (var existing in order.Lines.Where(x => !wanted.ContainsKey(x.MedicineId)).ToList())
+        {
+            order.Lines.Remove(existing);
+        }
+
+        foreach (var line in lines)
+        {
+            var existing = order.Lines.FirstOrDefault(x => x.MedicineId == line.MedicineId);
+            if (existing is null)
+            {
+                order.Lines.Add(new PurchaseOrderLine
+                {
+                    MedicineId = line.MedicineId,
+                    OrderedQty = line.OrderedQty,
+                    UnitCost = line.UnitCost
+                });
+            }
+            else
+            {
+                existing.OrderedQty = line.OrderedQty;
+                existing.UnitCost = line.UnitCost;
+            }
+        }
+
+        audit.Write("Purchase order updated", "PurchaseOrder", order.Id.ToString(),
+            $"{order.Number} draft updated: {lines.Count} line(s), {lines.Sum(x => x.OrderedQty)} unit(s).",
+            AuditCategories.Finance, AuditSeverities.Info, order.Number);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetPurchaseOrderAsync(order.Id, cancellationToken);
+    }
+
+    public async Task<PurchaseReturnDto> CancelPurchaseReturnAsync(
+        Guid id,
+        CancelPurchaseReturnRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new ValidationAppException("reason", "Enter why the return is being cancelled.");
+        }
+
+        var purchaseReturn = await purchaseReturnStore.FindAsync(id, tracking: true, cancellationToken)
+            ?? throw new AppNotFoundException("The purchase return was not found.");
+
+        var batch = await batchStore.FindByIdAsync(purchaseReturn.BatchId, tracking: true, cancellationToken)
+            ?? throw new AppNotFoundException("The returned batch was not found.");
+        if (!currentUser.IsInRole(SystemRoles.SuperAdmin) && currentUser.BranchId != batch.BranchId)
+        {
+            throw new ForbiddenAppException("You can only cancel returns raised from your assigned branch.");
+        }
+
+        purchaseReturn.Cancel(request.Reason);
+        batch.QuantityOnHand += purchaseReturn.Quantity;
+
+        audit.Write("Purchase return cancelled", "PurchaseReturn", purchaseReturn.Id.ToString(),
+            $"{purchaseReturn.Number} cancelled; {purchaseReturn.Quantity} unit(s) put back on {batch.BatchNo}. Reason: {request.Reason.Trim()}",
+            AuditCategories.WriteOff, AuditSeverities.Warning, purchaseReturn.Number);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapReturn(purchaseReturn);
+    }
+
     public async Task<PagedResult<PurchaseOrderDto>> ListPurchaseOrdersAsync(
         PageRequest page,
         string? status,
         Guid? supplierId,
+        Guid? branchId,
         CancellationToken cancellationToken)
     {
         var (orders, total) = await purchaseOrderStore.ListAsync(
             status,
             supplierId,
+            ServiceHelpers.BranchFilter(currentUser, branchId),
             (page.NormalizedPage - 1) * page.NormalizedPageSize,
             page.NormalizedPageSize,
             cancellationToken);
@@ -165,6 +308,7 @@ public sealed class ProcurementService(
     {
         var order = await purchaseOrderStore.FindAsync(id, cancellationToken: cancellationToken)
             ?? throw new AppNotFoundException("The purchase order was not found.");
+        EnsureOrderVisible(order);
 
         var creators = await UserNamesAsync([order.CreatedByUserId], cancellationToken);
         return MapOrder(order, creators);
@@ -191,10 +335,14 @@ public sealed class ProcurementService(
 
         await EnsureMedicinesAsync(lines.Select(x => x.MedicineId), cancellationToken);
 
+        var branchId = ServiceHelpers.ResolveBranch(currentUser, request.BranchId);
+        await ServiceHelpers.LoadBranchAsync(branchStore, branchId, cancellationToken);
+
         var order = new PurchaseOrder
         {
             Number = await numbers.NextAsync(DocumentDefaults.PurchaseOrder, cancellationToken),
             SupplierId = supplier.Id,
+            BranchId = branchId,
             Status = PurchaseOrderStatuses.Draft,
             ExpectedAt = request.ExpectedAt,
             Note = request.Note?.Trim() ?? string.Empty
@@ -212,6 +360,14 @@ public sealed class ProcurementService(
 
         purchaseOrderStore.Add(order);
 
+        var orderValue = MoneyMath.Round(lines.Sum(x => x.OrderedQty * x.UnitCost));
+        if (supplier.CreditLimit > 0 && orderValue > supplier.CreditAvailable)
+        {
+            audit.Write("Supplier credit limit exceeded", "PurchaseOrder", order.Id.ToString(),
+                $"{order.Number} for {orderValue} exceeds the {supplier.CreditAvailable} credit available with {supplier.Name}.",
+                AuditCategories.Finance, AuditSeverities.Warning, order.Number);
+        }
+
         audit.Write("Purchase order created", "PurchaseOrder", order.Id.ToString(),
             $"{order.Number} raised with {supplier.Name} for {lines.Sum(x => x.OrderedQty)} unit(s).",
             AuditCategories.Finance, AuditSeverities.Info);
@@ -225,6 +381,7 @@ public sealed class ProcurementService(
         var order = await purchaseOrderStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
             ?? throw new AppNotFoundException("The purchase order was not found.");
 
+        EnsureOrderVisible(order);
         order.Send();
 
         audit.Write("Purchase order sent", "PurchaseOrder", order.Id.ToString(),
@@ -243,6 +400,7 @@ public sealed class ProcurementService(
         var order = await purchaseOrderStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
             ?? throw new AppNotFoundException("The purchase order was not found.");
 
+        EnsureOrderVisible(order);
         order.Cancel(clock.UtcNow, request.Reason);
 
         audit.Write("Purchase order cancelled", "PurchaseOrder", order.Id.ToString(),
@@ -326,6 +484,11 @@ public sealed class ProcurementService(
                     cancellationToken: cancellationToken)
                 ?? throw new ValidationAppException("purchaseOrderId", "The purchase order was not found.");
 
+            if (order.BranchId != branchId)
+            {
+                throw new BusinessRuleAppException("This purchase order is for another branch.");
+            }
+
             if (order.Status is not (PurchaseOrderStatuses.Sent or PurchaseOrderStatuses.Partial))
             {
                 throw new BusinessRuleAppException(
@@ -346,7 +509,7 @@ public sealed class ProcurementService(
             supplierId = supplierIdValue;
         }
 
-        var supplier = await supplierStore.FindAsync(supplierId, cancellationToken: cancellationToken)
+        var supplier = await supplierStore.FindAsync(supplierId, tracking: true, cancellationToken: cancellationToken)
             ?? throw new ValidationAppException("supplierId", "Choose an existing supplier.");
 
         await EnsureMedicinesAsync(request.Lines.Select(x => x.MedicineId), cancellationToken);
@@ -440,7 +603,10 @@ public sealed class ProcurementService(
         if (order is not null)
         {
             order.MarkReceiptStatus();
+            supplier.RecordOrderDelivery(clock.Today <= order.ExpectedAt);
         }
+
+        supplier.RecordPurchase(MoneyMath.Round(receipt.Lines.Sum(x => x.Quantity * x.UnitCost)));
 
         var totalUnits = request.Lines.Sum(x => x.Quantity);
         audit.Write("Goods received", "GoodsReceipt", receipt.Id.ToString(),
@@ -558,6 +724,13 @@ public sealed class ProcurementService(
             ?? throw new AppNotFoundException("The purchase return was not found.");
 
         purchaseReturn.Credit(request.CreditNote);
+
+        var supplier = await supplierStore.FindAsync(
+            purchaseReturn.SupplierId,
+            includeArchived: true,
+            tracking: true,
+            cancellationToken: cancellationToken);
+        supplier?.RecordSettlement(MoneyMath.Round(purchaseReturn.Quantity * purchaseReturn.UnitValue));
 
         audit.Write("Purchase return credited", "PurchaseReturn", purchaseReturn.Id.ToString(),
             $"{purchaseReturn.Number} credited against {purchaseReturn.CreditNote}.",
@@ -741,6 +914,7 @@ public sealed class ProcurementService(
         LeadTimeDays = supplier.LeadTimeDays,
         OnTimeRate = supplier.OnTimeRate,
         Notes = supplier.Notes,
+        IsArchived = supplier.IsArchived,
         CatalogCount = supplier.Catalog.Count,
         Catalog = supplier.Catalog
             .Select(entry => new SupplierCatalogItemDto
@@ -752,6 +926,28 @@ public sealed class ProcurementService(
             .ToList()
     };
 
+    private void EnsureOrderVisible(PurchaseOrder order)
+    {
+        if (!currentUser.IsInRole(SystemRoles.SuperAdmin) && currentUser.BranchId != order.BranchId)
+        {
+            throw new ForbiddenAppException("This purchase order belongs to another branch.");
+        }
+    }
+
+    private static string? CreditWarningFor(PurchaseOrder order)
+    {
+        if (order.Supplier is not { CreditLimit: > 0 } supplier ||
+            order.Status is not (PurchaseOrderStatuses.Draft or PurchaseOrderStatuses.Sent or PurchaseOrderStatuses.Partial))
+        {
+            return null;
+        }
+
+        var open = MoneyMath.Round(order.Lines.Sum(line => Math.Max(line.OrderedQty - line.ReceivedQty, 0) * line.UnitCost));
+        return open > supplier.CreditAvailable
+            ? $"Open value {open} exceeds the {supplier.CreditAvailable} credit available with {supplier.Name}."
+            : null;
+    }
+
     private static PurchaseOrderDto MapOrder(
         PurchaseOrder order,
         IReadOnlyDictionary<Guid, string> creators) => new()
@@ -760,6 +956,8 @@ public sealed class ProcurementService(
         Number = order.Number,
         SupplierId = order.SupplierId,
         SupplierName = order.Supplier?.Name ?? string.Empty,
+        BranchId = order.BranchId,
+        CreditWarning = CreditWarningFor(order),
         Status = order.Status,
         CreatedAt = order.CreatedAt,
         ExpectedAt = order.ExpectedAt,

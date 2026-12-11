@@ -16,8 +16,9 @@ public sealed class ProcurementController(IProcurementService procurement) : Api
         [FromQuery] PageRequest page,
         [FromQuery] string? search,
         [FromQuery] string? status,
+        [FromQuery] bool archived,
         CancellationToken cancellationToken) =>
-        Envelope(await procurement.ListSuppliersAsync(page, search, status, cancellationToken));
+        Envelope(await procurement.ListSuppliersAsync(page, search, status, archived, cancellationToken));
 
     [HttpGet("suppliers/{id:guid}")]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> GetSupplier(
@@ -48,13 +49,24 @@ public sealed class ProcurementController(IProcurementService procurement) : Api
         CancellationToken cancellationToken) =>
         Envelope(await procurement.SetSupplierStatusAsync(id, request, cancellationToken), "Supplier status updated.");
 
+    [HttpPost("suppliers/{id:guid}/archive")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.RaiseSupplierOrders)]
+    public async Task<ActionResult<ApiResponse<SupplierDto>>> ArchiveSupplier(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await procurement.ArchiveSupplierAsync(id, cancellationToken), "Supplier archived.");
+
+    [HttpPost("suppliers/{id:guid}/restore")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.RaiseSupplierOrders)]
+    public async Task<ActionResult<ApiResponse<SupplierDto>>> RestoreSupplier(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await procurement.RestoreSupplierAsync(id, cancellationToken), "Supplier restored.");
+
     [HttpGet("orders")]
     public async Task<ActionResult<ApiResponse<PagedResult<PurchaseOrderDto>>>> ListOrders(
         [FromQuery] PageRequest page,
         [FromQuery] string? status,
         [FromQuery] Guid? supplierId,
+        [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await procurement.ListPurchaseOrdersAsync(page, status, supplierId, cancellationToken));
+        Envelope(await procurement.ListPurchaseOrdersAsync(page, status, supplierId, branchId, cancellationToken));
 
     [HttpGet("orders/{id:guid}")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> GetOrder(
@@ -68,6 +80,14 @@ public sealed class ProcurementController(IProcurementService procurement) : Api
         [FromBody] CreatePurchaseOrderRequest request,
         CancellationToken cancellationToken) =>
         Envelope(await procurement.CreatePurchaseOrderAsync(request, cancellationToken), "Purchase order created.");
+
+    [HttpPut("orders/{id:guid}")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.RaiseSupplierOrders)]
+    public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> UpdateOrder(
+        Guid id,
+        [FromBody] CreatePurchaseOrderRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await procurement.UpdatePurchaseOrderAsync(id, request, cancellationToken), "Purchase order updated.");
 
     [HttpPost("orders/{id:guid}/send")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.RaiseSupplierOrders)]
@@ -127,6 +147,14 @@ public sealed class ProcurementController(IProcurementService procurement) : Api
         [FromBody] CreditPurchaseReturnRequest request,
         CancellationToken cancellationToken) =>
         Envelope(await procurement.CreditPurchaseReturnAsync(id, request, cancellationToken), "Return credited.");
+
+    [HttpPost("returns/{id:guid}/cancel")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ReceiveGrn)]
+    public async Task<ActionResult<ApiResponse<PurchaseReturnDto>>> CancelReturn(
+        Guid id,
+        [FromBody] CancelPurchaseReturnRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await procurement.CancelPurchaseReturnAsync(id, request, cancellationToken), "Return cancelled.");
 
     [HttpGet("kpis")]
     public async Task<ActionResult<ApiResponse<ProcurementKpiDto>>> Kpis(

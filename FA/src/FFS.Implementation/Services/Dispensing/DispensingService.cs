@@ -4,6 +4,7 @@ using FFS.Implementation.Interfaces.Billing;
 using FFS.Infrastructure.Models.Billing;
 using FFS.Implementation.Interfaces.Core;
 using FFS.Implementation.Interfaces.Dispensing;
+using FFS.Implementation.Interfaces.Platform;
 using FFS.Implementation.Interfaces.Inventory;
 using FFS.Infrastructure.Models.Dispensing;
 using FFS.Infrastructure.Models.Inventory;
@@ -39,6 +40,7 @@ public sealed class DispensingService(
     IDocumentNumberGenerator numbers,
     IAuditWriter audit,
     IClock clock,
+    IStoredFileRepository fileStore,
     IUnitOfWork unitOfWork) : IDispensingService
 {
     public async Task<PagedResult<DoctorDto>> ListDoctorsAsync(
@@ -204,43 +206,10 @@ public sealed class DispensingService(
         CreatePrescriptionRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.Lines.Count == 0)
-        {
-            throw new ValidationAppException("lines", "Add at least one medicine to the prescription.");
-        }
-
-        if (request.Lines.Any(line => line.Quantity <= 0))
-        {
-            throw new ValidationAppException("lines", "Every quantity must be greater than zero.");
-        }
-
-        if (request.Lines.Select(line => line.MedicineId).Distinct().Count() != request.Lines.Count)
-        {
-            throw new ValidationAppException("lines", "Each medicine can only appear once.");
-        }
-
-        if (request.IssuedAt > clock.Today)
-        {
-            throw new ValidationAppException("issuedAt", "The issue date cannot be in the future.");
-        }
-
         var branchId = ServiceHelpers.ResolveBranch(currentUser, null);
         await ServiceHelpers.LoadBranchAsync(branchStore, branchId, cancellationToken);
 
-        var patient = await patientStore.FindAsync(request.PatientId, cancellationToken: cancellationToken)
-            ?? throw new ValidationAppException("patientId", "Choose a registered patient.");
-
-        var doctor = await doctorStore.FindAsync(request.DoctorId, cancellationToken: cancellationToken)
-            ?? throw new ValidationAppException("doctorId", "Choose a registered doctor.");
-
-        var medicineIds = request.Lines.Select(line => line.MedicineId).Distinct().ToList();
-        var medicineCount = (await medicineStore.ListByIdsAsync(
-            medicineIds,
-            cancellationToken: cancellationToken)).Count;
-        if (medicineCount != medicineIds.Count)
-        {
-            throw new ValidationAppException("lines", "One or more medicines no longer exist.");
-        }
+        var (patient, doctor) = await ValidatePrescriptionAsync(request, cancellationToken);
 
         var prescription = new Prescription
         {
@@ -273,6 +242,142 @@ public sealed class DispensingService(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetPrescriptionAsync(prescription.Id, cancellationToken);
+    }
+
+    public async Task<DoctorDto> ArchiveDoctorAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var doctor = await doctorStore.FindAsync(id, tracking: true, cancellationToken)
+            ?? throw new AppNotFoundException("The doctor was not found.");
+
+        doctor.IsArchived = true;
+        audit.Write("Doctor archived", "Doctor", doctor.Id.ToString(),
+            $"{doctor.Name} was archived; existing prescriptions keep the reference.",
+            AuditCategories.Clinical, AuditSeverities.Warning);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapDoctor(doctor);
+    }
+
+    public async Task<PatientDto> ArchivePatientAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var patient = await patientStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The patient was not found.");
+
+        patient.IsArchived = true;
+        audit.Write("Patient archived", "Patient", patient.Id.ToString(),
+            $"{patient.Name} ({patient.Code}) was archived.",
+            AuditCategories.Clinical, AuditSeverities.Warning);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapPatient(patient);
+    }
+
+    public async Task<PrescriptionDto> UpdatePrescriptionAsync(
+        Guid id,
+        CreatePrescriptionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var prescription = await prescriptionStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The prescription was not found.");
+
+        if (!string.Equals(prescription.Status, PrescriptionStatuses.Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessRuleAppException("Only a pending prescription can be edited.");
+        }
+
+        if (!currentUser.IsInRole(SystemRoles.SuperAdmin) && currentUser.BranchId != prescription.BranchId)
+        {
+            throw new ForbiddenAppException("You can only edit prescriptions recorded at your branch.");
+        }
+
+        var (patient, doctor) = await ValidatePrescriptionAsync(request, cancellationToken);
+
+        prescription.PatientId = patient.Id;
+        prescription.DoctorId = doctor.Id;
+        prescription.IssuedAt = request.IssuedAt;
+        prescription.UploadedFile = request.UploadedFile?.Trim();
+        prescription.AttachmentId = request.AttachmentId;
+        prescription.Note = request.Note?.Trim() ?? string.Empty;
+
+        var wanted = request.Lines.ToDictionary(line => line.MedicineId);
+        foreach (var stale in prescription.Lines.Where(line => !wanted.ContainsKey(line.MedicineId)).ToList())
+        {
+            prescription.Lines.Remove(stale);
+        }
+
+        foreach (var line in request.Lines)
+        {
+            var existing = prescription.Lines.FirstOrDefault(x => x.MedicineId == line.MedicineId);
+            if (existing is null)
+            {
+                prescription.Lines.Add(new PrescriptionLine
+                {
+                    MedicineId = line.MedicineId,
+                    Quantity = line.Quantity,
+                    Instruction = line.Instruction?.Trim() ?? string.Empty
+                });
+            }
+            else
+            {
+                existing.Quantity = line.Quantity;
+                existing.Instruction = line.Instruction?.Trim() ?? string.Empty;
+            }
+        }
+
+        audit.Write("Prescription updated", "Prescription", prescription.Id.ToString(),
+            $"{prescription.Number} edited before verification ({request.Lines.Count} line(s)).",
+            AuditCategories.Clinical, AuditSeverities.Info, prescription.Number);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetPrescriptionAsync(id, cancellationToken);
+    }
+
+    private async Task<(Patient Patient, Doctor Doctor)> ValidatePrescriptionAsync(
+        CreatePrescriptionRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Lines.Count == 0)
+        {
+            throw new ValidationAppException("lines", "Add at least one medicine to the prescription.");
+        }
+
+        if (request.Lines.Any(line => line.Quantity <= 0))
+        {
+            throw new ValidationAppException("lines", "Every quantity must be greater than zero.");
+        }
+
+        if (request.Lines.Select(line => line.MedicineId).Distinct().Count() != request.Lines.Count)
+        {
+            throw new ValidationAppException("lines", "Each medicine can only appear once.");
+        }
+
+        if (request.IssuedAt > clock.Today)
+        {
+            throw new ValidationAppException("issuedAt", "The issue date cannot be in the future.");
+        }
+
+        if (request.AttachmentId is { } attachmentId &&
+            await fileStore.FindAsync(attachmentId, cancellationToken: cancellationToken) is null)
+        {
+            throw new ValidationAppException("attachmentId", "The attached file was not found. Upload it again.");
+        }
+
+        var patient = await patientStore.FindAsync(request.PatientId, cancellationToken: cancellationToken)
+            ?? throw new ValidationAppException("patientId", "Choose a registered patient.");
+
+        var doctor = await doctorStore.FindAsync(request.DoctorId, cancellationToken: cancellationToken)
+            ?? throw new ValidationAppException("doctorId", "Choose a registered doctor.");
+
+        var medicineIds = request.Lines.Select(line => line.MedicineId).Distinct().ToList();
+        var medicineCount = (await medicineStore.ListByIdsAsync(
+            medicineIds,
+            cancellationToken: cancellationToken)).Count;
+        if (medicineCount != medicineIds.Count)
+        {
+            throw new ValidationAppException("lines", "One or more medicines no longer exist.");
+        }
+
+        return (patient, doctor);
     }
 
     public async Task<PrescriptionDto> VerifyPrescriptionAsync(Guid id, CancellationToken cancellationToken)
@@ -868,6 +973,7 @@ public sealed class DispensingService(
         return new DispensingKpiDto
         {
             PendingPrescriptions = inputs.PendingPrescriptions,
+            PartialPrescriptions = inputs.PartialPrescriptions,
             DispensedToday = inputs.DispensedTotalsToday.Count,
             RevenueToday = MoneyMath.Round(inputs.DispensedTotalsToday.Sum()),
             ControlledToday = inputs.ControlledToday,

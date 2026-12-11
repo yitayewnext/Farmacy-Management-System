@@ -9,8 +9,44 @@ namespace FFS.Implementation.Services.Platform;
 
 public sealed class ReportQuery(FFSDbContext db) : IReportQuery
 {
+    public async Task<IReadOnlyList<MedicineSaleRow>> MedicineSalesAsync(
+        Guid medicineId,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? branchId,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var query = db.InvoiceLines
+            .AsNoTracking()
+            .Where(x => x.MedicineId == medicineId && x.Invoice.VoidedAt == null);
+
+        if (branchId is { } branch)
+        {
+            query = query.Where(x => x.Invoice.BranchId == branch);
+        }
+
+        if (from is { } start)
+        {
+            query = query.Where(x => x.Invoice.IssuedAt >= start);
+        }
+
+        if (to is { } end)
+        {
+            query = query.Where(x => x.Invoice.IssuedAt <= end);
+        }
+
+        return await query
+            .OrderByDescending(x => x.Invoice.IssuedAt)
+            .ThenByDescending(x => x.Invoice.Number)
+            .Take(take)
+            .Select(x => new MedicineSaleRow(x.Invoice.IssuedAt, x.Invoice.Number, x.Quantity, x.UnitPrice, x.LineTotal))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<SalesLineRow>> SalesLinesAsync(
         DateOnly? from,
+        DateOnly? to,
         Guid? branchId,
         CancellationToken cancellationToken = default)
     {
@@ -26,6 +62,11 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
         if (from is { } start)
         {
             query = query.Where(x => x.Invoice.IssuedAt >= start);
+        }
+
+        if (to is { } end)
+        {
+            query = query.Where(x => x.Invoice.IssuedAt <= end);
         }
 
         return await query
@@ -49,11 +90,11 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Medicine>> MedicinesByCategoryAsync(
-        string category,
+        string? category,
         CancellationToken cancellationToken = default) =>
         await db.Medicines
             .AsNoTracking()
-            .Where(x => x.Category == category)
+            .Where(x => category == null || x.Category == category)
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, int>> OnHandAsync(
@@ -75,6 +116,7 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
     public async Task<IReadOnlyList<StockAdjustment>> ExpiredAdjustmentsAsync(
         Guid? branchId,
         DateTimeOffset? from,
+        DateTimeOffset? toExclusive,
         CancellationToken cancellationToken = default)
     {
         var query = db.StockAdjustments
@@ -91,6 +133,11 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
         if (from is { } start)
         {
             query = query.Where(x => x.LoggedAt >= start);
+        }
+
+        if (toExclusive is { } end)
+        {
+            query = query.Where(x => x.LoggedAt < end);
         }
 
         return await query.ToListAsync(cancellationToken);
@@ -122,6 +169,7 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
     public async Task<IReadOnlyList<ControlledEntry>> ControlledEntriesAsync(
         Guid? branchId,
         DateTimeOffset? from,
+        DateTimeOffset? toExclusive,
         CancellationToken cancellationToken = default)
     {
         var query = db.ControlledRegister
@@ -139,6 +187,11 @@ public sealed class ReportQuery(FFSDbContext db) : IReportQuery
         if (from is { } start)
         {
             query = query.Where(x => x.LoggedAt >= start);
+        }
+
+        if (toExclusive is { } end)
+        {
+            query = query.Where(x => x.LoggedAt < end);
         }
 
         return await query

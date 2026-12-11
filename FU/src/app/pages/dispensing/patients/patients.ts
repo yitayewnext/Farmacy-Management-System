@@ -47,6 +47,7 @@ export class DispensingPatientsComponent {
   readonly query = signal('');
   readonly selected = signal<Patient | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly confirmArchiveId = signal<string | null>(null);
 
   readonly formatDate = formatDate;
   readonly formatStamp = formatStamp;
@@ -129,7 +130,19 @@ export class DispensingPatientsComponent {
     this.selected.set(patient);
   }
 
+  async archive(patient: Patient): Promise<void> {
+    if (this.confirmArchiveId() !== patient.id) {
+      this.confirmArchiveId.set(patient.id);
+      return;
+    }
+    this.confirmArchiveId.set(null);
+    if (!(await this.store.archivePatient(patient.id))) return;
+    this.close();
+    this.notice.set(`${patient.name} (${patient.code}) archived. Their history stays on file.`);
+  }
+
   close(): void {
+    this.confirmArchiveId.set(null);
     this.selected.set(null);
   }
 

@@ -74,11 +74,13 @@ public interface ISupplierPaymentRepository
 public interface IDayCloseRepository
 {
     Task<(IReadOnlyList<DayClose> Items, int Total)> ListPagedAsync(
+        Guid? branchId,
         int skip,
         int take,
         CancellationToken cancellationToken = default);
 
     Task<DayClose?> FindByDateAsync(
+        Guid branchId,
         DateOnly businessDate,
         bool tracking = false,
         CancellationToken cancellationToken = default);
@@ -107,5 +109,7 @@ public interface IFinanceQuery
 
     Task<DayCloseInputs> DayCloseInputsAsync(
         DateOnly businessDate,
+        Guid branchId,
+        bool includeSupplierPayments,
         CancellationToken cancellationToken = default);
 }

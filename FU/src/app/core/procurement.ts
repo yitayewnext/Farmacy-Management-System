@@ -44,6 +44,7 @@ export interface Supplier {
   onTimeRate: number;
   catalog: string[];
   notes: string;
+  isArchived?: boolean;
 }
 
 export type PoStatus = 'draft' | 'sent' | 'partial' | 'received' | 'cancelled';
@@ -68,6 +69,9 @@ export interface PurchaseOrder {
   note: string;
   cancelledAt?: string | null;
   cancelReason?: string;
+  branchId?: string;
+  /** Server-calculated: the open order value exceeds the supplier's available credit. */
+  creditWarning?: string | null;
 }
 
 export interface ReceivedLine {
@@ -98,7 +102,7 @@ export type ReturnReason =
   | 'Short quantity'
   | 'Recall';
 
-export type ReturnStatus = 'pending' | 'credited';
+export type ReturnStatus = 'pending' | 'credited' | 'cancelled';
 
 export interface PurchaseReturn {
   id: string;
@@ -117,6 +121,8 @@ export interface PurchaseReturn {
 }
 
 export interface SupplierDraft {
+  /** Medicine ids the supplier carries; omitted keeps the current catalog. */
+  catalog?: string[];
   name: string;
   contactPerson: string;
   phone: string;
@@ -180,13 +186,16 @@ interface ProcurementSnapshot {
   orders: PurchaseOrder[];
   receipts: GoodsReceipt[];
   returns: PurchaseReturn[];
+  archivedSuppliers: Supplier[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class ProcurementStore {
   private readonly api = inject(ApiClient);
   private readonly inventory = inject(InventoryStore);
-  private readonly state = workspaceData<ProcurementSnapshot>({ suppliers: [], orders: [], receipts: [], returns: [] });
+  private readonly state = workspaceData<ProcurementSnapshot>({
+    suppliers: [], orders: [], receipts: [], returns: [], archivedSuppliers: []
+  });
 
   readonly loading = this.state.loading;
   readonly busy = this.state.busy;
@@ -195,19 +204,21 @@ export class ProcurementStore {
   readonly orders = computed(() => this.state.data().orders);
   readonly receipts = computed(() => this.state.data().receipts);
   readonly returns = computed(() => this.state.data().returns);
+  readonly archivedSuppliers = computed(() => this.state.data().archivedSuppliers);
 
   load(): Promise<void> {
     const options = { params: { branchId: this.state.user()?.branchId } };
     return this.state.load(() => forkJoin({
       suppliers: this.api.allPages<SupplierDto>('procurement/suppliers'),
-      orders: this.api.allPages<PurchaseOrderDto>('procurement/orders'),
+      orders: this.api.allPages<PurchaseOrderDto>('procurement/orders', options),
       receipts: this.api.allPages<GoodsReceiptDto>('procurement/receipts', options),
       returns: this.api.allPages<PurchaseReturnDto>('procurement/returns', options)
     }).pipe(map(({ suppliers, orders, receipts, returns }) => ({
       suppliers: suppliers.map(mapSupplier),
       orders: orders.map(mapOrder),
       receipts: receipts.map(mapReceipt),
-      returns: returns.map(mapReturn)
+      returns: returns.map(mapReturn),
+      archivedSuppliers: this.state.data().archivedSuppliers
     }))), 'Could not load procurement.');
   }
 
@@ -402,6 +413,41 @@ export class ProcurementStore {
     return result && mapSupplier(result);
   }
 
+  async archiveSupplier(id: string): Promise<Supplier | undefined> {
+    const result = await this.state.save(
+      this.api.post<SupplierDto>(`procurement/suppliers/${id}/archive`), 'Could not archive the supplier.',
+      (item) => this.state.update((state) => ({
+        ...state,
+        suppliers: state.suppliers.filter((supplier) => supplier.id !== id),
+        archivedSuppliers: upsert(state.archivedSuppliers, mapSupplier(item))
+      })));
+    return result && mapSupplier(result);
+  }
+
+  async restoreSupplier(id: string): Promise<Supplier | undefined> {
+    const result = await this.state.save(
+      this.api.post<SupplierDto>(`procurement/suppliers/${id}/restore`), 'Could not restore the supplier.',
+      (item) => this.state.update((state) => ({
+        ...state,
+        suppliers: upsert(state.suppliers, mapSupplier(item)),
+        archivedSuppliers: state.archivedSuppliers.filter((supplier) => supplier.id !== id)
+      })));
+    return result && mapSupplier(result);
+  }
+
+  loadArchivedSuppliers(): Promise<boolean> {
+    return this.state.query(
+      this.api.allPages<SupplierDto>('procurement/suppliers', { params: { archived: true } }),
+      'Could not load archived suppliers.',
+      (items) => this.state.update((state) => ({ ...state, archivedSuppliers: items.map(mapSupplier) })));
+  }
+
+  archiveBlockReason(supplierId: string): string | null {
+    const open = this.orders().filter((order) =>
+      order.supplierId === supplierId && ['draft', 'sent', 'partial'].includes(order.status)).length;
+    return open > 0 ? `Receive or cancel the ${open} open order(s) first.` : null;
+  }
+
   async createFromReorder(items: { medicine: Medicine; suggestedQty: number }[]): Promise<PurchaseOrder[]> {
     const groups = new Map<string, PoLineDraft[]>();
     for (const { medicine, suggestedQty } of items) {
@@ -429,10 +475,22 @@ export class ProcurementStore {
 
   async createPo(draft: PoDraft): Promise<PurchaseOrder | undefined> {
     const request: CreatePurchaseOrderRequest = {
-      supplierId: draft.supplierId, expectedAt: draft.expectedAt, note: draft.note.trim(), lines: draft.lines
+      supplierId: draft.supplierId, branchId: this.state.user()?.branchId ?? null,
+      expectedAt: draft.expectedAt, note: draft.note.trim(), lines: draft.lines
     };
     const result = await this.state.save(this.api.post<PurchaseOrderDto>('procurement/orders', request),
       'Could not create the purchase order.', (item) => this.updateOrderState(item));
+    return result && mapOrder(result);
+  }
+
+  async updatePo(id: string, draft: PoDraft): Promise<PurchaseOrder | undefined> {
+    const existing = this.orders().find((order) => order.id === id);
+    const request: CreatePurchaseOrderRequest = {
+      supplierId: draft.supplierId, branchId: existing?.branchId ?? this.state.user()?.branchId ?? null,
+      expectedAt: draft.expectedAt, note: draft.note.trim(), lines: draft.lines
+    };
+    const result = await this.state.save(this.api.put<PurchaseOrderDto>(`procurement/orders/${id}`, request),
+      'Could not update the purchase order.', (item) => this.updateOrderState(item));
     return result && mapOrder(result);
   }
 
@@ -496,6 +554,16 @@ export class ProcurementStore {
     return result && mapReturn(result);
   }
 
+  async cancelReturn(id: string, reason: string): Promise<PurchaseReturn | undefined> {
+    const result = await this.state.save(
+      this.api.post<PurchaseReturnDto>(`procurement/returns/${id}/cancel`, { reason: reason.trim() }),
+      'Could not cancel the supplier return.', async (item) => {
+        this.state.update((state) => ({ ...state, returns: upsert(state.returns, mapReturn(item)) }));
+        await this.inventory.load();
+      });
+    return result && mapReturn(result);
+  }
+
   private updateSupplierState(item: SupplierDto) {
     this.state.update((state) => ({ ...state, suppliers: upsert(state.suppliers, mapSupplier(item)) }));
   }
@@ -508,7 +576,7 @@ export class ProcurementStore {
 function supplierRequest(draft: SupplierDraft, existing?: Supplier): SupplierRequest {
   return {
     ...draft, licence: existing?.license ?? '', bankAccount: existing?.bankAccount ?? '',
-    status: existing?.status ?? 'active', catalogMedicineIds: existing?.catalog ?? []
+    status: existing?.status ?? 'active', catalogMedicineIds: draft.catalog ?? existing?.catalog ?? []
   };
 }
 

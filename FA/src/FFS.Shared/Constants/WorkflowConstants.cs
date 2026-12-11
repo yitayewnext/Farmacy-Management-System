@@ -237,6 +237,7 @@ public static class PurchaseReturnStatuses
 {
     public const string Pending = "pending";
     public const string Credited = "credited";
+    public const string Cancelled = "cancelled";
 }
 
 public static class NotificationKinds

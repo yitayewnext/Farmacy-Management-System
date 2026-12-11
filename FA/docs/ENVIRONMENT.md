@@ -30,6 +30,8 @@ ASPNETCORE_ENVIRONMENT=Production
 ASPNETCORE_URLS=http://0.0.0.0:8080
 
 ConnectionStrings__Default="Server=…;Database=FFS;User Id=…;Password=…;Encrypt=True;TrustServerCertificate=False"
+# Local development without Docker: keep credentials out of appsettings with user-secrets, e.g.
+#   dotnet user-secrets set "ConnectionStrings:Default" "Server=…;User Id=…;Password=…" --project src/FFS.Api
 Jwt__SigningKey="<random 48+ character secret>"
 Jwt__Issuer="FFS.Api"
 Jwt__Audience="FFS.UI"

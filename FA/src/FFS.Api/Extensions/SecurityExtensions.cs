@@ -85,6 +85,14 @@ public static class SecurityExtensions
             options.AddPolicy(ApiPolicies.SuperAdmin, policy =>
                 policy.RequireRole(SystemRoles.SuperAdmin));
 
+            options.AddPolicy(ApiPolicies.StockReports, policy =>
+                policy.RequireClaim(
+                    AppClaimTypes.Permission,
+                    SystemPermissions.ViewFinancialReports,
+                    SystemPermissions.AuditStockCounts,
+                    SystemPermissions.OverseeControlledDrugs,
+                    SystemPermissions.ExportAuditLogs));
+
             foreach (var permission in SystemPermissions.AllCodes)
             {
                 options.AddPolicy(ApiPolicies.For(permission), policy =>

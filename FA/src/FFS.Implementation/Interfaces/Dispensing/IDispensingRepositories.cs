@@ -4,6 +4,7 @@ namespace FFS.Implementation.Interfaces.Dispensing;
 
 public sealed record DispensingKpiInputs(
     int PendingPrescriptions,
+    int PartialPrescriptions,
     IReadOnlyList<decimal> DispensedTotalsToday,
     int ControlledToday,
     IReadOnlyList<decimal> RefundTotalsToday);

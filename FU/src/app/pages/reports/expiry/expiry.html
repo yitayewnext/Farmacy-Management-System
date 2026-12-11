@@ -158,8 +158,7 @@
                 <td class="inv-mono">{{ row.batch.batchNo }}</td>
                 <td>
                   <div class="inv-med">
-                    <strong>{{ row.medicine?.brand ?? 'Unknown item' }}</strong>
-                    <small>{{ row.medicine?.generic }}</small>
+                    <strong>{{ row.medicineName || 'Unknown item' }}</strong>
                   </div>
                 </td>
                 <td>{{ row.batch.location }}</td>

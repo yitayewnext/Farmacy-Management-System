@@ -328,6 +328,9 @@
           Dispense
         </app-button>
       }
+      @if (rx.status === 'pending' && !rx.verifiedAt && store.canManageClinical()) {
+        <app-button size="md" variant="outline" (click)="openEdit(rx)">Edit prescription</app-button>
+      }
       @if (rx.status === 'pending') {
         <app-button size="md" variant="outline" (click)="cancelPrescription(rx)">
           Cancel prescription
@@ -451,8 +454,8 @@
 <app-drawer
   [open]="newOpen"
   eyebrow="Prescription intake"
-  title="Log prescription"
-  subtitle="Record the scanned script, prescriber and prescribed items."
+  [title]="editingRxId ? 'Edit prescription' : 'Log prescription'"
+  [subtitle]="editingRxId ? 'Correct the script before a pharmacist verifies it.' : 'Record the scanned script, prescriber and prescribed items.'"
   size="lg"
   (closed)="closeLog()"
 >
@@ -487,13 +490,21 @@
         </select>
       </div>
       <div class="inv-field">
-        <app-button variant="outline" type="button" (click)="showPrescriberForm = !showPrescriberForm">Add prescriber</app-button>
+        <app-button variant="outline" type="button" (click)="startAddPrescriber()">Add prescriber</app-button>
+        @if (draft.doctorId && store.canManageClinical()) {
+          <app-button variant="outline" type="button" (click)="startEditPrescriber()">Edit prescriber</app-button>
+          <app-button variant="outline" type="button" [disabled]="store.busy()" (click)="archivePrescriber()">Archive prescriber</app-button>
+        }
       </div>
       @if (showPrescriberForm) {
         <div class="inv-field"><label for="doctor-name">Prescriber name</label><input id="doctor-name" name="doctorName" [(ngModel)]="prescriber.name" /></div>
         <div class="inv-field"><label for="doctor-specialty">Specialty</label><input id="doctor-specialty" name="doctorSpecialty" [(ngModel)]="prescriber.specialty" /></div>
         <div class="inv-field"><label for="doctor-licence">Prescriber licence</label><input id="doctor-licence" name="doctorLicence" [(ngModel)]="prescriber.licence" /></div>
-        <app-button type="button" [disabled]="store.busy() || !prescriber.name.trim() || !prescriber.specialty.trim()" (click)="savePrescriber()">Save prescriber</app-button>
+        <div class="inv-field"><label for="doctor-clinic">Clinic</label><input id="doctor-clinic" name="doctorClinic" [(ngModel)]="prescriber.clinic" /></div>
+        <div class="inv-field"><label for="doctor-phone">Phone</label><input id="doctor-phone" name="doctorPhone" [(ngModel)]="prescriber.phone" /></div>
+        <app-button type="button" [disabled]="store.busy() || !prescriber.name.trim() || !prescriber.specialty.trim()" (click)="savePrescriber()">
+          {{ editingDoctorId ? 'Update prescriber' : 'Save prescriber' }}
+        </app-button>
       }
       <div class="inv-field">
         <label for="rx-issued">Issued date</label>
@@ -535,7 +546,7 @@
 
 
     <div class="inv-drawer-actions">
-      <app-button size="md" type="submit">Log prescription</app-button>
+      <app-button size="md" type="submit" [disabled]="store.busy()">{{ editingRxId ? 'Save changes' : 'Log prescription' }}</app-button>
       <app-button size="md" variant="outline" (click)="closeLog()">Cancel</app-button>
     </div>
   </form>

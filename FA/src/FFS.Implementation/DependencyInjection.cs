@@ -41,7 +41,7 @@ public static class DependencyInjection
         services.AddScoped<ISettingsService, SettingsService>();
 
         services.AddScoped<IInventoryService, InventoryService>();
-        services.AddScoped<StockCountService>();
+        services.AddScoped<IStockCountService, StockCountService>();
         services.AddScoped<IBranchOperationsService, BranchOperationsService>();
         services.AddScoped<IProcurementService, ProcurementService>();
         services.AddScoped<IDispensingService, DispensingService>();
@@ -51,6 +51,8 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IReportExportService, ReportExportService>();
+        services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IFileService, FileService>();
         services.AddScoped<ISearchService, SearchService>();
         services.AddScoped<IBackupService, BackupService>();

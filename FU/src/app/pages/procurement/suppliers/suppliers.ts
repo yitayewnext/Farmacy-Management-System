@@ -1,5 +1,5 @@
 import { focusRecord } from '../../../core/focus-record';
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -12,7 +12,7 @@ import {
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
-import { formatMoney, formatPrice } from '../../../core/inventory';
+import { InventoryStore, formatMoney, formatPrice } from '../../../core/inventory';
 import {
   PAYMENT_TERMS,
   ProcurementStore,
@@ -44,6 +44,16 @@ export class ProcurementSuppliersComponent {
   readonly statusFilter = signal<StatusFilter>('all');
   readonly selected = signal<Supplier | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly showArchived = signal(false);
+  readonly confirmArchiveId = signal<string | null>(null);
+  readonly catalogQuery = signal('');
+  private readonly inventory = inject(InventoryStore);
+  readonly catalogOptions = computed(() => {
+    const query = this.catalogQuery().trim().toLowerCase();
+    return this.inventory.medicines()
+      .filter((medicine) => !query || `${medicine.brand} ${medicine.generic} ${medicine.sku}`.toLowerCase().includes(query))
+      .slice(0, 60);
+  });
 
   readonly terms = PAYMENT_TERMS;
   readonly formatMoney = formatMoney;
@@ -112,6 +122,7 @@ export class ProcurementSuppliersComponent {
   }
 
   close(): void {
+    this.confirmArchiveId.set(null);
     this.selected.set(null);
   }
 
@@ -141,8 +152,10 @@ export class ProcurementSuppliersComponent {
       creditLimit: supplier.creditLimit,
       paymentMethod: supplier.paymentMethod,
       leadTimeDays: supplier.leadTimeDays,
-      notes: supplier.notes
+      notes: supplier.notes,
+      catalog: [...supplier.catalog]
     };
+    this.catalogQuery.set('');
     this.addSubmitted = false;
     this.selected.set(null);
     this.addOpen = true;
@@ -208,6 +221,40 @@ export class ProcurementSuppliersComponent {
     );
   }
 
+  inCatalog(medicineId: string): boolean {
+    return this.draft.catalog?.includes(medicineId) ?? false;
+  }
+
+  toggleCatalog(medicineId: string): void {
+    const current = this.draft.catalog ?? [];
+    this.draft.catalog = current.includes(medicineId)
+      ? current.filter((id) => id !== medicineId)
+      : [...current, medicineId];
+  }
+
+  async archive(supplier: Supplier): Promise<void> {
+    if (this.confirmArchiveId() !== supplier.id) {
+      this.confirmArchiveId.set(supplier.id);
+      return;
+    }
+    this.confirmArchiveId.set(null);
+    if (!(await this.store.archiveSupplier(supplier.id))) return;
+    this.close();
+    this.notice.set(`${supplier.name} archived. Restore it from the archived list.`);
+  }
+
+  async toggleArchived(): Promise<void> {
+    const next = !this.showArchived();
+    this.showArchived.set(next);
+    if (next) await this.store.loadArchivedSuppliers();
+  }
+
+  async restore(supplier: Supplier): Promise<void> {
+    if (await this.store.restoreSupplier(supplier.id)) {
+      this.notice.set(`${supplier.name} restored.`);
+    }
+  }
+
   startOrder(supplier: Supplier): void {
     this.close();
     this.router.navigate(['/procurement/purchase-orders'], {
@@ -234,7 +281,8 @@ export class ProcurementSuppliersComponent {
       creditLimit: 0,
       paymentMethod: 'Bank transfer',
       leadTimeDays: 7,
-      notes: ''
+      notes: '',
+      catalog: []
     };
   }
 }

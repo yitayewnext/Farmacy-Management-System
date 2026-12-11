@@ -306,17 +306,48 @@
             <li>
               <span>
                 <strong>{{ formatMoney(item.amount) }}</strong>
-                <small>{{ item.method }} · {{ formatStamp(item.receivedAt) }}</small>
+                <small>
+                  {{ item.method }} · {{ formatStamp(item.receivedAt) }}
+                  @if (item.refundOfPaymentId) { · refund }
+                  @if (item.refundedAt) { · refunded }
+                </small>
               </span>
               <span class="bill-history__end">
                 <span class="inv-mono">{{ item.number }}</span>
                 <button type="button" class="inv-link-btn" (click)="printReceipt(item, invoice)">
                   Receipt
                 </button>
+                @if (store.canRecordRefunds() && store.canRefund(item) && !invoice.voidedAt) {
+                  <button type="button" class="inv-link-btn" (click)="openRefund(item)">Refund</button>
+                }
               </span>
             </li>
           }
         </ul>
+        @if (refundTarget; as target) {
+          <form (ngSubmit)="confirmRefund()" novalidate>
+            <p class="inv-field__hint">
+              Refund receipt {{ target.number }} — {{ formatMoney(target.amount) }} by {{ target.method }}.
+              The amount is deducted from today's drawer.
+            </p>
+            <div class="inv-field">
+              <label for="inv-refund-reason">Reason</label>
+              <input
+                id="inv-refund-reason"
+                name="refundReason"
+                placeholder="Customer returned goods, wrong amount charged…"
+                [(ngModel)]="refundReason"
+              />
+            </div>
+            @if (refundError) {
+              <p class="bill-warn bill-warn--danger" role="alert">{{ refundError }}</p>
+            }
+            <div class="bill-history__end">
+              <app-button size="sm" variant="ghost" type="button" (click)="cancelRefund()">Cancel</app-button>
+              <app-button size="sm" type="submit">Refund receipt</app-button>
+            </div>
+          </form>
+        }
       </section>
     }
 
@@ -430,8 +461,77 @@
       </section>
     } @else if (!invoice.voidedAt) {
       <div class="inv-drawer-actions">
+        @if (store.canRecordRefunds() && !store.returnBlockReason(invoice) && returnables.length > 0) {
+          <app-button size="md" variant="outline" (click)="openReturn()">Return items</app-button>
+        }
         <app-button size="md" variant="outline" (click)="requestVoid()">Void invoice</app-button>
       </div>
+    }
+
+    @if (returnOpen) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Return items</h3>
+          <span class="inv-muted">Refunded by the original payment method</span>
+        </div>
+        <form (ngSubmit)="confirmReturn()" novalidate>
+          <div class="inv-field">
+            <label for="inv-return-item">Item and batch</label>
+            <select id="inv-return-item" name="returnItem" [(ngModel)]="returnDraft.key">
+              @for (row of returnables; track row.key) {
+                <option [value]="row.key">{{ row.label }} — {{ row.available }} returnable</option>
+              }
+            </select>
+          </div>
+          <div class="inv-field">
+            <label for="inv-return-qty">Quantity</label>
+            <input id="inv-return-qty" name="returnQty" type="number" min="1" [(ngModel)]="returnDraft.quantity" />
+          </div>
+          <div class="inv-field">
+            <label for="inv-return-reason">Reason</label>
+            <select id="inv-return-reason" name="returnReason" [(ngModel)]="returnDraft.reason">
+              @for (reason of returnReasons; track reason) { <option [value]="reason">{{ reason }}</option> }
+            </select>
+          </div>
+          <div class="inv-field">
+            <label for="inv-return-disposition">Stock</label>
+            <select id="inv-return-disposition" name="returnDisposition" [(ngModel)]="returnDraft.disposition">
+              @for (item of returnDispositions; track item) { <option [value]="item">{{ item }}</option> }
+            </select>
+          </div>
+          <div class="inv-field">
+            <label for="inv-return-note">Note</label>
+            <input id="inv-return-note" name="returnNote" [(ngModel)]="returnDraft.note" />
+          </div>
+          @if (returnError) {
+            <p class="bill-warn bill-warn--danger" role="alert">{{ returnError }}</p>
+          }
+          <div class="inv-drawer-actions">
+            <app-button size="sm" type="submit">Record return</app-button>
+            <app-button size="sm" variant="outline" (click)="returnOpen = false">Cancel</app-button>
+          </div>
+        </form>
+      </section>
+    }
+
+    @if (store.invoiceReturns().length > 0 && store.invoiceReturns()[0].invoiceId === invoice.id) {
+      <section class="inv-section">
+        <div class="inv-section__head"><h3>Returns</h3></div>
+        <ul class="bill-history">
+          @for (item of store.invoiceReturns(); track item.id) {
+            <li>
+              <span>
+                <strong>{{ item.quantity }} × {{ item.medicineName }}</strong>
+                <small>{{ item.reason }} · {{ item.disposition }} · {{ formatStamp(item.loggedAt) }}</small>
+              </span>
+              <span class="bill-history__end">
+                <span class="inv-mono">{{ item.number }}</span>
+                <span>− {{ formatMoney(item.refund) }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
     }
   }
 </app-drawer>
@@ -578,8 +678,9 @@
             >
               <option value="">Select medicine…</option>
               @for (medicine of store.inventory.medicines(); track medicine.id) {
-                <option [value]="medicine.id">
+                <option [value]="medicine.id" [disabled]="!sellableOverCounter(medicine)">
                   {{ medicine.brand }} · {{ medicine.strength }} · {{ formatPrice(medicine.unitPrice) }}
+                  @if (!sellableOverCounter(medicine)) { · Rx – needs prescription }
                 </option>
               }
             </select>

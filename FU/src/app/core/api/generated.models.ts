@@ -107,6 +107,10 @@ export type CancelPurchaseOrderRequest = {
   "reason": null | string;
 };
 
+export type CancelPurchaseReturnRequest = {
+  "reason": string;
+};
+
 export type CategoryMarginRowDto = {
   "category": string;
   "medicines": number;
@@ -160,6 +164,7 @@ export type ClaimDto = {
 };
 
 export type CloseDayRequest = {
+  "branchId": null | string;
   "businessDate": null | string;
   "countedCash": number;
   "notes": null | string;
@@ -193,6 +198,8 @@ export type ControlledEntryDto = {
 
 export type ControlledReportDto = {
   "days": null | number;
+  "from": null | string;
+  "to": null | string;
   "summary": ControlledSummaryDto;
   "rows": Array<ControlledRowDto>;
 };
@@ -323,6 +330,7 @@ export type CreatePrescriptionRequest = {
 
 export type CreatePurchaseOrderRequest = {
   "supplierId": string;
+  "branchId": null | string;
   "expectedAt": string;
   "note": null | string;
   "lines": Array<PurchaseOrderLineRequest>;
@@ -397,6 +405,19 @@ export type CustomerAccountRequest = {
   "notes": null | string;
 };
 
+export type DashboardSummaryDto = {
+  "revenue": null | MoneyTotalsDto;
+  "previousRevenue": null | MoneyTotalsDto;
+  "pendingPrescriptions": number;
+  "partialPrescriptions": number;
+  "lowStockCount": number;
+  "outOfStockCount": number;
+  "expiringSoonCount": number;
+  "insuranceReceivable": number;
+  "openClaims": number;
+  "recentInvoices": Array<InvoiceDto>;
+};
+
 export type DailySalesDto = {
   "date": string;
   "revenue": number;
@@ -406,6 +427,8 @@ export type DailySalesDto = {
 export type DayCloseDto = {
   "id": string;
   "number": string;
+  "branchId": string;
+  "branchName": string;
   "businessDate": string;
   "closedAt": string;
   "closedByName": string;
@@ -562,6 +585,8 @@ export type ExpiryCategoryRowDto = {
 
 export type ExpiryReportDto = {
   "days": null | number;
+  "from": null | string;
+  "to": null | string;
   "atRiskDays": number;
   "writeOffValue": number;
   "atRiskValue": number;
@@ -699,6 +724,8 @@ export type InvoiceLineRequest = {
 
 export type MarginReportDto = {
   "days": number;
+  "from": null | string;
+  "to": null | string;
   "totals": MoneyTotalsDto;
   "categories": Array<CategoryMarginRowDto>;
   "segments": Array<SegmentMarginRowDto>;
@@ -741,6 +768,14 @@ export type MedicineMarginRowDto = {
   "margin": number;
   "marginPct": number;
   "units": number;
+};
+
+export type MedicineSaleDto = {
+  "date": string;
+  "invoiceNumber": string;
+  "quantity": number;
+  "unitPrice": number;
+  "lineTotal": number;
 };
 
 export type MedicineRefDto = {
@@ -952,6 +987,9 @@ export type PaymentDto = {
   "receivedAt": string;
   "receivedByName": string;
   "note": string;
+  "refundOfPaymentId": null | string;
+  "refundedAt": null | string;
+  "refundReason": string;
   "allocations": Array<PaymentAllocationDto>;
 };
 
@@ -1048,6 +1086,8 @@ export type PurchaseOrderDto = {
   "number": string;
   "supplierId": string;
   "supplierName": string;
+  "branchId": string;
+  "creditWarning": null | string;
   "status": string;
   "createdAt": string;
   "expectedAt": string;
@@ -1149,6 +1189,39 @@ export type RecordPaymentRequest = {
   "note": null | string;
 };
 
+export type RefundPaymentRequest = {
+  "reason": string;
+};
+
+export type CreateInvoiceReturnRequest = {
+  "medicineId": string;
+  "batchId": string;
+  "quantity": number;
+  "reason": string;
+  "disposition": string;
+  "note": null | string;
+};
+
+export type InvoiceReturnDto = {
+  "id": string;
+  "number": string;
+  "invoiceId": string;
+  "medicineId": string;
+  "medicineName": string;
+  "batchId": string;
+  "batchNo": string;
+  "quantity": number;
+  "netAmount": number;
+  "tax": number;
+  "refund": number;
+  "reason": string;
+  "disposition": string;
+  "refundPaymentNumber": null | string;
+  "refundMethod": string;
+  "loggedAt": string;
+  "note": string;
+};
+
 export type ReopenDayRequest = {
   "reason": string;
 };
@@ -1217,6 +1290,8 @@ export type RoleDto = {
 
 export type SalesSummaryDto = {
   "days": number;
+  "from": null | string;
+  "to": null | string;
   "totals": MoneyTotalsDto;
   "invoices": number;
   "salesLines": number;
@@ -1343,6 +1418,7 @@ export type StockAllocationDto = {
   "batchNo": string;
   "medicineId": string;
   "quantity": number;
+  "returnedQuantity": number;
   "restored": boolean;
 };
 
@@ -1367,6 +1443,15 @@ export type StockCountLineDto = {
   "counted": null | number;
 };
 
+export type StockCountProgress = {
+  "batchId": string;
+  "counted": null | number;
+};
+
+export type SaveStockCountLinesRequest = {
+  "lines": Array<StockCountProgress>;
+};
+
 export type StockCountQuantity = {
   "batchId": string;
   "counted": number;
@@ -1380,6 +1465,13 @@ export type StoredFileDto = {
   "sha256": string;
   "uploadedAt": string;
   "uploadedByName": string;
+};
+
+export type UpdateBatchRequest = {
+  "expiry": string;
+  "unitCost": number;
+  "location": string;
+  "reason": string;
 };
 
 export type SubmitStockCountRequest = {
@@ -1412,6 +1504,7 @@ export type SupplierDto = {
   "leadTimeDays": number;
   "onTimeRate": number;
   "notes": string;
+  "isArchived": boolean;
   "catalogCount": number;
   "catalog": Array<SupplierCatalogItemDto>;
 };

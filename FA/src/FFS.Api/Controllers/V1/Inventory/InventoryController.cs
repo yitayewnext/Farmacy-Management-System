@@ -57,6 +57,27 @@ public sealed class InventoryController(IInventoryService inventory) : ApiContro
         return Acknowledged("Medicine archived.");
     }
 
+    [HttpPost("medicines/{id:guid}/restore")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.AddDrugItems)]
+    public async Task<ActionResult<ApiResponse<MedicineDto>>> RestoreMedicine(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Envelope(await inventory.RestoreMedicineAsync(id, cancellationToken), "Medicine restored.");
+
+    [HttpGet("batches/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<BatchDto>>> GetBatch(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Envelope(await inventory.GetBatchAsync(id, cancellationToken));
+
+    [HttpPut("batches/{id:guid}")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ApproveStockAdjustments)]
+    public async Task<ActionResult<ApiResponse<BatchDto>>> UpdateBatch(
+        Guid id,
+        [FromBody] UpdateBatchRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await inventory.UpdateBatchAsync(id, request, cancellationToken), "Batch updated.");
+
     [HttpGet("batches")]
     public async Task<ActionResult<ApiResponse<PagedResult<BatchDto>>>> ListBatches(
         [FromQuery] PageRequest page,

@@ -45,4 +45,9 @@ public sealed class BranchesController(IBranchService branches) : ApiControllerB
         [FromBody] SetBranchStateRequest request,
         CancellationToken cancellationToken) =>
         Envelope(await branches.SetStateAsync(id, request, cancellationToken), "Branch state updated.");
+
+    [HttpPost("{id:guid}/archive")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ManageBranches)]
+    public async Task<ActionResult<ApiResponse<BranchDto>>> Archive(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await branches.ArchiveAsync(id, cancellationToken), "Branch archived.");
 }

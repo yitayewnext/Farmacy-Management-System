@@ -21,6 +21,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/signup/signup').then((m) => m.SignupComponent)
   },
   {
+    path: 'reset-password',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./pages/login/password-reset').then((m) => m.PasswordResetComponent)
+  },
+  {
     path: 'setup',
     canActivate: [setupGuard],
     loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupComponent)
@@ -164,6 +170,8 @@ export const routes: Routes = [
           },
           {
             path: 'register',
+            canActivate: [permissionGuard],
+            data: { permissions: ['controlled.oversee'] },
             loadComponent: () =>
               import('./pages/dispensing/register/register').then(
                 (m) => m.DispensingRegisterComponent
@@ -286,6 +294,13 @@ export const routes: Routes = [
               )
           }
         ]
+      },
+      {
+        path: 'data-import',
+        canActivate: [permissionGuard],
+        data: { permissions: ['drugs.add', 'grn.receive', 'prescriptions.verify'] },
+        loadComponent: () =>
+          import('./pages/data-import/data-import').then((m) => m.DataImportComponent)
       },
       {
         path: 'analytics',

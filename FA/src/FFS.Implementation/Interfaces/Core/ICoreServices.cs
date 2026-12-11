@@ -60,6 +60,8 @@ public interface IBranchService
     Task<BranchDto> UpdateAsync(Guid id, BranchRequest request, CancellationToken cancellationToken);
 
     Task<BranchDto> SetStateAsync(Guid id, SetBranchStateRequest request, CancellationToken cancellationToken);
+
+    Task<BranchDto> ArchiveAsync(Guid id, CancellationToken cancellationToken);
 }
 
 public interface ISettingsService

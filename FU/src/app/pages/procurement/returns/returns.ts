@@ -147,7 +147,13 @@ export class ProcurementReturnsComponent {
   }
 
   statusLabel(item: PurchaseReturn): string {
+    if (item.status === 'cancelled') return 'Cancelled';
     return item.status === 'credited' ? 'Credited' : 'Credit pending';
+  }
+
+  statusVariant(item: PurchaseReturn): 'success' | 'warning' | 'neutral' {
+    if (item.status === 'cancelled') return 'neutral';
+    return item.status === 'credited' ? 'success' : 'warning';
   }
 
   setStatusFilter(filter: StatusFilter): void {
@@ -290,6 +296,15 @@ export class ProcurementReturnsComponent {
   }
 
   creditNote = "";
+  cancelReason = "";
+
+  async cancelReturn(item: PurchaseReturn): Promise<void> {
+    const updated = await this.store.cancelReturn(item.id, this.cancelReason);
+    if (!updated) return;
+    this.cancelReason = "";
+    this.selected.set(updated);
+    this.notice.set(`${item.number} cancelled and ${item.qty} unit(s) put back on batch ${item.batchNo}.`);
+  }
 
   async markCredited(item: PurchaseReturn): Promise<void> {
     const updated = await this.store.markCredited(item.id, this.creditNote);

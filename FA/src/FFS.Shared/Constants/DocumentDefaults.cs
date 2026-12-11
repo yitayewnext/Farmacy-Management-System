@@ -31,6 +31,7 @@ public static class DocumentDefaults
     public const string StockAdjustment = "StockAdjustment";
     public const string Transfer = "Transfer";
     public const string Requisition = "Requisition";
+    public const string InvoiceReturn = "InvoiceReturn";
 
     private static readonly IReadOnlyDictionary<string, DocumentSequenceDefault> Defaults =
         new Dictionary<string, DocumentSequenceDefault>(StringComparer.OrdinalIgnoreCase)
@@ -59,7 +60,8 @@ public static class DocumentDefaults
             [StockCount] = new(StockCount, "CNT-{year}-", 1, 5),
             [StockAdjustment] = new(StockAdjustment, "ADJ-", 1, 4),
             [Transfer] = new(Transfer, "TRF-{year}-", 1, 4),
-            [Requisition] = new(Requisition, "REQ-{year}-", 1, 4)
+            [Requisition] = new(Requisition, "REQ-{year}-", 1, 4),
+            [InvoiceReturn] = new(InvoiceReturn, "SRN-{year}-", 1, 4)
         };
 
     public static DocumentSequenceDefault Find(string name)

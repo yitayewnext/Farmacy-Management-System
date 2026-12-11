@@ -28,6 +28,7 @@ public sealed class SupplierDto
     public int LeadTimeDays { get; init; }
     public decimal OnTimeRate { get; init; }
     public string Notes { get; init; } = string.Empty;
+    public bool IsArchived { get; init; }
     public int CatalogCount { get; init; }
     public IReadOnlyList<SupplierCatalogItemDto> Catalog { get; init; } = [];
 }
@@ -74,6 +75,10 @@ public sealed class PurchaseOrderDto
     public string Number { get; init; } = string.Empty;
     public Guid SupplierId { get; init; }
     public string SupplierName { get; init; } = string.Empty;
+    public Guid BranchId { get; init; }
+
+    /// <summary>Set while the order is open and its unreceived value exceeds the supplier's available credit.</summary>
+    public string? CreditWarning { get; init; }
     public string Status { get; init; } = string.Empty;
     public DateTimeOffset CreatedAt { get; init; }
     public DateOnly ExpectedAt { get; init; }
@@ -95,6 +100,9 @@ public sealed class PurchaseOrderLineRequest
 public sealed class CreatePurchaseOrderRequest
 {
     public Guid SupplierId { get; set; }
+
+    /// <summary>Defaults to the signed-in user's branch; only a Super Admin may order for another branch.</summary>
+    public Guid? BranchId { get; set; }
     public DateOnly ExpectedAt { get; set; }
     public string? Note { get; set; }
     public IReadOnlyList<PurchaseOrderLineRequest> Lines { get; set; } = [];
@@ -103,6 +111,11 @@ public sealed class CreatePurchaseOrderRequest
 public sealed class CancelPurchaseOrderRequest
 {
     public string? Reason { get; set; }
+}
+
+public sealed class CancelPurchaseReturnRequest
+{
+    public string Reason { get; set; } = string.Empty;
 }
 
 public sealed class GoodsReceiptLineDto

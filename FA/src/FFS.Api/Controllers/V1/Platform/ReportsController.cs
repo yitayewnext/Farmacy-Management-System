@@ -9,52 +9,82 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FFS.Api.Controllers.V1.Platform;
 
-[Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ViewFinancialReports)]
-public sealed class ReportsController(IReportService reports) : ApiControllerBase
+[Authorize(Policy = ApiPolicies.StockReports)]
+public sealed class ReportsController(IReportService reports, IReportExportService exports) : ApiControllerBase
 {
+    /// <summary>
+    /// CSV download of sales, movement, margins, expiry or controlled. Sales and margins need the
+    /// financial-reports permission and the controlled register needs controlled oversight.
+    /// </summary>
+    [HttpGet("export/{report}")]
+    public async Task<IActionResult> Export(
+        string report,
+        [FromQuery] ReportRange range,
+        [FromQuery] Guid? branchId,
+        CancellationToken cancellationToken)
+    {
+        var export = await exports.ExportAsync(report, range, branchId, cancellationToken);
+        return File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(export.Content)).ToArray(),
+            export.ContentType, export.FileName);
+    }
+
     [HttpGet("sales")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ViewFinancialReports)]
     public async Task<ActionResult<ApiResponse<SalesSummaryDto>>> Sales(
-        [FromQuery] int days,
+        [FromQuery] ReportRange range,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.GetSalesSummaryAsync(days, branchId, cancellationToken));
+        Envelope(await reports.GetSalesSummaryAsync(range, branchId, cancellationToken));
+
+    [HttpGet("medicines/{medicineId:guid}/sales")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ViewFinancialReports)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<MedicineSaleDto>>>> MedicineSales(
+        Guid medicineId,
+        [FromQuery] ReportRange range,
+        [FromQuery] Guid? branchId,
+        [FromQuery] int? take,
+        CancellationToken cancellationToken) =>
+        Envelope(await reports.GetMedicineSalesAsync(medicineId, range, branchId, take ?? 20, cancellationToken));
 
     [HttpGet("movement")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MovementRowDto>>>> Movement(
-        [FromQuery] int days,
+        [FromQuery] ReportRange range,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.GetMovementAsync(days, branchId, cancellationToken));
+        Envelope(await reports.GetMovementAsync(range, branchId, cancellationToken));
 
     [HttpGet("margins")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ViewFinancialReports)]
     public async Task<ActionResult<ApiResponse<MarginReportDto>>> Margins(
-        [FromQuery] int days,
+        [FromQuery] ReportRange range,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.GetMarginsAsync(days, branchId, cancellationToken));
+        Envelope(await reports.GetMarginsAsync(range, branchId, cancellationToken));
 
     [HttpGet("margins/medicines")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ViewFinancialReports)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MedicineMarginRowDto>>>> MedicineMargins(
-        [FromQuery] string category,
-        [FromQuery] int days,
+        [FromQuery] string? category,
+        [FromQuery] ReportRange range,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.GetMedicineMarginsAsync(category, days, branchId, cancellationToken));
+        Envelope(await reports.GetMedicineMarginsAsync(category, range, branchId, cancellationToken));
 
     [HttpGet("expiry")]
     public async Task<ActionResult<ApiResponse<ExpiryReportDto>>> Expiry(
-        [FromQuery] int? days,
+        [FromQuery] ReportRange range,
         [FromQuery] int atRiskDays,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.GetExpiryReportAsync(days, atRiskDays, branchId, cancellationToken));
+        Envelope(await reports.GetExpiryReportAsync(range, atRiskDays, branchId, cancellationToken));
 
     [HttpGet("controlled")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.OverseeControlledDrugs)]
     public async Task<ActionResult<ApiResponse<ControlledReportDto>>> Controlled(
-        [FromQuery] int? days,
+        [FromQuery] ReportRange range,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.GetControlledReportAsync(days, branchId, cancellationToken));
+        Envelope(await reports.GetControlledReportAsync(range, branchId, cancellationToken));
 
     [HttpGet("recall/batches")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<BatchMatchDto>>>> RecallBatches(

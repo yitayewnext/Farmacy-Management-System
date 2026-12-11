@@ -1,16 +1,19 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiClient } from '../../../core/api/api-client';
-import type { StartStockCountRequest, StockCountDto, SubmitStockCountRequest } from '../../../core/api/generated.models';
+import type {
+  SaveStockCountLinesRequest, StartStockCountRequest, StockCountDto, SubmitStockCountRequest
+} from '../../../core/api/generated.models';
 import { upsert, workspaceData } from '../../../core/api/workspace-data';
 import { InventoryStore, formatDate } from '../../../core/inventory';
+import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 
 @Component({
   selector: 'app-stock-counts',
-  imports: [FormsModule, ButtonComponent],
+  imports: [FormsModule, BadgeComponent, ButtonComponent],
   templateUrl: './stock-counts.html',
-  styles: ['section { display: grid; gap: 1rem; } .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; } table { width: 100%; text-align: left; } td, th { padding: .5rem; }']
+  styleUrl: './stock-counts.scss'
 })
 export class StockCountsComponent {
   private readonly api = inject(ApiClient);
@@ -33,6 +36,11 @@ export class StockCountsComponent {
   });
   readonly formatDate = formatDate;
   readonly quantities = signal<Record<string, number | null>>({});
+  readonly progressNotice = signal('');
+  readonly countedSoFar = computed(() => {
+    const quantities = this.quantities();
+    return this.selected()?.lines.filter(({ batchId }) => quantities[batchId] !== null && quantities[batchId] !== undefined).length ?? 0;
+  });
   batchIds: string[] = [];
   note = '';
 
@@ -44,7 +52,33 @@ export class StockCountsComponent {
 
   select(id: string): void {
     this.selectedId.set(id);
-    this.quantities.set({});
+    this.progressNotice.set('');
+    const count = this.counts().find((item) => item.id === id);
+    this.quantities.set(Object.fromEntries((count?.lines ?? []).map((line) => [line.batchId, line.counted])));
+  }
+
+  async saveProgress(): Promise<void> {
+    const count = this.selected();
+    if (!count) return;
+    const quantities = this.quantities();
+    const request: SaveStockCountLinesRequest = {
+      lines: count.lines.map(({ batchId }) => {
+        const counted = quantities[batchId];
+        return { batchId, counted: counted === null || counted === undefined || !Number.isFinite(counted) ? null : counted };
+      })
+    };
+    const saved = await this.state.save(
+      this.api.put<StockCountDto>(`inventory/stock-counts/${count.id}/lines`, request),
+      'Could not save the count progress.',
+      (item) => this.state.update((items) => upsert(items, item)));
+    if (saved) this.progressNotice.set(`Progress saved: ${this.countedSoFar()} of ${count.lines.length} batches counted.`);
+  }
+
+  statusVariant(status: string): 'success' | 'warning' | 'neutral' | 'primary' {
+    if (status === 'Approved') return 'success';
+    if (status === 'Submitted') return 'warning';
+    if (status === 'Cancelled') return 'neutral';
+    return 'primary';
   }
 
   setCount(batchId: string, quantity: number | null): void {

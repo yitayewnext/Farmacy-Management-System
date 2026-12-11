@@ -15,6 +15,7 @@
     }
   </div>
 
+  @if (showRevenue()) {
   <article class="panel">
     <div class="panel__head">
       <h2>Revenue overview</h2>
@@ -59,7 +60,9 @@
     }
     <app-revenue-chart [model]="chart()" [summary]="chartSummary()" />
   </article>
+  }
 
+  @if (showInvoices()) {
   <article class="panel">
     <div class="panel__head">
       <h2>Latest invoices</h2>
@@ -104,4 +107,5 @@
       </tbody>
     </table>
   </article>
+  }
 </section>

@@ -81,11 +81,16 @@ public sealed class SupplierPaymentRepository(FFSDbContext db) : ISupplierPaymen
 public sealed class DayCloseRepository(FFSDbContext db) : IDayCloseRepository
 {
     public async Task<(IReadOnlyList<DayClose> Items, int Total)> ListPagedAsync(
+        Guid? branchId,
         int skip,
         int take,
         CancellationToken cancellationToken = default)
     {
         var query = db.DayCloses.AsNoTracking().AsQueryable();
+        if (branchId is { } branch)
+        {
+            query = query.Where(x => x.BranchId == branch);
+        }
 
         var total = await query.CountAsync(cancellationToken);
         var items = await query
@@ -98,11 +103,12 @@ public sealed class DayCloseRepository(FFSDbContext db) : IDayCloseRepository
     }
 
     public Task<DayClose?> FindByDateAsync(
+        Guid branchId,
         DateOnly businessDate,
         bool tracking = false,
         CancellationToken cancellationToken = default)
     {
-        var query = db.DayCloses.Where(x => x.BusinessDate == businessDate);
+        var query = db.DayCloses.Where(x => x.BranchId == branchId && x.BusinessDate == businessDate);
         if (!tracking)
         {
             query = query.AsNoTracking();

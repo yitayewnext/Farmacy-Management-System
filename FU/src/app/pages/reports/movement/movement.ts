@@ -1,9 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { BadgeComponent, BadgeVariant } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
 import { LucideDownload, LucidePill, LucideSearch } from '@lucide/angular';
-import { downloadCsv } from '../../../core/csv';
 import {
   BAND_HINT,
   BAND_LABEL,
@@ -15,6 +14,7 @@ import {
   ReportRange,
   ReportsStore,
   SalesLine,
+  isoDay,
   rangeForDates,
   rangeForDays
 } from '../../../core/reports';
@@ -29,13 +29,6 @@ type MovementFilter = 'all' | MovementBand;
 type MovementPeriod = ReportPeriod | 'custom';
 
 const MS_DAY = 86_400_000;
-
-function isoDay(date: Date): string {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 @Component({
   selector: 'app-report-movement',
@@ -101,7 +94,7 @@ export class ReportMovementComponent {
     const range = this.range();
     if (!range) return counts;
 
-    for (const row of this.store.movementIn(range)) {
+    for (const row of this.store.movement()) {
       counts.all += 1;
       counts[row.band] += 1;
     }
@@ -115,17 +108,11 @@ export class ReportMovementComponent {
     const filter = this.filter();
     const needle = this.query().trim().toLowerCase();
 
-    return this.store.movementIn(range).filter((row) => {
+    return this.store.movement().filter((row) => {
       if (filter !== 'all' && row.band !== filter) return false;
       if (!needle) return true;
       const medicine = row.medicine;
-      return [
-        medicine.generic,
-        medicine.brand,
-        medicine.category,
-        medicine.supplier,
-        medicine.sku
-      ]
+      return [medicine.generic, medicine.brand, medicine.category, medicine.sku]
         .join(' ')
         .toLowerCase()
         .includes(needle);
@@ -142,16 +129,26 @@ export class ReportMovementComponent {
     this.rows().find((row) => row.medicine.id === this.selectedId())
   );
 
-  readonly selectedBatches = computed(() => {
-    const row = this.selected();
-    return row ? this.store.inventory.batchesFor(row.medicine.id) : [];
-  });
+  readonly selectedBatches = this.store.medicineBatches;
 
-  readonly selectedSales = computed<SalesLine[]>(() => {
-    const row = this.selected();
-    const range = this.range();
-    return row && range ? this.store.salesForIn(row.medicine.id, range).slice(0, 8) : [];
-  });
+  readonly selectedSales = computed<SalesLine[]>(() =>
+    this.selectedId() ? this.store.medicineSales() : []
+  );
+
+  constructor() {
+    effect(() => {
+      const range = this.range();
+      if (range) untracked(() => void this.store.loadMovement(range));
+    });
+    effect(() => {
+      const id = this.selectedId();
+      const range = this.range();
+      untracked(() => {
+        void this.store.loadMedicineBatches(id);
+        if (range && this.store.canViewFinancial()) void this.store.loadMedicineSales(id, range);
+      });
+    });
+  }
 
   setFilter(value: MovementFilter): void {
     this.filter.set(value);
@@ -219,45 +216,11 @@ export class ReportMovementComponent {
   }
 
   exportCsv(): void {
-    const suffix =
-      this.period() === 'custom'
-        ? `${this.customFrom()}-to-${this.customTo()}`
-        : `${this.period()}d`;
-
-    downloadCsv(
-      `stock-movement-${suffix}.csv`,
-      [
-        'Medicine',
-        'Generic',
-        'SKU',
-        'Category',
-        'Schedule',
-        'Supplier',
-        'Units sold',
-        'Velocity / day',
-        'Days cover',
-        'On hand',
-        'Capital tied',
-        'Band'
-      ],
-      this.rows().map((row) => [
-        row.medicine.brand,
-        row.medicine.generic,
-        row.medicine.sku,
-        row.medicine.category,
-        row.medicine.schedule,
-        row.medicine.supplier,
-        row.units,
-        row.velocity.toFixed(2),
-        row.daysCover === null ? '' : Math.round(row.daysCover),
-        row.medicine.onHand,
-        row.capital.toFixed(2),
-        this.bandLabel[row.band]
-      ])
-    );
+    const range = this.range();
+    if (range) void this.store.export('movement', range);
   }
 
   saleAmount(row: SalesLine): number {
-    return row.qty * row.unitPrice;
+    return row.lineTotal;
   }
 }

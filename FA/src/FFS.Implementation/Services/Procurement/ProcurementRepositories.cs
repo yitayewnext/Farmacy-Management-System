@@ -41,11 +41,12 @@ public sealed class SupplierRepository(FFSDbContext db) : ISupplierRepository
         int skip,
         int take,
         bool includeCatalog = false,
+        bool archived = false,
         CancellationToken cancellationToken = default)
     {
         var query = db.Suppliers
             .AsNoTracking()
-            .Where(x => !x.IsArchived);
+            .Where(x => x.IsArchived == archived);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -117,14 +118,25 @@ public sealed class SupplierRepository(FFSDbContext db) : ISupplierRepository
 
 public sealed class PurchaseOrderRepository(FFSDbContext db) : IPurchaseOrderRepository
 {
+    public Task<bool> AnyOpenForSupplierAsync(Guid supplierId, CancellationToken cancellationToken = default) =>
+        db.PurchaseOrders.AnyAsync(x => x.SupplierId == supplierId &&
+            (x.Status == PurchaseOrderStatuses.Draft || x.Status == PurchaseOrderStatuses.Sent ||
+             x.Status == PurchaseOrderStatuses.Partial), cancellationToken);
+
     public async Task<(IReadOnlyList<PurchaseOrder> Items, int Total)> ListAsync(
         string? status,
         Guid? supplierId,
+        Guid? branchId,
         int skip,
         int take,
         CancellationToken cancellationToken = default)
     {
         var query = DetailedQuery();
+
+        if (branchId is { } branch)
+        {
+            query = query.Where(x => x.BranchId == branch);
+        }
 
         if (!string.IsNullOrWhiteSpace(status))
         {

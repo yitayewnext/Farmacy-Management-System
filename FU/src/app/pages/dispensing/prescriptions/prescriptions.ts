@@ -202,14 +202,56 @@ export class DispensingPrescriptionsComponent {
   }
 
   showPrescriberForm = false;
+  editingDoctorId: string | null = null;
+  editingRxId: string | null = null;
   prescriber = { name: "", specialty: "", licence: "", clinic: "", phone: "" };
 
+  startAddPrescriber(): void {
+    this.editingDoctorId = null;
+    this.prescriber = { name: "", specialty: "", licence: "", clinic: "", phone: "" };
+    this.showPrescriberForm = !this.showPrescriberForm;
+  }
+
+  startEditPrescriber(): void {
+    const doctor = this.store.doctorById(this.draft.doctorId);
+    if (!doctor) return;
+    this.editingDoctorId = doctor.id;
+    this.prescriber = { name: doctor.name, specialty: doctor.specialty, licence: doctor.license, clinic: doctor.clinic, phone: doctor.phone };
+    this.showPrescriberForm = true;
+  }
+
+  async archivePrescriber(): Promise<void> {
+    const doctor = this.store.doctorById(this.draft.doctorId);
+    if (!doctor) return;
+    if (!(await this.store.archiveDoctor(doctor.id))) return;
+    this.draft.doctorId = '';
+    this.showPrescriberForm = false;
+    this.notice.set(`${doctor.name} archived. Existing prescriptions keep the prescriber.`);
+  }
+
   async savePrescriber(): Promise<void> {
-    const doctor = await this.store.addDoctor(this.prescriber);
+    const doctor = this.editingDoctorId
+      ? await this.store.updateDoctor(this.editingDoctorId, this.prescriber)
+      : await this.store.addDoctor(this.prescriber);
     if (!doctor) return;
     this.draft.doctorId = doctor.id;
     this.showPrescriberForm = false;
+    this.editingDoctorId = null;
     this.prescriber = { name: "", specialty: "", licence: "", clinic: "", phone: "" };
+  }
+
+  openEdit(rx: Prescription): void {
+    this.draft = {
+      patientId: rx.patientId, doctorId: rx.doctorId, issuedAt: rx.issuedAt.slice(0, 10),
+      uploadedFile: rx.uploadedFile ?? '', attachmentId: rx.attachmentId ?? null, note: rx.note,
+      lines: rx.lines.map((line) => ({ medicineId: line.medicineId, qty: line.qty, instruction: line.instruction }))
+    };
+    this.editingRxId = rx.id;
+    this.newSubmitted = false;
+    this.uploadName = rx.uploadedFile ?? '';
+    this.uploadFile = undefined;
+    this.selected.set(null);
+    this.newOpen = true;
   }
 
   private uploadFile: File | undefined;
@@ -221,6 +263,7 @@ export class DispensingPrescriptionsComponent {
   }
 
   openLog(patientId = ''): void {
+    this.editingRxId = null;
     this.draft = this.emptyDraft();
     this.newSubmitted = false;
     this.uploadName = '';
@@ -231,6 +274,7 @@ export class DispensingPrescriptionsComponent {
 
   closeLog(): void {
     this.newOpen = false;
+    this.editingRxId = null;
   }
 
   onFile(event: Event): void {
@@ -267,8 +311,19 @@ export class DispensingPrescriptionsComponent {
       if (!attachment) return;
       this.draft.attachmentId = attachment.id;
     }
-    const prescription = await this.store.addPrescription(this.draft);
+    const editingId = this.editingRxId;
+    const prescription = editingId
+      ? await this.store.editPrescription(editingId, this.draft)
+      : await this.store.addPrescription(this.draft);
     if (!prescription) return;
+    if (editingId) {
+      this.newOpen = false;
+      this.editingRxId = null;
+      this.draft = this.emptyDraft();
+      this.uploadName = '';
+      this.notice.set(`${prescription.number} updated. It still needs pharmacist verification.`);
+      return;
+    }
 
     const patient = this.store.patientById(prescription.patientId);
     this.newOpen = false;

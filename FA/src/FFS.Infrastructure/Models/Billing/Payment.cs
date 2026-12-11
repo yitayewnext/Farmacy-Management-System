@@ -17,5 +17,15 @@ public sealed class Payment : AuditableEntity
     public Guid ReceivedByUserId { get; set; }
     public string Note { get; set; } = string.Empty;
 
+    /// <summary>Set on a reversal row: the receipt this negative payment refunds.</summary>
+    public Guid? RefundOfPaymentId { get; set; }
+
+    /// <summary>Set on the original receipt once it has been refunded.</summary>
+    public DateTimeOffset? RefundedAt { get; set; }
+
+    public string RefundReason { get; set; } = string.Empty;
+
+    public bool IsRefund => RefundOfPaymentId is not null;
+
     public ICollection<PaymentAllocation> Allocations { get; set; } = [];
 }

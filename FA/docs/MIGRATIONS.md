@@ -17,7 +17,7 @@ dotnet ef <command> \
 
 The API startup project does not carry the design-time package; pointing EF at it fails.
 
-The design-time factory reads `ADDISPHARMA_CONNECTION` when set, otherwise it uses:
+The design-time factory reads `FFS_CONNECTION` (or the legacy `ADDISPHARMA_CONNECTION`) when set, otherwise it uses:
 
 ```
 Server=(localdb)\MSSQLLocalDB;Database=FFS;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
@@ -38,7 +38,7 @@ Snapshot: `src/FFS.Infrastructure/Migrations/FFSDbContextModelSnapshot.cs`.
 ## Local development
 
 EF commands use the design-time factory, which does not read the API's appsettings files.
-Set `ADDISPHARMA_CONNECTION` to the intended development database connection string before
+Set `FFS_CONNECTION` to the intended development database connection string before
 running them. If unset, commands target LocalDB `FFS`.
 
 Create or update the local database:

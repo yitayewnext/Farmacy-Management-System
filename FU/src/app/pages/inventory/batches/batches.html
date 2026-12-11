@@ -256,8 +256,43 @@
       </dl>
     </section>
 
+    @if (correcting()) {
+      <section class="inv-section">
+        <div class="inv-section__head">
+          <h3>Correct batch record</h3>
+          <span class="inv-panel__meta">Quantity changes go through adjustments</span>
+        </div>
+        <form class="inv-form-grid" (ngSubmit)="saveCorrection(batch)" novalidate>
+          @if (correctionError()) { <p class="inv-form-error inv-field--full" role="alert">{{ correctionError() }}</p> }
+          <div class="inv-field">
+            <label for="fix-expiry">Expiry date</label>
+            <input id="fix-expiry" name="expiry" type="date" [(ngModel)]="correction.expiry" />
+          </div>
+          <div class="inv-field">
+            <label for="fix-cost">Unit cost (Br)</label>
+            <input id="fix-cost" name="unitCost" type="number" min="0" step="0.01" [(ngModel)]="correction.unitCost" />
+          </div>
+          <div class="inv-field">
+            <label for="fix-location">Location</label>
+            <input id="fix-location" name="location" type="text" maxlength="40" [(ngModel)]="correction.location" />
+          </div>
+          <div class="inv-field">
+            <label for="fix-reason">Reason <span class="inv-field__required">*</span></label>
+            <input id="fix-reason" name="reason" type="text" maxlength="500" placeholder="e.g. Expiry misread at receipt" [(ngModel)]="correction.reason" />
+          </div>
+          <div class="inv-drawer-actions inv-field--full">
+            <app-button size="sm" variant="primary" type="submit" [disabled]="store.busy()">Save correction</app-button>
+            <app-button size="sm" variant="outline" (click)="correcting.set(false)">Cancel</app-button>
+          </div>
+        </form>
+      </section>
+    }
+
     <div class="inv-drawer-actions">
       <app-button size="sm" variant="outline" (click)="closeDetail()">Close</app-button>
+      @if (store.canCorrectBatches() && !correcting()) {
+        <app-button size="sm" variant="outline" (click)="startCorrection(batch)">Correct details</app-button>
+      }
       <app-button
         size="sm"
         [variant]="batch.quarantined ? 'secondary' : 'danger'"

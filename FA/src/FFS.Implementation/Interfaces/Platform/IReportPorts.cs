@@ -3,6 +3,13 @@ using FFS.Infrastructure.Models.Inventory;
 
 namespace FFS.Implementation.Interfaces.Platform;
 
+public sealed record MedicineSaleRow(
+    DateOnly IssuedAt,
+    string Number,
+    int Quantity,
+    decimal UnitPrice,
+    decimal LineTotal);
+
 public sealed record SalesLineRow(
     Guid MedicineId,
     int Quantity,
@@ -15,16 +22,26 @@ public sealed record SalesLineRow(
 
 public interface IReportQuery
 {
+    Task<IReadOnlyList<MedicineSaleRow>> MedicineSalesAsync(
+        Guid medicineId,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? branchId,
+        int take,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SalesLineRow>> SalesLinesAsync(
         DateOnly? from,
+        DateOnly? to,
         Guid? branchId,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Medicine>> ActiveMedicinesAsync(
         CancellationToken cancellationToken = default);
 
+    /// <summary>Medicines in a category, archived ones included; every medicine when the category is null.</summary>
     Task<IReadOnlyList<Medicine>> MedicinesByCategoryAsync(
-        string category,
+        string? category,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<Guid, int>> OnHandAsync(
@@ -34,6 +51,7 @@ public interface IReportQuery
     Task<IReadOnlyList<StockAdjustment>> ExpiredAdjustmentsAsync(
         Guid? branchId,
         DateTimeOffset? from,
+        DateTimeOffset? toExclusive,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Batch>> ExpiryBatchesAsync(
@@ -46,6 +64,7 @@ public interface IReportQuery
     Task<IReadOnlyList<ControlledEntry>> ControlledEntriesAsync(
         Guid? branchId,
         DateTimeOffset? from,
+        DateTimeOffset? toExclusive,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Batch>> FindBatchesAsync(

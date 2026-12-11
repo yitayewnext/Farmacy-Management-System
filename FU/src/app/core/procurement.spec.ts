@@ -13,7 +13,7 @@ describe('ProcurementStore', () => {
     const store = TestBed.inject(ProcurementStore);
     const draft = { supplierId: 'supplier', expectedAt: '2026-12-09', note: '', lines: [] };
     const order = await store.createPo(draft);
-    expect(api.post).toHaveBeenCalledWith('procurement/orders', draft);
+    expect(api.post).toHaveBeenCalledWith('procurement/orders', { ...draft, branchId: 'branch-bole' });
     expect(order?.number).toBe(dto.number);
     expect(store.draftOrders()).toHaveLength(1);
 
@@ -36,7 +36,7 @@ describe('ProcurementStore', () => {
       purchaseOrderId: 'po', branchId: 'branch-bole',
       lines: [expect.objectContaining({ quantity: 5, mfgDate: null })]
     }));
-    expect(api.allPages).toHaveBeenCalledWith('procurement/orders');
+    expect(api.allPages).toHaveBeenCalledWith('procurement/orders', { params: { branchId: 'branch-bole' } });
     expect(api.allPages).toHaveBeenCalledWith('inventory/batches', expect.anything());
   });
 });

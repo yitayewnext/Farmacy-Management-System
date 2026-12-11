@@ -69,7 +69,7 @@ public sealed class SettingsWorkflowTests(FFSApiFactory factory) : IClassFixture
 
         var medicine = await Post(admin, "inventory/medicines", new
         {
-            generic = "Settings test medicine", form = "Tablet", schedule = "Rx",
+            generic = "Settings test medicine", form = "Tablet", schedule = "OTC",
             sku = "SETTINGS-TEST", unitPrice = 10.10m, costPrice = 4m
         });
         var medicineId = medicine.GetProperty("id").GetGuid();
@@ -106,6 +106,44 @@ public sealed class SettingsWorkflowTests(FFSApiFactory factory) : IClassFixture
         await Data(await admin.PutAsJsonAsync(Api + "settings/preferences", new { dailySummary = false }));
         inbox = await Data(await admin.GetAsync(Api + "notifications"));
         inbox.GetProperty("counts").GetProperty("summary").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Walk_in_sales_reject_prescription_only_medicines()
+    {
+        await factory.PrepareAsync();
+        using var admin = factory.CreateAuthorizedClient(factory.AdminToken);
+        var medicine = await Post(admin, "inventory/medicines", new
+        {
+            generic = "Walk-in Rx medicine", form = "Tablet", schedule = "Rx",
+            sku = "WALKIN-RX", unitPrice = 10m, costPrice = 4m
+        });
+        var medicineId = medicine.GetProperty("id").GetGuid();
+        await Post(admin, "inventory/batches", new
+        {
+            medicineId, branchId = factory.AdminBranchId, batchNo = "WALKIN-RX-LOT",
+            expiry = DateOnly.FromDateTime(DateTime.Today).AddYears(1), quantity = 5, unitCost = 4m
+        });
+
+        using var response = await admin.PostAsJsonAsync(Api + "billing/invoices", new
+        {
+            walkInName = "Walk-in customer", lines = new[] { new { medicineId, quantity = 1 } }
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("Prescription-only");
+    }
+
+    [Fact]
+    public async Task Controlled_register_requires_controlled_oversight()
+    {
+        await factory.PrepareAsync();
+        using var staff = factory.CreateAuthorizedClient(factory.StaffToken);
+        using var admin = factory.CreateAuthorizedClient(factory.AdminToken);
+
+        using var forbidden = await staff.GetAsync(Api + "dispensing/controlled-entries");
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await Data(await admin.GetAsync(Api + "dispensing/controlled-entries"));
     }
 
     private static async Task<JsonElement> Post(HttpClient client, string route, object body) =>

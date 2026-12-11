@@ -22,6 +22,6 @@ export type SectionKey = keyof typeof SECTION_PERMISSIONS;
 
 export const REPORT_PERMISSIONS = {
   margin: ['reports.financial'],
-  controlled: ['controlled.oversee', 'reports.financial'],
+  controlled: ['controlled.oversee'],
   audit: ['audit.export']
 } satisfies Record<string, Permission[]>;

@@ -389,11 +389,15 @@ public sealed class DispensingQuery(FFSDbContext db) : IDispensingQuery
                 x.Status == PrescriptionStatuses.Partial,
                 cancellationToken);
 
+        var partial = await prescriptions
+            .CountAsync(x => x.Status == PrescriptionStatuses.Partial, cancellationToken);
+
         var controlledToday = await controlled
             .CountAsync(x => x.LoggedAt >= dayStart, cancellationToken);
 
         return new DispensingKpiInputs(
             pending,
+            partial,
             dispensedToday,
             controlledToday,
             returnsToday);

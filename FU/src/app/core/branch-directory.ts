@@ -63,6 +63,15 @@ export class BranchDirectoryStore {
     return this.save(this.api.post<BranchDto>(`branches/${id}/state`, request), state === 'paused' ? 'paused' : 'opened');
   }
 
+  async archiveBranch(id: string): Promise<BranchActionResult> {
+    const result = await this.save(this.api.post<BranchDto>(`branches/${id}/archive`), 'archived');
+    if (result.ok) {
+      const userId = this.session.user()?.id;
+      if (userId) this.state.set({ userId, locations: this.locations().filter((item) => item.id !== id) });
+    }
+    return result;
+  }
+
   private async save(request: Observable<BranchDto>, action: string): Promise<BranchActionResult> {
     const userId = this.session.user()?.id;
     if (!userId || this.busy() || this.loading()) {

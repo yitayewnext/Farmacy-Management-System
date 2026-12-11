@@ -449,8 +449,24 @@ export class BillingAccountsComponent {
     });
   }
 
+  /** Set while the account drawer edits an existing account instead of opening one. */
+  editingAccountId: string | null = null;
+
   openNew(): void {
+    this.editingAccountId = null;
     this.draft = this.emptyDraft();
+    this.newSubmitted = false;
+    this.newOpen = true;
+  }
+
+  openEdit(): void {
+    const account = this.selectedAccount;
+    if (!account) return;
+    this.editingAccountId = account.id;
+    this.draft = {
+      name: account.name, type: account.type, contact: account.contact, phone: account.phone,
+      creditLimit: account.creditLimit, termsDays: account.termsDays, notes: account.notes
+    };
     this.newSubmitted = false;
     this.newOpen = true;
   }
@@ -459,13 +475,34 @@ export class BillingAccountsComponent {
     this.newOpen = false;
   }
 
+  readonly confirmArchiveId = signal<string | null>(null);
+
+  archiveBlockReason(account: CustomerAccount): string | null {
+    return account.balance !== 0 ? 'Settle the outstanding balance before archiving.' : null;
+  }
+
+  async archiveAccount(account: CustomerAccount): Promise<void> {
+    if (this.archiveBlockReason(account)) return;
+    if (this.confirmArchiveId() !== account.id) {
+      this.confirmArchiveId.set(account.id);
+      return;
+    }
+    this.confirmArchiveId.set(null);
+    if (!(await this.store.archiveAccount(account.id))) return;
+    this.close();
+    this.notice.set(`${account.code} · ${account.name} archived.`);
+  }
+
   async saveAccount(): Promise<void> {
     if (!this.draftValid) {
       this.newSubmitted = true;
       return;
     }
 
-    const account = await this.store.addAccount(this.draft);
+    const editing = this.editingAccountId;
+    const account = editing
+      ? await this.store.updateAccount(editing, this.draft)
+      : await this.store.addAccount(this.draft);
     if (!account) {
       this.newSubmitted = true;
       return;
@@ -473,6 +510,12 @@ export class BillingAccountsComponent {
 
     this.newOpen = false;
     this.newSubmitted = false;
+    this.editingAccountId = null;
+    if (editing) {
+      this.notice.set(`${account.code} · ${account.name} updated.`);
+      this.select(account);
+      return;
+    }
     this.notice.set(
       `${account.code} · ${account.name} opened with a ${this.formatMoney(
         account.creditLimit

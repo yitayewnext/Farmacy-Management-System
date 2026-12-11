@@ -237,6 +237,20 @@ export class BranchesLocationsComponent {
     this.applyState(await this.store.setBranchState(branch.id, 'paused'));
   }
 
+  readonly confirmArchiveId = signal<string | null>(null);
+
+  async archive(branch: BranchLocation): Promise<void> {
+    if (!this.canManage()) return;
+    if (this.confirmArchiveId() !== branch.id) {
+      this.confirmArchiveId.set(branch.id);
+      return;
+    }
+    this.confirmArchiveId.set(null);
+    const result = await this.store.archiveBranch(branch.id);
+    this.applyState(result);
+    if (result.ok) this.closeDetail();
+  }
+
   async resume(branch: BranchLocation): Promise<void> {
     if (!this.canManage()) return;
     this.applyState(await this.store.setBranchState(branch.id, 'active'));

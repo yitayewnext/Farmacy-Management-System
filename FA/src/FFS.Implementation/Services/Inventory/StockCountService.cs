@@ -1,4 +1,5 @@
 using FFS.Implementation.DTOs.Inventory;
+using FFS.Implementation.Interfaces.Inventory;
 using FFS.Implementation.Services.Common;
 using FFS.Infrastructure.DataContexts;
 using FFS.Infrastructure.Models.Inventory;
@@ -16,7 +17,7 @@ public sealed class StockCountService(
     ICurrentUserService user,
     IClock clock,
     IDocumentNumberGenerator numbers,
-    IAuditWriter audit)
+    IAuditWriter audit) : IStockCountService
 {
     private const string Open = "Open";
     private const string Submitted = "Submitted";
@@ -31,6 +32,42 @@ public sealed class StockCountService(
         var counts = await WithDetails(query).OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken);
         return PagedResult<StockCountDto>.From(counts.Select(Map).ToList(), page.NormalizedPage, page.NormalizedPageSize, total);
+    }
+
+    public async Task<StockCountDto> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var scope = ServiceHelpers.BranchFilter(user, null);
+        var count = await WithDetails(db.StockCounts.AsNoTracking()).SingleOrDefaultAsync(
+            x => x.Id == id && (scope == null || x.BranchId == scope), cancellationToken)
+            ?? throw new AppNotFoundException("The stock count was not found.");
+        return Map(count);
+    }
+
+    public async Task<StockCountDto> SaveLinesAsync(Guid id, SaveStockCountLinesRequest request, CancellationToken cancellationToken)
+    {
+        var count = await FindAsync(id, cancellationToken);
+        RequireStatus(count, Open);
+        if (request.Lines.Select(x => x.BatchId).Distinct().Count() != request.Lines.Count)
+        {
+            throw new ValidationAppException("lines", "Each batch may appear only once.");
+        }
+
+        var lines = count.Lines.ToDictionary(x => x.BatchId);
+        foreach (var progress in request.Lines)
+        {
+            if (!lines.TryGetValue(progress.BatchId, out var line))
+            {
+                throw new ValidationAppException("lines", "A saved line does not belong to this stock count.");
+            }
+            if (progress.Counted is < 0)
+            {
+                throw new ValidationAppException("lines", "Counted quantities cannot be negative.");
+            }
+            line.Counted = progress.Counted;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Map(count);
     }
 
     public async Task<StockCountDto> StartAsync(StartStockCountRequest request, CancellationToken cancellationToken)

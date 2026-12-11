@@ -2,11 +2,19 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { StatCardComponent } from '../../shared/components/stat-card/stat-card';
 import { BadgeComponent } from '../../shared/components/badge/badge';
-import { BillingStore } from '../../core/billing';
-import { DispensingStore } from '../../core/dispensing';
-import { InventoryStore, formatMoney, formatPrice } from '../../core/inventory';
-import { MoneyTotals, ReportsStore } from '../../core/reports';
+import { BillingStore, mapInvoice } from '../../core/billing';
+import { formatMoney, formatPrice } from '../../core/inventory';
+import type { DashboardSummaryDto } from '../../core/api/generated.models';
+import {
+  DailySales,
+  ReportRange,
+  ReportsStore,
+  isoDay,
+  rangeEndingDaysAgo,
+  rangeForDates
+} from '../../core/reports';
 import { SettingsStore } from '../../core/settings';
+import { AuthStore } from '../../core/auth';
 import { RevenueChartComponent } from './revenue-chart/revenue-chart';
 import {
   buildChartModel,
@@ -34,7 +42,14 @@ interface RecentInvoice {
   tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 }
 
-const MS_DAY = 86_400_000;
+interface ChartBucket {
+  from: string;
+  to: string;
+  label: string;
+}
+
+/** The API returns one daily point per day for at most this many days. */
+const MAX_CHART_DAYS = 366;
 
 @Component({
   selector: 'app-home',
@@ -46,76 +61,78 @@ const MS_DAY = 86_400_000;
 export class HomeComponent {
   private readonly settings = inject(SettingsStore);
   private readonly billing = inject(BillingStore);
-  private readonly dispensing = inject(DispensingStore);
-  private readonly inventory = inject(InventoryStore);
   private readonly reports = inject(ReportsStore);
+  private readonly auth = inject(AuthStore);
 
   readonly user = this.settings.profile;
+  readonly summary = signal<DashboardSummaryDto | null>(null);
+
+  /** Only financial-report holders can read sales figures. */
+  readonly showRevenue = computed(() => this.reports.canViewFinancial());
+  readonly showInvoices = computed(
+    () => this.reports.canViewFinancial() || this.auth.has('pos.sales')
+  );
 
   readonly stats = computed<DashboardStat[]>(() => {
-    const current = this.reports.totals(this.reports.salesWithin(30));
-    const prior = this.totalsBetween(30, 60);
-    const delta = prior.revenue > 0
-      ? ((current.revenue - prior.revenue) / prior.revenue) * 100
-      : null;
-    const revenueChange = delta === null
-      ? 'No sales in the prior 30 days'
-      : `${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}% vs previous 30 days`;
+    const summary = this.summary();
+    if (!summary) return [];
 
-    const awaiting = this.dispensing.awaitingCount();
-    const partial = this.dispensing.partialCount();
-    const lowStock = this.inventory.reorderRows().length;
-    const outOfStock = this.inventory.outOfStockCount();
-    const expiring = this.inventory.criticalBatches().filter((batch) => batch.qty > 0).length;
-    const openClaims = this.billing
-      .claims()
-      .filter((claim) => claim.status !== 'Paid' && claim.status !== 'Rejected').length;
-
-    return [
-      {
+    const stats: DashboardStat[] = [];
+    if (summary.revenue) {
+      const current = summary.revenue.revenue;
+      const prior = summary.previousRevenue?.revenue ?? 0;
+      const delta = prior > 0 ? ((current - prior) / prior) * 100 : null;
+      stats.push({
         label: 'Revenue · 30 days',
-        value: formatMoney(current.revenue),
-        change: revenueChange,
+        value: formatMoney(current),
+        change:
+          delta === null
+            ? 'No sales in the prior 30 days'
+            : `${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}% vs previous 30 days`,
         tone: delta === null ? 'muted' : delta >= 0 ? 'up' : 'danger'
-      },
+      });
+    }
+
+    const partial = summary.partialPrescriptions;
+    stats.push(
       {
         label: 'Prescriptions waiting',
-        value: `${awaiting}`,
+        value: `${summary.pendingPrescriptions}`,
         change: partial > 0 ? `${partial} partially dispensed` : 'All ready to dispense',
         tone: partial > 0 ? 'warning' : 'muted'
       },
       {
         label: 'Low-stock medicines',
-        value: `${lowStock}`,
-        change: `${outOfStock} out of stock · ${expiring} expiring in 30 days`,
-        tone: outOfStock > 0 ? 'danger' : lowStock > 0 ? 'warning' : 'muted'
+        value: `${summary.lowStockCount}`,
+        change: `${summary.outOfStockCount} out of stock · ${summary.expiringSoonCount} expiring soon`,
+        tone:
+          summary.outOfStockCount > 0 ? 'danger' : summary.lowStockCount > 0 ? 'warning' : 'muted'
       },
       {
         label: 'Insurance receivable',
-        value: formatMoney(this.billing.insuranceReceivable()),
-        change: `${openClaims} claims awaiting settlement`,
-        tone: this.billing.insuranceReceivable() > 0 ? 'warning' : 'muted'
+        value: formatMoney(summary.insuranceReceivable),
+        change: `${summary.openClaims} claims awaiting settlement`,
+        tone: summary.insuranceReceivable > 0 ? 'warning' : 'muted'
       }
-    ];
+    );
+    return stats;
   });
 
   readonly recentInvoices = computed<RecentInvoice[]>(() =>
-    [...this.billing.invoices()]
-      .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
-      .slice(0, 5)
-      .map((invoice) => {
-        const units = invoice.lines.reduce((total, line) => total + line.qty, 0);
-        const status = this.billing.invoiceStatus(invoice);
-        return {
-          id: invoice.id,
-          number: invoice.number,
-          customer: invoice.customerName,
-          items: `${invoice.lines.length} item${invoice.lines.length === 1 ? '' : 's'} · ${units} units`,
-          amount: formatPrice(invoice.subtotal + invoice.tax),
-          status,
-          tone: this.billing.invoiceTone(status)
-        };
-      })
+    (this.summary()?.recentInvoices ?? []).map((dto) => {
+      const invoice = mapInvoice(dto);
+      const units = invoice.lines.reduce((total, line) => total + line.qty, 0);
+      const status = this.billing.invoiceStatus(invoice);
+      return {
+        id: invoice.id,
+        number: invoice.number,
+        customer: invoice.customerName,
+        items: `${invoice.lines.length} item${invoice.lines.length === 1 ? '' : 's'} · ${units} units`,
+        amount: formatPrice(invoice.subtotal + invoice.tax),
+        status,
+        tone: this.billing.invoiceTone(status)
+      };
+    })
   );
 
   selectedRange: DashboardRange = '6d';
@@ -124,6 +141,7 @@ export class HomeComponent {
   rangeError = '';
 
   readonly chart = signal<ChartModel>(emptyChartModel());
+  private chartRequest = 0;
 
   readonly chartSummary = computed(() => {
     const { points } = this.chart();
@@ -135,8 +153,8 @@ export class HomeComponent {
   });
 
   constructor() {
-    void this.reports.load();
-    this.applySeries('6d');
+    void this.reports.dashboard().then((summary) => this.summary.set(summary));
+    if (this.showRevenue()) this.applySeries('6d');
   }
 
   setRange(event: Event): void {
@@ -174,96 +192,66 @@ export class HomeComponent {
   }
 
   private applySeries(range: Exclude<DashboardRange, 'custom'>): void {
-    if (range === '12m') {
-      this.showBuckets(this.monthBuckets());
-    } else if (range === '6d' || range === '7d') {
-      this.showBuckets(this.dayBuckets(range === '6d' ? 6 : 7));
-    } else {
-      this.showBuckets(this.rangeBuckets(range));
+    switch (range) {
+      case 'today':
+        void this.showRange(rangeEndingDaysAgo(1), (days) => [
+          { from: days[0], to: days[0], label: 'Today' }
+        ]);
+        return;
+      case '6d':
+      case '7d':
+        void this.showRange(rangeEndingDaysAgo(range === '6d' ? 6 : 7), (days) =>
+          days.map((day) => ({ from: day, to: day, label: weekday(day) }))
+        );
+        return;
+      case '30d':
+        void this.showRange(rangeEndingDaysAgo(30), (days) => spread(days, 10));
+        return;
+      case '90d':
+        void this.showRange(rangeEndingDaysAgo(90), (days) => spread(days, 13));
+        return;
+      case '12m': {
+        const now = new Date();
+        const first = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+        const range12 = rangeForDates(isoDay(first), isoDay(now));
+        if (range12) void this.showRange(range12, (days) => months(days));
+        return;
+      }
     }
-  }
-
-  private rangeBuckets(range: 'today' | '30d' | '90d'): ChartBucket[] {
-    const today = startOfToday();
-
-    if (range === 'today') {
-      const labels = ['12 AM', '4 AM', '8 AM', '12 PM', '4 PM', '8 PM'];
-      return this.bucketSeries(today, today + MS_DAY, labels.length, (_, index) => labels[index]);
-    }
-
-    const days = range === '30d' ? 30 : 90;
-    const count = range === '30d' ? 10 : 13;
-    return this.bucketSeries(today - (days - 1) * MS_DAY, today + MS_DAY, count, (date) =>
-      shortDate(date)
-    );
-  }
-
-  private dayBuckets(days: number): ChartBucket[] {
-    const today = startOfToday();
-    return Array.from({ length: days }, (_, index) => {
-      const start = today - (days - 1 - index) * MS_DAY;
-      return {
-        start,
-        end: start + MS_DAY,
-        label: new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(new Date(start))
-      };
-    });
-  }
-
-  private monthBuckets(): ChartBucket[] {
-    const now = new Date();
-    return Array.from({ length: 12 }, (_, index) => {
-      const start = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
-      const end = new Date(now.getFullYear(), now.getMonth() - 10 + index, 1);
-      return {
-        start: start.getTime(),
-        end: end.getTime(),
-        label: new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(start)
-      };
-    });
   }
 
   private updateCustomRange(): void {
     if (!this.customStart || !this.customEnd) return;
 
-    const start = new Date(`${this.customStart}T00:00:00`);
-    const end = new Date(`${this.customEnd}T00:00:00`);
-    if (end < start) {
+    const range = rangeForDates(this.customStart, this.customEnd);
+    if (!range) {
       this.rangeError = 'End date must be on or after the start date.';
+      return;
+    }
+    if (range.days > MAX_CHART_DAYS) {
+      this.rangeError = 'Choose a range of at most one year.';
       return;
     }
 
     this.rangeError = '';
-    const span = end.getTime() - start.getTime() + MS_DAY;
-    const count = Math.min(12, Math.max(2, Math.ceil(span / MS_DAY)));
-    this.showBuckets(
-      this.bucketSeries(start.getTime(), start.getTime() + span, count, (date) => shortDate(date))
+    void this.showRange(range, (days) => spread(days, Math.min(12, Math.max(2, days.length))));
+  }
+
+  /** Loads daily sales for the window and sums them into the buckets the layout asks for. */
+  private async showRange(
+    range: ReportRange,
+    layout: (days: string[]) => ChartBucket[]
+  ): Promise<void> {
+    const request = ++this.chartRequest;
+    const summary = await this.reports.fetchSales(range);
+    if (request !== this.chartRequest) return;
+
+    const daily = summary?.daily ?? [];
+    const days = daysOf(range);
+    const buckets = layout(days);
+    const data = buckets.map((bucket) =>
+      Math.round(revenueBetween(daily, bucket.from, bucket.to) * 100) / 100
     );
-  }
-
-  private bucketSeries(
-    start: number,
-    end: number,
-    count: number,
-    label: (date: Date, index: number) => string
-  ): ChartBucket[] {
-    const width = (end - start) / count;
-    return Array.from({ length: count }, (_, index) => ({
-      start: start + index * width,
-      end: start + (index + 1) * width,
-      label: label(new Date(start + index * width), index)
-    }));
-  }
-
-  private showBuckets(buckets: ChartBucket[]): void {
-    const data = buckets.map((bucket) => {
-      let total = 0;
-      for (const line of this.reports.salesLedger()) {
-        const at = Date.parse(line.at);
-        if (at >= bucket.start && at < bucket.end) total += (line.lineTotal ?? line.qty * line.unitPrice);
-      }
-      return Math.round(total * 100) / 100;
-    });
 
     this.chart.set(
       buildChartModel(
@@ -273,31 +261,62 @@ export class HomeComponent {
       )
     );
   }
+}
 
-  private totalsBetween(startDaysAgo: number, endDaysAgo: number): MoneyTotals {
-    const now = Date.now();
-    const from = now - startDaysAgo * MS_DAY;
-    const to = now - endDaysAgo * MS_DAY;
-    return this.reports.totals(
-      this.reports.salesLedger().filter((line) => {
-        const at = Date.parse(line.at);
-        return at >= from && at < to;
-      })
-    );
+function daysOf(range: ReportRange): string[] {
+  if (!range.from || !range.to) return [];
+  const start = localDate(range.from);
+  return Array.from({ length: range.days }, (_, index) =>
+    isoDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + index))
+  );
+}
+
+function revenueBetween(daily: DailySales[], from: string, to: string): number {
+  return daily
+    .filter((point) => point.date >= from && point.date <= to)
+    .reduce((total, point) => total + point.revenue, 0);
+}
+
+/** Splits consecutive days into `count` near-equal buckets labelled by their first day. */
+function spread(days: string[], count: number): ChartBucket[] {
+  if (days.length === 0) return [];
+  const buckets = Math.min(count, days.length);
+  return Array.from({ length: buckets }, (_, index) => {
+    const first = Math.floor((index * days.length) / buckets);
+    const last = Math.floor(((index + 1) * days.length) / buckets) - 1;
+    return { from: days[first], to: days[last], label: shortDate(days[first]) };
+  });
+}
+
+function months(days: string[]): ChartBucket[] {
+  const buckets: ChartBucket[] = [];
+  for (const day of days) {
+    const month = day.slice(0, 7);
+    const current = buckets[buckets.length - 1];
+    if (current && current.from.slice(0, 7) === month) {
+      current.to = day;
+    } else {
+      buckets.push({
+        from: day,
+        to: day,
+        label: new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(localDate(day))
+      });
+    }
   }
+  return buckets;
 }
 
-interface ChartBucket {
-  start: number;
-  end: number;
-  label: string;
+function localDate(iso: string): Date {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(year, month - 1, day);
 }
 
-function startOfToday(): number {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+function weekday(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(localDate(iso));
 }
 
-function shortDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(date);
+function shortDate(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(
+    localDate(iso)
+  );
 }

@@ -311,7 +311,29 @@ public sealed class InvoiceRepository(FFSDbContext db) : IInvoiceRepository
             .OrderBy(x => x.IssuedAt)
             .ToListAsync(cancellationToken);
 
+    public Task<Invoice?> FindForReturnAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        db.Invoices
+            .Include(x => x.Lines)
+            .Include(x => x.StockAllocations)
+            .Include(x => x.PaymentAllocations)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<InvoiceReturn>> ListReturnsAsync(
+        Guid invoiceId,
+        CancellationToken cancellationToken = default) =>
+        await db.InvoiceReturns
+            .AsNoTracking()
+            .Include(x => x.Medicine)
+            .Include(x => x.RefundPayment)
+            .Where(x => x.InvoiceId == invoiceId)
+            .OrderByDescending(x => x.LoggedAt)
+            .ToListAsync(cancellationToken);
+
     public void Add(Invoice invoice) => db.Invoices.Add(invoice);
+
+    public void AddReturn(InvoiceReturn invoiceReturn) => db.InvoiceReturns.Add(invoiceReturn);
 
     private IQueryable<Invoice> DetailedQuery() =>
         db.Invoices
@@ -410,6 +432,13 @@ public sealed class PaymentRepository(FFSDbContext db) : IPaymentRepository
             .Include(x => x.Claim)
             .Include(x => x.Allocations)
             .ThenInclude(x => x.Invoice)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public Task<Payment?> FindForRefundAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        db.Payments
+            .Include(x => x.Invoice)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public void Add(Payment payment) => db.Payments.Add(payment);

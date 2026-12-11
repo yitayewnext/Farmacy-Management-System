@@ -1,9 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { LucideChartNoAxesColumnIncreasing, LucideDownload } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
-import { downloadCsv } from '../../../core/csv';
 import {
   CategoryMarginRow,
   MedicineMarginRow,
@@ -11,9 +10,12 @@ import {
   REPORT_PERIODS,
   ReportPeriod,
   ReportsStore,
-  SegmentMarginRow
+  SegmentMarginRow,
+  rangeForDays
 } from '../../../core/reports';
 import { formatMoney, formatPrice } from '../../../core/inventory';
+
+const EMPTY_TOTALS: MoneyTotals = { revenue: 0, cost: 0, margin: 0, units: 0, marginPct: 0 };
 
 @Component({
   selector: 'app-report-margin',
@@ -38,29 +40,34 @@ export class ReportMarginComponent {
   readonly formatMoney = formatMoney;
   readonly formatPrice = formatPrice;
 
-  readonly rows = computed(() => this.store.marginByCategory(this.period()));
+  readonly range = computed(() => rangeForDays(this.period()));
 
-  readonly segments = computed(() => this.store.marginSegments(this.period()));
+  readonly rows = computed<CategoryMarginRow[]>(() => this.store.margins()?.categories ?? []);
 
-  readonly totals = computed(() => this.store.totals(this.store.salesWithin(this.period())));
+  readonly segments = computed<SegmentMarginRow[]>(() => this.store.margins()?.segments ?? []);
 
-  readonly categoryRows = computed<MedicineMarginRow[]>(() => {
-    const category = this.selectedCategory();
-    return category ? this.store.marginsFor(category, this.period()) : [];
-  });
+  readonly totals = computed<MoneyTotals>(() => this.store.margins()?.totals ?? EMPTY_TOTALS);
+
+  readonly categoryRows = computed<MedicineMarginRow[]>(() =>
+    this.selectedCategory() ? this.store.categoryMargins() : []
+  );
 
   readonly categoryTotals = computed<MoneyTotals>(() => {
     const category = this.selectedCategory();
-    if (!category) return { revenue: 0, cost: 0, margin: 0, units: 0, marginPct: 0 };
-    return this.store.totals(
-      this.store
-        .salesWithin(this.period())
-        .filter(
-          (line) =>
-            this.store.inventory.medicineById(line.medicineId)?.category === category
-        )
-    );
+    return this.rows().find((row) => row.category === category) ?? EMPTY_TOTALS;
   });
+
+  constructor() {
+    effect(() => {
+      const range = this.range();
+      untracked(() => void this.store.loadMargins(range));
+    });
+    effect(() => {
+      const category = this.selectedCategory();
+      const range = this.range();
+      if (category) untracked(() => void this.store.loadCategoryMargins(range, category));
+    });
+  }
 
   readonly maxMargin = computed(() =>
     Math.max(1, ...this.rows().map((row) => row.marginPct))
@@ -97,18 +104,6 @@ export class ReportMarginComponent {
   }
 
   exportCsv(): void {
-    downloadCsv(
-      `margin-by-category-${this.period()}d.csv`,
-      ['Category', 'Medicines sold', 'Units', 'Revenue', 'Cost', 'Gross margin', 'Margin %'],
-      this.rows().map((row) => [
-        row.category,
-        row.medicines,
-        row.units,
-        row.revenue.toFixed(2),
-        row.cost.toFixed(2),
-        row.margin.toFixed(2),
-        row.marginPct.toFixed(1)
-      ])
-    );
+    void this.store.export('margins', this.range());
   }
 }

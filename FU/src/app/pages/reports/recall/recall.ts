@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   LucideBan,
   LucideDownload,
@@ -11,8 +11,12 @@ import { BadgeComponent, BadgeVariant } from '../../../shared/components/badge/b
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { downloadCsv } from '../../../core/csv';
 import { DocumentAlign, DocumentService } from '../../../core/documents';
-import { BatchMatch, RecallCustomer, RecallResult, ReportsStore } from '../../../core/reports';
-import { DispenseReturn } from '../../../core/dispensing';
+import {
+  BatchMatch,
+  RecallCustomer,
+  RecallResult,
+  ReportsStore
+} from '../../../core/reports';
 import {
   Batch,
   ExpiryState,
@@ -52,22 +56,38 @@ export class ReportRecallComponent {
 
   readonly quickBatches = computed(() => this.store.soldBatchNumbers().slice(0, 10));
 
-  readonly matches = computed<BatchMatch[]>(() => this.store.batchMatches(this.query()));
+  readonly matches = computed<BatchMatch[]>(() =>
+    this.query().trim() ? this.store.matches() : []
+  );
 
   readonly recall = computed<RecallResult | undefined>(() => {
     const batchNo = this.selectedBatch();
-    return batchNo ? this.store.recall(batchNo) : undefined;
+    const result = this.store.recall();
+    return batchNo && result?.batchNo === batchNo ? result : undefined;
   });
+
+  constructor() {
+    void this.store.loadSoldBatches();
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+    effect(() => {
+      const query = this.query();
+      clearTimeout(timer);
+      timer = setTimeout(() => untracked(() => void this.store.searchBatches(query)), 250);
+    });
+    effect(() => {
+      const batchNo = this.selectedBatch();
+      untracked(() => void this.store.loadRecall(batchNo));
+    });
+  }
 
   readonly allQuarantined = computed(() => {
     const result = this.recall();
     return !!result && result.batches.length > 0 && result.batches.every((b) => b.quarantined);
   });
 
-  readonly exposureUnits = computed(() => {
-    const result = this.recall();
-    return result ? result.shelfUnits + result.dispensedUnits - result.returnedUnits : 0;
-  });
+  readonly exposureUnits = computed(() => this.recall()?.exposureUnits ?? 0);
 
   setQuery(value: string): void {
     this.query.set(value);
@@ -153,7 +173,7 @@ export class ReportRecallComponent {
     ]);
     const returnRows = result.returns.map((item) => [
       item.number,
-      this.returnPatient(item),
+      item.patientName,
       formatStamp(item.loggedAt),
       item.reason,
       item.disposition,
@@ -254,10 +274,6 @@ export class ReportRecallComponent {
 
   customerName(customer: RecallCustomer): string {
     return customer.patient?.name ?? 'Walk-in customer';
-  }
-
-  returnPatient(item: DispenseReturn): string {
-    return this.store.dispensing.patientById(item.patientId)?.name ?? 'Walk-in customer';
   }
 
   plural(count: number, singular: string, plural = `${singular}s`): string {

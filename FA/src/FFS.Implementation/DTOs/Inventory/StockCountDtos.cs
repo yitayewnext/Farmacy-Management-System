@@ -8,6 +8,9 @@ public sealed record StartStockCountRequest(
     [MaxLength(500)] string? Note);
 
 public sealed record StockCountQuantity(Guid BatchId, [Range(0, int.MaxValue)] int Counted);
+public sealed record StockCountProgress(Guid BatchId, [Range(0, int.MaxValue)] int? Counted);
+public sealed record SaveStockCountLinesRequest([MinLength(1), MaxLength(200)] IReadOnlyList<StockCountProgress> Lines);
+
 public sealed record SubmitStockCountRequest([MinLength(1), MaxLength(200)] IReadOnlyList<StockCountQuantity> Lines);
 
 public sealed record StockCountLineDto(Guid BatchId, string BatchNo, string MedicineName, int Expected, int? Counted);

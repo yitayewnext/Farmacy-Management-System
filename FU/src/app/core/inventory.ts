@@ -3,7 +3,7 @@ import { forkJoin, map } from 'rxjs';
 import { ApiClient } from './api/api-client';
 import type {
   BatchDto, CreateAdjustmentRequest, CreateBatchRequest, CreateMedicineRequest, InventoryKpiDto,
-  MedicineDto, MedicineRequest, ReorderSuggestionDto, StockAdjustmentDto
+  MedicineDto, MedicineRequest, ReorderSuggestionDto, StockAdjustmentDto, UpdateBatchRequest
 } from './api/generated.models';
 import { upsert, workspaceData } from './api/workspace-data';
 
@@ -130,6 +130,23 @@ export interface BatchDraft {
   location: string;
 }
 
+export interface BatchCorrection {
+  expiry: string;
+  unitCost: number;
+  location: string;
+  reason: string;
+}
+
+/**
+ * Builds an in-store EAN-13 barcode (GS1 prefix 200–299 is reserved for internal use)
+ * from a running sequence, so the same medicine count always yields the same code.
+ */
+export function internalBarcode(sequence: number): string {
+  const body = `200${`${Math.max(0, Math.floor(sequence))}`.padStart(9, '0').slice(-9)}`;
+  const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
+
 export interface ReorderSuggestion {
   medicine: Medicine;
   suggestedQty: number;
@@ -250,13 +267,14 @@ interface InventorySnapshot {
   adjustments: StockAdjustment[];
   kpis: InventoryKpiDto | null;
   reorder: ReorderSuggestionDto[];
+  archived: Medicine[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class InventoryStore {
   private readonly api = inject(ApiClient);
   private readonly state = workspaceData<InventorySnapshot>({
-    medicines: [], batches: [], adjustments: [], kpis: null, reorder: []
+    medicines: [], batches: [], adjustments: [], kpis: null, reorder: [], archived: []
   });
 
   readonly loading = this.state.loading;
@@ -265,6 +283,9 @@ export class InventoryStore {
   readonly medicines = computed(() => this.state.data().medicines);
   readonly batches = computed(() => this.state.data().batches);
   readonly adjustments = computed(() => this.state.data().adjustments);
+  readonly archivedMedicines = computed(() => this.state.data().archived);
+  readonly canEditCatalog = computed(() => this.state.user()?.permissions.includes('drugs.add') ?? false);
+  readonly canCorrectBatches = computed(() => this.state.user()?.permissions.includes('adjustments.approve') ?? false);
   readonly totalUnits = computed(() => this.state.data().kpis?.totalUnits ?? 0);
   readonly stockValue = computed(() => this.state.data().kpis?.stockValue ?? 0);
   readonly outOfStockCount = computed(() => this.state.data().kpis?.outOfStockCount ?? 0);
@@ -295,7 +316,8 @@ export class InventoryStore {
       batches: batches.map(mapBatch),
       adjustments: adjustments.map(mapAdjustment),
       kpis,
-      reorder
+      reorder,
+      archived: this.state.data().archived
     }))), 'Could not load inventory.');
   }
 
@@ -344,6 +366,56 @@ export class InventoryStore {
       'Could not update the medicine price.', () => this.load()
     );
     return result && mapMedicine(result);
+  }
+
+  async updateMedicine(id: string, draft: MedicineDraft): Promise<Medicine | undefined> {
+    const result = await this.state.save(
+      this.api.put<MedicineDto>(`inventory/medicines/${id}`, medicineRequest(draft)),
+      'Could not update the medicine.', () => this.load()
+    );
+    return result && mapMedicine(result);
+  }
+
+  async archiveMedicine(id: string): Promise<boolean> {
+    const result = await this.state.save(
+      this.api.delete<unknown>(`inventory/medicines/${id}`, { params: { branchId: this.state.user()?.branchId } }),
+      'Could not archive the medicine.', async () => {
+        await this.load();
+        await this.loadArchivedMedicines();
+      }
+    );
+    return result !== undefined;
+  }
+
+  async restoreMedicine(id: string): Promise<Medicine | undefined> {
+    const result = await this.state.save(
+      this.api.post<MedicineDto>(`inventory/medicines/${id}/restore`),
+      'Could not restore the medicine.', async () => {
+        await this.load();
+        await this.loadArchivedMedicines();
+      }
+    );
+    return result && mapMedicine(result);
+  }
+
+  loadArchivedMedicines(): Promise<boolean> {
+    return this.state.query(
+      this.api.allPages<MedicineDto>('inventory/medicines', { params: { includeArchived: true } }),
+      'Could not load archived medicines.',
+      (items) => this.state.update((state) => ({
+        ...state, archived: items.filter((item) => item.isArchived).map(mapMedicine)
+      }))
+    );
+  }
+
+  async updateBatch(id: string, correction: BatchCorrection): Promise<Batch | undefined> {
+    const request: UpdateBatchRequest = {
+      expiry: correction.expiry, unitCost: correction.unitCost,
+      location: correction.location.trim(), reason: correction.reason.trim()
+    };
+    const result = await this.state.save(this.api.put<BatchDto>(`inventory/batches/${id}`, request),
+      'Could not correct the batch.', () => this.load());
+    return result && mapBatch(result);
   }
 
   async addBatch(draft: BatchDraft): Promise<Batch | undefined> {

@@ -1,10 +1,10 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { forkJoin, map, of, switchMap } from 'rxjs';
 import { ApiClient } from './api/api-client';
 import type {
   PayerDto, PayerRequest, PolicyDto, PolicyRequest, ClaimDto, InvoiceDto, CreateInvoiceRequest,
-  PaymentDto, RecordPaymentRequest, CustomerAccountDto, CustomerAccountRequest,
-  ChronicMedicationDto, ChronicMedicationRequest
+  PaymentDto, RecordPaymentRequest, RefundPaymentRequest, CustomerAccountDto, CustomerAccountRequest,
+  ChronicMedicationDto, ChronicMedicationRequest, CreateInvoiceReturnRequest, InvoiceReturnDto
 } from './api/generated.models';
 import { upsert, workspaceData } from './api/workspace-data';
 import { InventoryStore, baseUnits, daysUntil, formatPrice, type QuantityUnit } from './inventory';
@@ -123,7 +123,7 @@ export interface Invoice {
   issuedAt: string;
   dueAt: string;
   note: string;
-  stockTaken?: { batchId: string; qty: number }[];
+  stockTaken?: { batchId: string; batchNo: string; medicineId: string; qty: number; returned: number }[];
   voidedAt?: string | null;
   voidReason?: string;
 }
@@ -146,6 +146,9 @@ export interface Payment {
   receivedAt: string;
   receivedBy: string;
   note: string;
+  refundOfPaymentId: string | null;
+  refundedAt: string | null;
+  refundReason: string;
 }
 
 export interface CustomerAccount {
@@ -285,6 +288,7 @@ export class BillingStore {
   readonly busy = this.state.busy;
   readonly error = this.state.error;
   readonly canDiscount = computed(() => this.state.user()?.permissions.includes("billing.discount") ?? false);
+  readonly canRecordRefunds = computed(() => this.state.user()?.permissions.includes("refunds.record") ?? false);
   readonly payers = computed(() => this.state.data().payers);
   readonly policies = computed(() => this.state.data().policies);
   readonly claims = computed(() => this.state.data().claims);
@@ -640,7 +644,8 @@ export class BillingStore {
   voidBlockReason(invoice: Invoice): string | null {
     if (invoice.voidedAt) return 'Invoice is already void.';
     if (invoice.dispenseId) return 'Use the prescription return workflow for this invoice.';
-    if (invoice.paid > 0 || this.paymentsFor(invoice.id).length > 0) {
+    const netPaid = sum(this.paymentsFor(invoice.id).map((payment) => payment.amount));
+    if (invoice.paid > 0 || netPaid > 0) {
       return 'Payments are recorded against this invoice — refund the receipt before voiding.';
     }
     const claim = this.claimsForInvoice(invoice.id).find(
@@ -660,6 +665,27 @@ export class BillingStore {
     return result && mapPayer(result);
   }
 
+  async updatePayer(id: string, draft: PayerDraft): Promise<Payer | undefined> {
+    const request: PayerRequest = { ...draft };
+    const result = await this.state.save(this.api.put<PayerDto>(`billing/payers/${id}`, request),
+      'Could not update the payer.', (item) => this.state.update((state) => ({ ...state, payers: upsert(state.payers, mapPayer(item)) })));
+    return result && mapPayer(result);
+  }
+
+  async archivePayer(id: string): Promise<boolean> {
+    return !!await this.state.save(this.api.post<PayerDto>(`billing/payers/${id}/archive`),
+      'Could not archive the payer.', () => this.state.update((state) => ({
+        ...state, payers: state.payers.filter((payer) => payer.id !== id)
+      })));
+  }
+
+  async archiveAccount(id: string): Promise<boolean> {
+    return !!await this.state.save(this.api.post<CustomerAccountDto>(`billing/accounts/${id}/archive`),
+      'Could not archive the account.', () => this.state.update((state) => ({
+        ...state, accounts: state.accounts.filter((account) => account.id !== id)
+      })));
+  }
+
   async addPolicy(draft: PolicyDraft): Promise<Policy | undefined> {
     const request: PolicyRequest = { ...draft };
     const result = await this.state.save(this.api.post<PolicyDto>('billing/policies', request),
@@ -676,6 +702,14 @@ export class BillingStore {
     const request: CustomerAccountRequest = { ...draft, patientId: null };
     const result = await this.state.save(this.api.post<CustomerAccountDto>('billing/accounts', request),
       'Could not create the account.', (item) => this.state.update((state) => ({ ...state, accounts: upsert(state.accounts, mapAccount(item)) })));
+    return result && mapAccount(result);
+  }
+
+  /** Keeps the account's patient link: the update request replaces every field. */
+  async updateAccount(id: string, draft: AccountDraft): Promise<CustomerAccount | undefined> {
+    const request: CustomerAccountRequest = { ...draft, patientId: this.accountById(id)?.patientId ?? null };
+    const result = await this.state.save(this.api.put<CustomerAccountDto>(`billing/accounts/${id}`, request),
+      'Could not update the account.', (item) => this.state.update((state) => ({ ...state, accounts: upsert(state.accounts, mapAccount(item)) })));
     return result && mapAccount(result);
   }
 
@@ -700,6 +734,50 @@ export class BillingStore {
 
   recordInvoicePayment(id: string, draft: PaymentDraft): Promise<Payment | undefined> {
     return this.recordPayment(`billing/invoices/${id}/payments`, draft);
+  }
+
+  /** Returns recorded against the invoice most recently passed to `loadReturns`. */
+  readonly invoiceReturns = signal<InvoiceReturnDto[]>([]);
+
+  /** Counter-sale returns need a fully paid walk-in invoice without a payer or account. */
+  returnBlockReason(invoice: Invoice): string | null {
+    if (invoice.voidedAt) return 'Invoice is void.';
+    if (invoice.dispenseId) return 'Use the prescription return workflow for this invoice.';
+    if (invoice.onAccount || invoice.payerId || invoice.coverage > 0) {
+      return 'Returns on insured or on-account invoices are not supported — void the invoice instead.';
+    }
+    if (invoice.paid <= 0 || this.invoiceBalance(invoice) > 0) return 'Settle the invoice before returning items.';
+    return null;
+  }
+
+  async loadReturns(invoiceId: string): Promise<void> {
+    this.invoiceReturns.set([]);
+    await this.state.query(
+      this.api.get<InvoiceReturnDto[]>(`billing/invoices/${invoiceId}/returns`),
+      'Could not load returns.',
+      (items) => this.invoiceReturns.set(items));
+  }
+
+  async recordReturn(invoiceId: string, request: CreateInvoiceReturnRequest): Promise<InvoiceReturnDto | undefined> {
+    const result = await this.state.save(
+      this.api.post<InvoiceReturnDto>(`billing/invoices/${invoiceId}/returns`, request),
+      'Could not record the return.',
+      async () => { await Promise.all([this.load(), this.inventory.load()]); });
+    if (result) this.invoiceReturns.update((items) => [result, ...items]);
+    return result;
+  }
+
+  /** A receipt can be refunded once, and only when it was taken directly against an invoice. */
+  canRefund(payment: Payment): boolean {
+    return payment.amount > 0 && !payment.refundedAt && !payment.refundOfPaymentId &&
+      !!payment.invoiceId && !payment.accountId && !payment.claimId;
+  }
+
+  async refundPayment(id: string, reason: string): Promise<Payment | undefined> {
+    const request: RefundPaymentRequest = { reason };
+    const result = await this.state.save(this.api.post<PaymentDto>(`billing/payments/${id}/refund`, request),
+      'Could not refund the payment.', () => this.load());
+    return result && mapPayment(result);
   }
 
   recordAccountPayment(id: string, draft: PaymentDraft): Promise<Payment | undefined> {
@@ -769,11 +847,14 @@ function mapClaim(dto: ClaimDto): Claim {
   return { ...dto, status: dto.status as ClaimStatus };
 }
 
-function mapInvoice(dto: InvoiceDto): Invoice {
+export function mapInvoice(dto: InvoiceDto): Invoice {
   return {
     ...dto, status: dto.status as InvoiceStatus,
     lines: dto.lines.map((line) => ({ ...line, qty: line.quantity })),
-    stockTaken: dto.stockAllocations.map((line) => ({ batchId: line.batchId, qty: line.quantity }))
+    stockTaken: dto.stockAllocations.map((line) => ({
+      batchId: line.batchId, batchNo: line.batchNo, medicineId: line.medicineId,
+      qty: line.quantity, returned: line.returnedQuantity ?? 0
+    }))
   };
 }
 

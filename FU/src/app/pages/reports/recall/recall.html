@@ -105,7 +105,7 @@
                   <td>
                     <div class="inv-med">
                       <strong>{{ batch.location }}</strong>
-                      <small>Received {{ formatStamp(batch.received) }}</small>
+                      <small>{{ batch.branchName }}</small>
                     </div>
                   </td>
                   <td class="inv-mono">{{ batch.batchNo }}</td>
@@ -196,7 +196,7 @@
                 @for (item of result.returns; track item.id) {
                   <tr>
                     <td class="inv-mono">{{ item.number }}</td>
-                    <td>{{ returnPatient(item) }}</td>
+                    <td>{{ item.patientName }}</td>
                     <td>{{ formatStamp(item.loggedAt) }}</td>
                     <td>{{ item.reason }}</td>
                     <td>{{ item.disposition }}</td>

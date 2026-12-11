@@ -33,6 +33,11 @@ public sealed class BillingController(IBillingService billing) : ApiControllerBa
         CancellationToken cancellationToken) =>
         Envelope(await billing.UpdatePayerAsync(id, request, cancellationToken), "Payer updated.");
 
+    [HttpPost("payers/{id:guid}/archive")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ProcessPosSales)]
+    public async Task<ActionResult<ApiResponse<PayerDto>>> ArchivePayer(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await billing.ArchivePayerAsync(id, cancellationToken), "Payer archived.");
+
     [HttpGet("policies")]
     public async Task<ActionResult<ApiResponse<PagedResult<PolicyDto>>>> ListPolicies(
         [FromQuery] PageRequest page,
@@ -150,6 +155,28 @@ public sealed class BillingController(IBillingService billing) : ApiControllerBa
         CancellationToken cancellationToken) =>
         Envelope(await billing.RecordInvoicePaymentAsync(invoiceId, request, cancellationToken), "Payment recorded.");
 
+    [HttpGet("invoices/{id:guid}/returns")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<InvoiceReturnDto>>>> ListInvoiceReturns(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Envelope(await billing.ListInvoiceReturnsAsync(id, cancellationToken));
+
+    [HttpPost("invoices/{id:guid}/returns")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.RecordRefunds)]
+    public async Task<ActionResult<ApiResponse<InvoiceReturnDto>>> CreateInvoiceReturn(
+        Guid id,
+        [FromBody] CreateInvoiceReturnRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await billing.CreateInvoiceReturnAsync(id, request, cancellationToken), "Return recorded.");
+
+    [HttpPost("payments/{id:guid}/refund")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.RecordRefunds)]
+    public async Task<ActionResult<ApiResponse<PaymentDto>>> RefundPayment(
+        Guid id,
+        [FromBody] RefundPaymentRequest request,
+        CancellationToken cancellationToken) =>
+        Envelope(await billing.RefundPaymentAsync(id, request, cancellationToken), "Payment refunded.");
+
     [HttpPost("accounts/{accountId:guid}/payments")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ProcessPosSales)]
     public async Task<ActionResult<ApiResponse<PaymentDto>>> RecordAccountPayment(
@@ -185,6 +212,11 @@ public sealed class BillingController(IBillingService billing) : ApiControllerBa
         [FromBody] CustomerAccountRequest request,
         CancellationToken cancellationToken) =>
         Envelope(await billing.UpdateAccountAsync(id, request, cancellationToken), "Account updated.");
+
+    [HttpPost("accounts/{id:guid}/archive")]
+    [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ProcessPosSales)]
+    public async Task<ActionResult<ApiResponse<CustomerAccountDto>>> ArchiveAccount(Guid id, CancellationToken cancellationToken) =>
+        Envelope(await billing.ArchiveAccountAsync(id, cancellationToken), "Account archived.");
 
     [HttpGet("accounts/{accountId:guid}/chronic")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ChronicMedicationDto>>>> ListChronic(

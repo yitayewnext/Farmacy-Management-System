@@ -10,6 +10,7 @@ export function mockWorkspace() {
     get: vi.fn().mockReturnValue(of([])),
     post: vi.fn(),
     put: vi.fn(),
+    delete: vi.fn(),
     download: vi.fn().mockReturnValue(of(undefined))
   };
   TestBed.configureTestingModule({ providers: [{ provide: ApiClient, useValue: api }] });

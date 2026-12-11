@@ -105,6 +105,20 @@ public sealed class BillingService(
         return MapPayer(payer);
     }
 
+    public async Task<PayerDto> ArchivePayerAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var payer = await payerStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The payer was not found.");
+
+        payer.IsArchived = true;
+        audit.Write("Payer archived", "Payer", payer.Id.ToString(),
+            $"{payer.Name} was archived; it can no longer be chosen on new invoices.",
+            AuditCategories.Finance, AuditSeverities.Warning, payer.Code);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapPayer(payer);
+    }
+
     public async Task<PagedResult<PolicyDto>> ListPoliciesAsync(
         PageRequest page,
         Guid? customerId,
@@ -420,7 +434,7 @@ public sealed class BillingService(
         Policy? policy = null;
         if (request.PolicyId is { } policyId)
         {
-            policy = await policyStore.FindAsync(policyId, cancellationToken: cancellationToken)
+            policy = await policyStore.FindAsync(policyId, tracking: true, cancellationToken: cancellationToken)
                 ?? throw new ValidationAppException("policyId", "Choose an existing policy.");
         }
 
@@ -452,6 +466,16 @@ public sealed class BillingService(
         if (medicines.Values.Any(medicine => !string.IsNullOrWhiteSpace(medicine.ControlledSchedule)))
         {
             throw new BusinessRuleAppException("Controlled medicines must be sold through a verified prescription.");
+        }
+
+        var prescriptionOnly = medicines.Values
+            .Where(medicine => string.Equals(medicine.Schedule, DrugSchedules.Prescription, StringComparison.OrdinalIgnoreCase))
+            .Select(medicine => medicine.Generic)
+            .ToList();
+        if (prescriptionOnly.Count > 0)
+        {
+            throw new BusinessRuleAppException(
+                $"Prescription-only medicines must be dispensed against a verified prescription: {string.Join(", ", prescriptionOnly)}.");
         }
 
         var batches = await batchStore.ListAvailableAsync(
@@ -498,6 +522,21 @@ public sealed class BillingService(
             ? policy.Copay
             : payer?.DefaultCopay ?? 0m;
         invoice.ApplyCoverage(payer is null ? null : copay, settings?.Rounding ?? AppDefaults.Rounding);
+
+        if (policyApplies && policy is not null)
+        {
+            if (policy.RemainingLimit is { } remaining && invoice.Coverage > remaining)
+            {
+                var requested = invoice.Coverage;
+                invoice.CapCoverage(remaining, settings?.Rounding ?? AppDefaults.Rounding);
+                audit.Write("Policy limit reached", "Policy", policy.Id.ToString(),
+                    $"Coverage on {invoice.Number} capped at {invoice.Coverage} (requested {requested}); " +
+                    $"{policy.AnnualLimit} annual limit, {policy.UsedAmount} already used.",
+                    AuditCategories.Finance, AuditSeverities.Warning, policy.Number);
+            }
+
+            policy.Consume(invoice.Coverage);
+        }
 
         if (invoice.OnAccount && customer is not null)
         {
@@ -574,6 +613,12 @@ public sealed class BillingService(
             .Where(claim => string.Equals(claim.Status, ClaimStatuses.Draft, StringComparison.OrdinalIgnoreCase))
             .ToList();
         claimStore.RemoveRange(draftClaims);
+
+        if (invoice.PolicyId is { } voidedPolicyId && invoice.Coverage > 0)
+        {
+            var policy = await policyStore.FindAsync(voidedPolicyId, tracking: true, cancellationToken: cancellationToken);
+            policy?.Release(invoice.Coverage);
+        }
 
         if (invoice.OnAccount && invoice.CustomerId is { } customerId)
         {
@@ -674,6 +719,200 @@ public sealed class BillingService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await LoadPaymentAsync(payment.Id, cancellationToken);
     }
+
+    public async Task<PaymentDto> RefundPaymentAsync(
+        Guid paymentId,
+        RefundPaymentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var original = await paymentStore.FindForRefundAsync(paymentId, cancellationToken)
+            ?? throw new AppNotFoundException("The payment was not found.");
+
+        if (original.IsRefund)
+        {
+            throw new BusinessRuleAppException("A refund cannot itself be refunded.");
+        }
+
+        if (original.RefundedAt is not null)
+        {
+            throw new BusinessRuleAppException($"Receipt {original.Number} has already been refunded.");
+        }
+
+        if (original.Invoice is not { } invoice || original.AccountId is not null || original.ClaimId is not null)
+        {
+            throw new BusinessRuleAppException(
+                "Only receipts taken directly against an invoice can be refunded here.");
+        }
+
+        EnsureInvoiceVisible(invoice);
+        var amount = invoice.RecordPatientRefund(original.Amount);
+        var reason = request.Reason.Trim();
+        var now = clock.UtcNow;
+
+        original.RefundedAt = now;
+        original.RefundReason = reason;
+
+        var refund = new Payment
+        {
+            Number = await numbers.NextAsync(DocumentDefaults.Receipt, cancellationToken),
+            BranchId = invoice.BranchId,
+            InvoiceId = invoice.Id,
+            PayerName = original.PayerName,
+            Amount = -amount,
+            Method = original.Method,
+            ReceivedAt = now,
+            ReceivedByUserId = currentUser.RequireUserId(),
+            Note = $"Refund of {original.Number} — {reason}",
+            RefundOfPaymentId = original.Id,
+            RefundReason = reason
+        };
+        refund.Allocations.Add(new PaymentAllocation
+        {
+            InvoiceId = invoice.Id,
+            Amount = -amount
+        });
+        paymentStore.Add(refund);
+
+        audit.Write("Payment refunded", "Payment", original.Id.ToString(),
+            $"{original.Method} receipt {original.Number} of {amount} refunded on {invoice.Number} — {reason}.",
+            AuditCategories.Finance, AuditSeverities.Warning, refund.Number);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await LoadPaymentAsync(refund.Id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<InvoiceReturnDto>> ListInvoiceReturnsAsync(
+        Guid invoiceId,
+        CancellationToken cancellationToken)
+    {
+        var invoice = await invoiceStore.FindAsync(invoiceId, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The invoice was not found.");
+        EnsureInvoiceVisible(invoice);
+
+        return (await invoiceStore.ListReturnsAsync(invoiceId, cancellationToken))
+            .Select(MapInvoiceReturn)
+            .ToList();
+    }
+
+    public async Task<InvoiceReturnDto> CreateInvoiceReturnAsync(
+        Guid invoiceId,
+        CreateInvoiceReturnRequest request,
+        CancellationToken cancellationToken)
+    {
+        var invoice = await invoiceStore.FindForReturnAsync(invoiceId, cancellationToken)
+            ?? throw new AppNotFoundException("The invoice was not found.");
+        EnsureInvoiceVisible(invoice);
+
+        var batch = (await batchStore.ListByIdsAsync(
+                [request.BatchId],
+                tracking: true,
+                cancellationToken: cancellationToken))
+            .FirstOrDefault()
+            ?? throw new ValidationAppException("batchId", "Choose a batch sold on this invoice.");
+        var medicine = await medicineStore.FindAsync(
+                request.MedicineId,
+                includeArchived: true,
+                cancellationToken: cancellationToken)
+            ?? throw new ValidationAppException("medicineId", "The medicine was not found.");
+
+        var disposition = ReturnDispositions.All.First(value =>
+            string.Equals(value, request.Disposition, StringComparison.OrdinalIgnoreCase));
+        if (disposition == ReturnDispositions.Restock && batch.Expiry < clock.Today)
+        {
+            throw new BusinessRuleAppException("Expired stock cannot be restocked. Choose Quarantine or Destroy.");
+        }
+
+        var (net, tax, refund) = invoice.RecordReturn(request.MedicineId, request.BatchId, request.Quantity);
+
+        if (disposition == ReturnDispositions.Restock)
+        {
+            batch.QuantityOnHand += request.Quantity;
+        }
+        else if (disposition == ReturnDispositions.Quarantine)
+        {
+            batch.Quarantined = true;
+        }
+
+        // Pay the money back the way it came in: the most recent receipt on the invoice sets the method.
+        var (receipts, _) = await paymentStore.ListAsync(null, invoice.Id, null, 0, 50, cancellationToken);
+        var method = receipts.FirstOrDefault(x => x.Amount > 0)?.Method ?? PaymentMethods.Cash;
+        var now = clock.UtcNow;
+        var userId = currentUser.RequireUserId();
+        var number = await numbers.NextAsync(DocumentDefaults.InvoiceReturn, cancellationToken);
+
+        Payment? refundPayment = null;
+        if (refund > 0)
+        {
+            refundPayment = new Payment
+            {
+                Number = await numbers.NextAsync(DocumentDefaults.Receipt, cancellationToken),
+                BranchId = invoice.BranchId,
+                InvoiceId = invoice.Id,
+                PayerName = invoice.CustomerName,
+                Amount = -refund,
+                Method = method,
+                ReceivedAt = now,
+                ReceivedByUserId = userId,
+                Note = $"Refund for return {number}",
+                RefundReason = request.Reason
+            };
+            refundPayment.Allocations.Add(new PaymentAllocation { InvoiceId = invoice.Id, Amount = -refund });
+            paymentStore.Add(refundPayment);
+        }
+
+        var invoiceReturn = new InvoiceReturn
+        {
+            Number = number,
+            InvoiceId = invoice.Id,
+            BranchId = invoice.BranchId,
+            MedicineId = medicine.Id,
+            BatchId = batch.Id,
+            BatchNo = batch.BatchNo,
+            Quantity = request.Quantity,
+            NetAmount = net,
+            Tax = tax,
+            Refund = refund,
+            Reason = DispenseReturnReasons.All.First(value =>
+                string.Equals(value, request.Reason, StringComparison.OrdinalIgnoreCase)),
+            Disposition = disposition,
+            RefundPayment = refundPayment,
+            LoggedAt = now,
+            LoggedByUserId = userId,
+            Note = request.Note?.Trim() ?? string.Empty
+        };
+        invoiceStore.AddReturn(invoiceReturn);
+
+        audit.Write("Sale return recorded", "Invoice", invoice.Id.ToString(),
+            $"{request.Quantity} × {medicine.Generic} (batch {batch.BatchNo}) returned on {invoice.Number} — " +
+            $"{invoiceReturn.Reason}, {disposition.ToLowerInvariant()}. {method} refund of {refund}.",
+            AuditCategories.Finance, AuditSeverities.Warning, number);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        invoiceReturn.Medicine = medicine;
+        return MapInvoiceReturn(invoiceReturn);
+    }
+
+    private static InvoiceReturnDto MapInvoiceReturn(InvoiceReturn item) => new()
+    {
+        Id = item.Id,
+        Number = item.Number,
+        InvoiceId = item.InvoiceId,
+        MedicineId = item.MedicineId,
+        MedicineName = item.Medicine is null ? string.Empty : $"{item.Medicine.Generic} {item.Medicine.Strength}".Trim(),
+        BatchId = item.BatchId,
+        BatchNo = item.BatchNo,
+        Quantity = item.Quantity,
+        NetAmount = item.NetAmount,
+        Tax = item.Tax,
+        Refund = item.Refund,
+        Reason = item.Reason,
+        Disposition = item.Disposition,
+        RefundPaymentNumber = item.RefundPayment?.Number,
+        RefundMethod = item.RefundPayment?.Method ?? string.Empty,
+        LoggedAt = item.LoggedAt,
+        Note = item.Note
+    };
 
     public async Task<PaymentDto> RecordAccountPaymentAsync(
         Guid accountId,
@@ -828,6 +1067,26 @@ public sealed class BillingService(
         audit.Write("Customer account updated", "CustomerAccount", account.Id.ToString(),
             $"{account.Name} details were updated.",
             AuditCategories.Finance, AuditSeverities.Info, account.Code);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapAccount(account);
+    }
+
+    public async Task<CustomerAccountDto> ArchiveAccountAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var account = await accountStore.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The customer account was not found.");
+
+        if (account.Balance != 0m)
+        {
+            throw new BusinessRuleAppException(
+                $"Settle the outstanding balance of {account.Balance:0.00} before archiving this account.");
+        }
+
+        account.IsArchived = true;
+        audit.Write("Customer account archived", "CustomerAccount", account.Id.ToString(),
+            $"{account.Name} was archived.",
+            AuditCategories.Finance, AuditSeverities.Warning, account.Code);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return MapAccount(account);
@@ -1190,6 +1449,7 @@ public sealed class BillingService(
                     BatchNo = allocation.Batch?.BatchNo ?? string.Empty,
                     MedicineId = allocation.MedicineId,
                     Quantity = allocation.Quantity,
+                    ReturnedQuantity = allocation.ReturnedQuantity,
                     Restored = allocation.Restored
                 })
                 .ToList()
@@ -1243,6 +1503,9 @@ public sealed class BillingService(
         ReceivedAt = payment.ReceivedAt,
         ReceivedByName = receivedByName ?? string.Empty,
         Note = payment.Note,
+        RefundOfPaymentId = payment.RefundOfPaymentId,
+        RefundedAt = payment.RefundedAt,
+        RefundReason = payment.RefundReason,
         Allocations = payment.Allocations
             .Select(allocation => new PaymentAllocationDto
             {

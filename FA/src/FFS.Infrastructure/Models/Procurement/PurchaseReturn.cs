@@ -28,7 +28,24 @@ public sealed class PurchaseReturn : AuditableEntity
             throw new DomainRuleException("This return has already been credited.");
         }
 
+        if (string.Equals(Status, PurchaseReturnStatuses.Cancelled, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainRuleException("A cancelled return cannot be credited.");
+        }
+
         Status = PurchaseReturnStatuses.Credited;
         CreditNote = creditNote?.Trim() ?? string.Empty;
+    }
+
+    /// <summary>Withdraws a return the supplier never collected; the caller puts the stock back on the batch.</summary>
+    public void Cancel(string reason)
+    {
+        if (!string.Equals(Status, PurchaseReturnStatuses.Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainRuleException("Only a pending return can be cancelled.");
+        }
+
+        Status = PurchaseReturnStatuses.Cancelled;
+        Note = string.IsNullOrWhiteSpace(Note) ? $"Cancelled: {reason.Trim()}" : $"{Note} | Cancelled: {reason.Trim()}";
     }
 }

@@ -18,6 +18,7 @@ import { expiryHint, formatDate, formatMoney, formatStamp } from '../../../core/
 import {
   CashShift,
   STAFF_ROLES,
+  StaffDetailsDraft,
   StaffDraft,
   StaffMember,
   StaffRole,
@@ -74,6 +75,8 @@ export class StaffDirectoryComponent {
   addSubmitted = false;
   draft: StaffDraft = this.emptyDraft();
   roleChoice: StaffRole = 'Dispensing Pharmacist / Cashier';
+  details: StaffDetailsDraft = { name: '', phone: '', licenseNumber: '', licenseExpiresAt: '' };
+  detailsError = '';
   branchChoice = '';
 
   readonly counts = computed<Record<RoleFilter, number>>(() => {
@@ -185,6 +188,35 @@ export class StaffDirectoryComponent {
     this.selectedId.set(member.id);
     this.roleChoice = member.role;
     this.branchChoice = member.branchId ?? '';
+    this.details = {
+      name: member.name, phone: member.phone,
+      licenseNumber: member.licenseNumber, licenseExpiresAt: member.licenseExpiresAt?.slice(0, 10) ?? ''
+    };
+    this.detailsError = '';
+  }
+
+  get detailsChanged(): boolean {
+    const member = this.selectedMember;
+    if (!member) return false;
+    return member.name !== this.details.name.trim() || member.phone !== this.details.phone.trim()
+      || member.licenseNumber !== this.details.licenseNumber.trim()
+      || (member.licenseExpiresAt?.slice(0, 10) ?? '') !== this.details.licenseExpiresAt;
+  }
+
+  async saveDetails(): Promise<void> {
+    const member = this.selectedMember;
+    if (!member) return;
+    if (!this.details.name.trim()) {
+      this.detailsError = 'Enter the staff member\'s name.';
+      return;
+    }
+    if (this.details.licenseNumber.trim() && !this.details.licenseExpiresAt) {
+      this.detailsError = 'Enter the licence expiry date with the licence number.';
+      return;
+    }
+    this.detailsError = '';
+    const updated = await this.store.updateDetails(member, this.details);
+    if (updated) this.notice.set(`Details saved for ${updated.name}.`);
   }
 
   view(member: StaffMember): void {

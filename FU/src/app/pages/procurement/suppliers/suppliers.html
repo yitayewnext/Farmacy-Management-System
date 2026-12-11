@@ -50,11 +50,36 @@
     </div>
 
     <span class="inv-toolbar__spacer"></span>
+    <app-button size="sm" variant="outline" [attr.aria-pressed]="showArchived()" (click)="toggleArchived()">
+      {{ showArchived() ? 'Hide archived' : 'Archived' }}
+    </app-button>
     <app-button size="sm" (click)="openAdd()">
       <svg lucidePlus [size]="14" [strokeWidth]="2.4" aria-hidden="true"></svg>
       New supplier
     </app-button>
   </div>
+
+  @if (showArchived()) {
+    <article class="inv-panel">
+      <div class="inv-section__head">
+        <h3>Archived suppliers</h3>
+        <span class="inv-panel__meta">{{ store.archivedSuppliers().length }} archived</span>
+      </div>
+      <ul class="proc-catalog">
+        @for (supplier of store.archivedSuppliers(); track supplier.id) {
+          <li class="proc-catalog__item">
+            <div>
+              <strong>{{ supplier.name }}</strong>
+              <small>{{ supplier.contactPerson }} · {{ supplier.phone }}</small>
+            </div>
+            <app-button size="sm" variant="outline" [disabled]="store.busy()" (click)="restore(supplier)">Restore</app-button>
+          </li>
+        } @empty {
+          <li class="inv-field__hint">No archived suppliers.</li>
+        }
+      </ul>
+    </article>
+  }
 
   <article class="inv-panel">
     <div class="inv-panel__head">
@@ -319,6 +344,20 @@
       >
         {{ supplier.status === 'active' ? 'Put on hold' : 'Reactivate' }}
       </app-button>
+      <app-button
+        size="md"
+        variant="outline"
+        [disabled]="!!store.archiveBlockReason(supplier.id) || store.busy()"
+        (click)="archive(supplier)"
+      >
+        {{ confirmArchiveId() === supplier.id ? 'Confirm archive' : 'Archive' }}
+      </app-button>
+      @if (store.archiveBlockReason(supplier.id); as reason) {
+        <p class="inv-field__hint">Archive unavailable: {{ reason }}</p>
+      } @else if (confirmArchiveId() === supplier.id) {
+        <p class="inv-field__hint" role="alert">Archived suppliers drop out of ordering and returns until restored.</p>
+      }
+      @if (store.error()) { <p class="inv-form-error" role="alert">{{ store.error() }}</p> }
     </div>
   }
 </app-drawer>
@@ -431,6 +470,26 @@
           [(ngModel)]="draft.notes"
         ></textarea>
       </div>
+      <fieldset class="inv-field inv-field--full proc-catalog-edit">
+        <legend>Product catalog · {{ draft.catalog?.length ?? 0 }} selected</legend>
+        <input
+          type="search"
+          aria-label="Filter medicines for the catalog"
+          placeholder="Filter medicines by name or SKU…"
+          [value]="catalogQuery()"
+          (input)="catalogQuery.set($any($event.target).value)"
+        />
+        <div class="proc-catalog-edit__list">
+          @for (medicine of catalogOptions(); track medicine.id) {
+            <label class="proc-catalog-edit__option">
+              <input type="checkbox" [checked]="inCatalog(medicine.id)" (change)="toggleCatalog(medicine.id)" />
+              <span>{{ medicine.brand || medicine.generic }} <small>{{ medicine.strength }} · {{ medicine.sku }}</small></span>
+            </label>
+          } @empty {
+            <p class="inv-field__hint">No medicines match.</p>
+          }
+        </div>
+      </fieldset>
     </div>
 
     <div class="inv-drawer-actions">
