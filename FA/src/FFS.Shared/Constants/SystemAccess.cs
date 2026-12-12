@@ -20,7 +20,7 @@ public static class SystemRoles
     [
         new(SuperAdmin, "Super Admin", 1, "All branches · full control",
             "Owns system configuration, staff access and financial reporting."),
-        new(ChiefPharmacist, "Chief Pharmacist", 2, "All branches · clinical authority",
+        new(ChiefPharmacist, "Chief Pharmacist", 2, "Assigned branch · clinical authority",
             "Approves stock adjustments, oversees controlled drugs and adds new drug items."),
         new(DispensingPharmacist, "Dispensing Pharmacist / Cashier", 3, "Assigned branch · counter desk",
             "Dispenses prescriptions at the counter, runs POS sales and balances the cash drawer."),

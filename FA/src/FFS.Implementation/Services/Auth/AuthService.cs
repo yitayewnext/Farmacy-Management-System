@@ -47,7 +47,7 @@ public sealed class AuthService(
 
         if (user is null)
         {
-            users.AddLoginEvent(FailedLogin(email, "Unknown email", ipAddress, userAgent));
+            users.AddLoginEvent(FailedLogin(null, email, "Unknown email", ipAddress, userAgent));
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAppException("Email or password is incorrect.");
         }
@@ -56,7 +56,7 @@ public sealed class AuthService(
 
         if (user.LockoutEnd is { } lockoutEnd && lockoutEnd > now)
         {
-            users.AddLoginEvent(FailedLogin(email, "Account locked", ipAddress, userAgent));
+            users.AddLoginEvent(FailedLogin(user.Id, email, "Account locked", ipAddress, userAgent));
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAppException(
                 "Too many attempts. Try again in a few minutes or contact an administrator.");
@@ -64,7 +64,7 @@ public sealed class AuthService(
 
         if (user.IsArchived || !string.Equals(user.Status, StaffStatuses.Active, StringComparison.OrdinalIgnoreCase))
         {
-            users.AddLoginEvent(FailedLogin(email, "Account inactive", ipAddress, userAgent));
+            users.AddLoginEvent(FailedLogin(user.Id, email, "Account inactive", ipAddress, userAgent));
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAppException(
                 "This account is not active. Ask an administrator to activate it.");
@@ -79,7 +79,7 @@ public sealed class AuthService(
                 user.LockoutEnd = now.AddMinutes(AppDefaults.LockoutMinutes);
             }
 
-            users.AddLoginEvent(FailedLogin(email, "Bad password", ipAddress, userAgent));
+            users.AddLoginEvent(FailedLogin(user.Id, email, "Bad password", ipAddress, userAgent));
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAppException("Email or password is incorrect.");
         }
@@ -100,7 +100,7 @@ public sealed class AuthService(
 
             if (!await VerifySecondFactorAsync(user, request.Code, cancellationToken))
             {
-                users.AddLoginEvent(FailedLogin(email, "Bad 2FA code", ipAddress, userAgent));
+                users.AddLoginEvent(FailedLogin(user.Id, email, "Bad 2FA code", ipAddress, userAgent));
                 await unitOfWork.SaveChangesAsync(cancellationToken);
                 throw new UnauthorizedAppException("That verification code is not valid.");
             }
@@ -148,7 +148,7 @@ public sealed class AuthService(
 
         if (!await VerifySecondFactorAsync(user, request.Code, cancellationToken))
         {
-            users.AddLoginEvent(FailedLogin(user.Email, "Bad 2FA code", ipAddress, userAgent));
+            users.AddLoginEvent(FailedLogin(user.Id, user.Email, "Bad 2FA code", ipAddress, userAgent));
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAppException("That verification code is not valid.");
         }
@@ -306,6 +306,36 @@ public sealed class AuthService(
             admin, false, ipAddress, userAgent, null, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return session;
+    }
+
+    public async Task<PagedResult<LoginEventDto>> LoginHistoryAsync(
+        Guid userId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var user = await users.FindByIdAsync(userId, cancellationToken: cancellationToken)
+            ?? throw new AppNotFoundException("The staff account was not found.");
+
+        var (items, total) = await users.ListLoginEventsAsync(
+            userId,
+            user.Email,
+            (page.NormalizedPage - 1) * page.NormalizedPageSize,
+            page.NormalizedPageSize,
+            cancellationToken);
+
+        return PagedResult<LoginEventDto>.From(
+            items.Select(x => new LoginEventDto
+            {
+                Id = x.Id,
+                OccurredAt = x.OccurredAt,
+                Succeeded = x.Succeeded,
+                FailureReason = x.FailureReason,
+                IpAddress = x.IpAddress,
+                UserAgent = x.UserAgent
+            }).ToList(),
+            page.NormalizedPage,
+            page.NormalizedPageSize,
+            total);
     }
 
     public async Task ChangePasswordAsync(
@@ -682,11 +712,13 @@ public sealed class AuthService(
     }
 
     private LoginEvent FailedLogin(
+        Guid? userId,
         string email,
         string reason,
         string? ipAddress,
         string? userAgent) => new()
         {
+            UserId = userId,
             Email = email,
             Succeeded = false,
             FailureReason = reason,

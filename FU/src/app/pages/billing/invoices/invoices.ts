@@ -14,6 +14,7 @@ import {
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
+import { ScanInputComponent, type ScanResult } from '../../../shared/components/scan-input/scan-input';
 import { downloadCsv } from '../../../core/csv';
 import { DocumentAlign, DocumentService } from '../../../core/documents';
 import {
@@ -31,7 +32,7 @@ import {
   Policy,
   StockShortage
 } from '../../../core/billing';
-import { baseUnits, formatDate, formatStamp, type QuantityUnit } from '../../../core/inventory';
+import { baseUnits, formatDate, formatStamp, type Medicine, type QuantityUnit } from '../../../core/inventory';
 import { DISPENSE_RETURN_REASONS, type DispenseReturnReason, type ReturnDisposition } from '../../../core/dispensing';
 
 type InvoiceFilter = 'all' | InvoiceStatus;
@@ -60,7 +61,8 @@ const STATUS_FILTERS: InvoiceStatus[] = [
     LucidePrinter,
     LucideReceipt,
     LucideSearch,
-    LucideWallet
+    LucideWallet,
+    ScanInputComponent
   ],
   templateUrl: './invoices.html',
   styleUrl: './invoices.scss'
@@ -517,6 +519,32 @@ export class BillingInvoicesComponent {
   addLine(): void {
     this.draft.lines.push({ medicineId: '', qty: 1 });
   }
+
+  readonly addScanned = (medicine: Medicine): ScanResult => {
+    const name = medicine.brand || medicine.generic;
+    if (!this.sellableOverCounter(medicine)) {
+      return { ok: false, message: `${name} needs a prescription. Dispense it from the prescription instead.` };
+    }
+
+    let line = this.draft.lines.find((item) => item.medicineId === medicine.id);
+    if (line) {
+      line.qty += 1;
+    } else {
+      line = this.draft.lines.find((item) => !item.medicineId);
+      if (line) line.medicineId = medicine.id;
+      else this.draft.lines.push((line = { medicineId: medicine.id, qty: 1 }));
+    }
+
+    // One scan is one base unit, and the code may be on a whole pack.
+    const packaged = (medicine.unitsPerPack ?? 1) > 1 || (medicine.packsPerBox ?? 1) > 1;
+    const unit = line.quantityUnit && line.quantityUnit !== 'unit' ? line.quantityUnit : 'base unit';
+    return {
+      ok: true,
+      message: packaged
+        ? `${name}: quantity ${line.qty}, sold by ${unit}. Change the packaging below if that is wrong.`
+        : `${name}: quantity ${line.qty}.`
+    };
+  };
 
   removeLine(index: number): void {
     if (this.draft.lines.length <= 1) return;

@@ -1,5 +1,7 @@
 using FFS.Api.Authorization;
+using FFS.Implementation.DTOs.Auth;
 using FFS.Implementation.DTOs.Core;
+using FFS.Implementation.Interfaces.Auth;
 using FFS.Implementation.Interfaces.Core;
 using FFS.Shared.Api;
 using FFS.Shared.Constants;
@@ -9,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FFS.Api.Controllers.V1.Identity;
 
 [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.ManageStaff)]
-public sealed class StaffController(IStaffService staff) : ApiControllerBase
+public sealed class StaffController(IStaffService staff, IAuthService auth) : ApiControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<ApiResponse<PagedResult<StaffDto>>>> List(
@@ -31,6 +33,20 @@ public sealed class StaffController(IStaffService staff) : ApiControllerBase
         [FromBody] CreateStaffRequest request,
         CancellationToken cancellationToken) =>
         Envelope(await staff.CreateAsync(request, cancellationToken), "Staff account created.");
+
+    /// <summary>Sends a new activation link, or issues a temporary password when email is not configured.</summary>
+    [HttpPost("{id:guid}/invitation")]
+    public async Task<ActionResult<ApiResponse<StaffCreatedDto>>> Invite(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Envelope(await staff.InviteAsync(id, cancellationToken), "Invitation renewed.");
+
+    [HttpGet("{id:guid}/login-events")]
+    public async Task<ActionResult<ApiResponse<PagedResult<LoginEventDto>>>> LoginEvents(
+        Guid id,
+        [FromQuery] PageRequest page,
+        CancellationToken cancellationToken) =>
+        Envelope(await auth.LoginHistoryAsync(id, page, cancellationToken));
 
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<ApiResponse<StaffDto>>> Update(

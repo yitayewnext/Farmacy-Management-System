@@ -3,7 +3,8 @@ import { ApiClient } from './api/api-client';
 import type { NotificationActionResult, NotificationInboxDto } from './api/generated.models';
 import { workspaceData } from './api/workspace-data';
 
-export type NotificationKind = 'low-stock' | 'expiry' | 'claim' | 'requisition' | 'transfer' | 'summary';
+export type NotificationKind =
+  | 'low-stock' | 'expiry' | 'claim' | 'requisition' | 'transfer' | 'summary' | 'licence' | 'system';
 
 export type NotificationSeverity = 'danger' | 'warning' | 'info';
 
@@ -23,7 +24,9 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   'claim',
   'requisition',
   'transfer',
-  'summary'
+  'summary',
+  'licence',
+  'system'
 ];
 
 export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
@@ -32,7 +35,9 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   claim: 'Claims',
   requisition: 'Requisitions',
   transfer: 'Transfers',
-  summary: 'Summaries'
+  summary: 'Summaries',
+  licence: 'Licences',
+  system: 'System'
 };
 
 
@@ -41,7 +46,7 @@ export class NotificationStore {
   private readonly api = inject(ApiClient);
   private readonly state = workspaceData<NotificationInboxDto>({
     items: [],
-    counts: { lowStock: 0, expiry: 0, claim: 0, requisition: 0, transfer: 0, summary: 0 },
+    counts: { lowStock: 0, expiry: 0, claim: 0, requisition: 0, transfer: 0, summary: 0, licence: 0, system: 0 },
     total: 0,
     unread: 0
   });
@@ -55,8 +60,11 @@ export class NotificationStore {
   readonly total = computed(() => this.state.data().total);
   readonly unreadCount = computed(() => this.state.data().unread);
   readonly counts = computed<Record<NotificationKind, number>>(() => {
-    const { lowStock, expiry, claim, requisition, transfer, summary } = this.state.data().counts;
-    return { 'low-stock': lowStock, expiry, claim, requisition, transfer: transfer ?? 0, summary: summary ?? 0 };
+    const { lowStock, expiry, claim, requisition, transfer, summary, licence, system } = this.state.data().counts;
+    return {
+      'low-stock': lowStock, expiry, claim, requisition, transfer: transfer ?? 0, summary: summary ?? 0,
+      licence: licence ?? 0, system: system ?? 0
+    };
   });
 
   load(): Promise<void> {

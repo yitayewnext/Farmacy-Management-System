@@ -27,6 +27,12 @@ public interface IAuthService
 
     Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Callers must already be allowed to see this account: themselves, or a staff manager.</summary>
+    Task<PagedResult<LoginEventDto>> LoginHistoryAsync(
+        Guid userId,
+        PageRequest page,
+        CancellationToken cancellationToken);
+
     Task<BootstrapStatusDto> GetBootstrapStatusAsync(CancellationToken cancellationToken);
 
     Task<AuthSessionDto> BootstrapAsync(

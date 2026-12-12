@@ -168,6 +168,44 @@
   font-size: 13px;
 }
 
+.set-jobs {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-job {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #f1e9db;
+}
+
+.set-job__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.set-job__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-job p,
+.set-job small {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.set-job small {
+  display: block;
+}
+
 .set-backup-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

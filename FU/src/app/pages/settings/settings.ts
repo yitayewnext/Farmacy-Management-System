@@ -8,6 +8,7 @@ import {
   LucideBell,
   LucideBookOpen,
   LucideBuilding2,
+  LucideCalendarClock,
   LucideCalendarDays,
   LucideChevronRight,
   LucideClock,
@@ -25,6 +26,7 @@ import {
 import { BadgeComponent } from '../../shared/components/badge/badge';
 import { ButtonComponent } from '../../shared/components/button/button';
 import { DrawerComponent } from '../../shared/components/drawer/drawer';
+import { LoginHistoryComponent } from '../../shared/components/login-history/login-history';
 import { formatDate } from '../../core/inventory';
 import {
   FinanceSettings,
@@ -36,11 +38,12 @@ import {
   roundToMode,
 } from '../../core/settings';
 import { BackupService } from '../../core/backup';
+import { JobsService } from '../../core/jobs';
 import { AuthStore, TwoFactorSetup, formatSecret } from '../../core/auth';
 import { ApiProblem } from '../../core/api/api-problem';
 import { ApiClient } from '../../core/api/api-client';
 import { NotificationStore } from '../../core/notifications';
-import type { BackupPreviewDto, SupportContactDto } from '../../core/api/generated.models';
+import type { BackupPreviewDto, JobBoardDto, JobDto, RestoreResultDto, SupportContactDto } from '../../core/api/generated.models';
 
 type DrawerKind =
   | 'profile'
@@ -49,7 +52,8 @@ type DrawerKind =
   | 'support'
   | 'pharmacy'
   | 'finance'
-  | 'backup';
+  | 'backup'
+  | 'jobs';
 
 interface PasswordDraft {
   current: string;
@@ -66,9 +70,11 @@ interface PasswordDraft {
     BadgeComponent,
     ButtonComponent,
     DrawerComponent,
+    LoginHistoryComponent,
     LucideBell,
     LucideBookOpen,
     LucideBuilding2,
+    LucideCalendarClock,
     LucideCalendarDays,
     LucideChevronRight,
     LucideClock,
@@ -92,6 +98,7 @@ export class SettingsComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly auth = inject(AuthStore);
   private readonly backup = inject(BackupService);
+  private readonly jobs = inject(JobsService);
   private readonly api = inject(ApiClient);
   private readonly inbox = inject(NotificationStore);
   readonly store = inject(SettingsStore);
@@ -158,6 +165,10 @@ export class SettingsComponent {
     roundToMode(this.sampleTotal + this.vatPreview(), this.financeDraft().rounding),
   );
   readonly backupPreview = signal<BackupPreviewDto | null>(null);
+  readonly restoreFile = signal<File | null>(null);
+  readonly restoreResult = signal<RestoreResultDto | null>(null);
+  readonly jobBoard = signal<JobBoardDto | null>(null);
+  readonly runningJob = signal('');
   readonly support = signal<SupportContactDto | null>(null);
   readonly licenseLabel = computed(() => {
     const days = this.store.licenseDaysLeft();
@@ -209,12 +220,12 @@ export class SettingsComponent {
     {
       key: 'dailySummary',
       title: 'Daily summary',
-      description: 'Sales and dispensing activity from the previous day.',
+      description: 'Sales and dispensing activity from the previous day, also by email if your server sends it.',
     },
     {
       key: 'weeklyReport',
       title: 'Weekly report',
-      description: 'Units sold and gross margin for the previous week.',
+      description: 'Units sold and gross margin for the previous week, also by email if your server sends it.',
     },
   ];
 
@@ -369,12 +380,57 @@ export class SettingsComponent {
   async openBackup(): Promise<void> {
     if (!this.canExport()) return;
     this.backupPreview.set(null);
+    this.restoreFile.set(null);
+    this.restoreResult.set(null);
     this.drawer.set('backup');
     await this.run(this.backup.preview(), (preview) => this.backupPreview.set(preview));
   }
 
+  async openJobs(): Promise<void> {
+    if (!this.canExport()) return;
+    this.jobBoard.set(null);
+    this.drawer.set('jobs');
+    await this.run(this.jobs.board(), (board) => this.jobBoard.set(board));
+  }
+
+  async runJob(job: JobDto): Promise<void> {
+    if (this.busy() || !job.enabled) return;
+    this.runningJob.set(job.name);
+    await this.run(this.jobs.run(job.name), (updated) => {
+      this.jobBoard.update((board) => board && {
+        ...board, jobs: board.jobs.map((item) => item.name === updated.name ? updated : item)
+      });
+      void this.inbox.refresh();
+    });
+    this.runningJob.set('');
+  }
+
+  jobTone(job: JobDto): 'success' | 'danger' | 'info' | 'neutral' {
+    if (!job.enabled) return 'neutral';
+    if (job.lastStatus === 'succeeded') return 'success';
+    if (job.lastStatus === 'failed') return 'danger';
+    return job.lastStatus === 'running' ? 'info' : 'neutral';
+  }
+
+  jobLabel(job: JobDto): string {
+    if (!job.enabled) return 'Not configured';
+    if (job.lastStatus === 'succeeded') return 'Succeeded';
+    if (job.lastStatus === 'failed') return 'Failed';
+    return job.lastStatus === 'running' ? 'Running' : 'Never run';
+  }
+
+  jobTime(iso: string): string {
+    return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  }
+
   closeDrawer(): void {
     if (this.busy() || this.twoFactorBusy()) return;
+    if (this.restoreResult()) {
+      // The restored account replaced this one, so the current session no longer exists.
+      this.auth.logout();
+      void this.router.navigateByUrl('/login');
+      return;
+    }
     this.passwordDraft.set({ current: '', next: '', confirm: '' });
     this.resetTwoFactor();
     this.dismissDrawer();
@@ -553,6 +609,17 @@ export class SettingsComponent {
       this.saved('The workspace backup was downloaded.');
       void this.reload();
     });
+  }
+
+  chooseRestoreFile(event: Event): void {
+    this.actionError.set('');
+    this.restoreFile.set((event.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  async restoreBackup(): Promise<void> {
+    const file = this.restoreFile();
+    if (!this.canExport() || !file) return;
+    await this.run(this.backup.restore(file), (result) => this.restoreResult.set(result));
   }
 
   async reload(): Promise<void> {

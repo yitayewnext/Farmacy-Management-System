@@ -11,6 +11,7 @@ using FFS.Shared.Constants;
 using FFS.Shared.Exceptions;
 using FFS.Shared.Storage;
 using FFS.Shared.Time;
+using Microsoft.Extensions.Logging;
 
 namespace FFS.Implementation.Services.Platform;
 
@@ -22,6 +23,7 @@ public sealed class FileService(
     IFileStorage storage,
     StorageOptions options,
     IClock clock,
+    ILogger<FileService> logger,
     IUnitOfWork unitOfWork) : IFileService
 {
     private static readonly IReadOnlyDictionary<string, string> AllowedTypes =
@@ -117,7 +119,7 @@ public sealed class FileService(
             AuditCategories.Facility);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(file, currentUser.Name ?? string.Empty);
+        return Map(file, currentUser.Name ?? string.Empty, []);
     }
 
     public async Task<PagedResult<StoredFileDto>> ListAsync(
@@ -126,6 +128,7 @@ public sealed class FileService(
         CancellationToken cancellationToken)
     {
         var (items, total) = await files.ListAsync(
+            FileScope.For(currentUser),
             search,
             (page.NormalizedPage - 1) * page.NormalizedPageSize,
             page.NormalizedPageSize,
@@ -135,8 +138,11 @@ public sealed class FileService(
             items.Select(x => x.UploadedByUserId).Distinct().ToList(),
             cancellationToken);
 
+        var links = await files.PrescriptionNumbersAsync(items.Select(x => x.Id).ToList(), cancellationToken);
+
         return PagedResult<StoredFileDto>.From(
-            items.Select(file => Map(file, users.GetValueOrDefault(file.UploadedByUserId, string.Empty)))
+            items.Select(file => Map(
+                    file, users.GetValueOrDefault(file.UploadedByUserId, string.Empty), links[file.Id]))
                 .ToList(),
             page.NormalizedPage,
             page.NormalizedPageSize,
@@ -145,7 +151,7 @@ public sealed class FileService(
 
     public async Task<FileDownloadDto> DownloadAsync(Guid id, CancellationToken cancellationToken)
     {
-        var file = await files.FindAsync(id, cancellationToken: cancellationToken)
+        var file = await files.FindVisibleAsync(id, FileScope.For(currentUser), cancellationToken)
             ?? throw new AppNotFoundException("The file was not found.");
 
         Stream content;
@@ -162,13 +168,18 @@ public sealed class FileService(
 
         return new FileDownloadDto
         {
-            File = Map(file, uploaders.GetValueOrDefault(file.UploadedByUserId, string.Empty)),
+            File = Map(file, uploaders.GetValueOrDefault(file.UploadedByUserId, string.Empty), []),
             Content = content
         };
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
+        if (await files.FindVisibleAsync(id, FileScope.For(currentUser), cancellationToken) is null)
+        {
+            throw new AppNotFoundException("The file was not found.");
+        }
+
         var file = await files.FindAsync(id, tracking: true, cancellationToken: cancellationToken)
             ?? throw new AppNotFoundException("The file was not found.");
 
@@ -178,7 +189,12 @@ public sealed class FileService(
             throw new ForbiddenAppException("Only the uploader or a super admin can delete this file.");
         }
 
-        await storage.DeleteAsync(file.StoragePath, cancellationToken);
+        var inUse = (await files.PrescriptionNumbersAsync([id], cancellationToken))[id].ToList();
+        if (inUse.Count > 0)
+        {
+            throw new BusinessRuleAppException(
+                $"This file is attached to {inUse[0]}. Remove it from the prescription first.");
+        }
 
         files.Remove(file);
         audit.Write("File deleted", "StoredFile", file.Id.ToString(),
@@ -187,9 +203,22 @@ public sealed class FileService(
             AuditSeverities.Warning);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Only after the record is gone: a leftover blob is harmless, a record without its blob is not.
+        try
+        {
+            await storage.DeleteAsync(file.StoragePath, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "The content of deleted file {FileId} could not be removed.", id);
+        }
     }
 
-    private static StoredFileDto Map(StoredFile file, string uploaderName) => new()
+    private static StoredFileDto Map(
+        StoredFile file,
+        string uploaderName,
+        IEnumerable<string> prescriptionNumbers) => new()
     {
         Id = file.Id,
         FileName = file.FileName,
@@ -197,6 +226,7 @@ public sealed class FileService(
         SizeBytes = file.SizeBytes,
         Sha256 = file.Sha256,
         UploadedAt = file.UploadedAt,
-        UploadedByName = uploaderName
+        UploadedByName = uploaderName,
+        PrescriptionNumbers = prescriptionNumbers.ToList()
     };
 }

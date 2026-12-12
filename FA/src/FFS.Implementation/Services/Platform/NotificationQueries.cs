@@ -8,6 +8,31 @@ namespace FFS.Implementation.Services.Platform;
 
 public sealed class NotificationFeedQuery(FFSDbContext db) : INotificationFeedQuery
 {
+    public async Task<IReadOnlyList<LicenceSignal>> LicencesAsync(
+        Guid? branchId,
+        DateOnly horizon,
+        CancellationToken cancellationToken = default)
+    {
+        var staff = await db.Users.AsNoTracking()
+            .Where(x => !x.IsArchived && x.Status == StaffStatuses.Active &&
+                x.LicenseExpiresAt <= horizon && (branchId == null || x.BranchId == branchId))
+            .Select(x => new LicenceSignal(
+                LicenceSubjects.Staff, x.Id, x.Name, x.LicenseNumber, x.LicenseExpiresAt!.Value, x.BranchId))
+            .ToListAsync(cancellationToken);
+        var branches = await db.Branches.AsNoTracking()
+            .Where(x => !x.IsArchived && x.LicenceExpiry <= horizon && (branchId == null || x.Id == branchId))
+            .Select(x => new LicenceSignal(
+                LicenceSubjects.Branch, x.Id, x.Name, x.LicenceNo, x.LicenceExpiry!.Value, x.Id))
+            .ToListAsync(cancellationToken);
+        var pharmacy = await db.Settings.AsNoTracking()
+            .Where(x => x.LicenseExpiresAt <= horizon)
+            .Select(x => new LicenceSignal(
+                LicenceSubjects.Pharmacy, x.Id, x.LegalName, x.LicenseNumber, x.LicenseExpiresAt!.Value, null))
+            .ToListAsync(cancellationToken);
+
+        return [.. staff, .. branches, .. pharmacy];
+    }
+
     public async Task<IReadOnlyList<TransferSignal>> OpenTransfersAsync(
         Guid? branchId, CancellationToken cancellationToken = default)
     {

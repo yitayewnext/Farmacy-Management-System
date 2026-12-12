@@ -9,6 +9,7 @@ public sealed class StoredFileDto
     public string Sha256 { get; init; } = string.Empty;
     public DateTimeOffset UploadedAt { get; init; }
     public string UploadedByName { get; init; } = string.Empty;
+    public IReadOnlyList<string> PrescriptionNumbers { get; init; } = [];
 }
 
 public sealed class FileDownloadDto

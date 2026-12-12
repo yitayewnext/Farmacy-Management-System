@@ -85,12 +85,13 @@ const roots = [
   'SaveStockCountLinesRequest',
   'UpdateBatchRequest',
   'CancelPurchaseReturnRequest',
-  'BackupPreviewDto', 'OrganizationSettingsDto', 'SupportContactDto', 'NotificationPreferencesDto',
+  'BackupPreviewDto', 'RestoreResultDto', 'LoginEventDto', 'JobBoardDto', 'OrganizationSettingsDto', 'SupportContactDto', 'NotificationPreferencesDto',
   'UpdatePharmacyRequest', 'UpdateFinanceRequest', 'UpdatePreferencesRequest',
   'UpdateMyProfileRequest', 'UserProfileDto', 'BranchDto', 'BranchRequest',
   'SetBranchStateRequest', 'RoleDto', 'SetRolePermissionsRequest', 'StaffDto',
   'StaffCreatedDto', 'CreateStaffRequest', 'UpdateStaffRequest', 'SetStaffStatusRequest',
-  'ShiftDto', 'OpenShiftRequest', 'CloseShiftRequest', 'MedicineDto', 'BatchDto',
+  'ShiftDto', 'OpenShiftRequest', 'CloseShiftRequest', 'MedicineDto', 'MedicineDetailDto', 'BatchDto',
+  'MedicineImportRequest', 'BatchImportRequest', 'PatientImportRequest', 'ImportResultDto',
   'StockAdjustmentDto', 'InventoryKpiDto', 'ReorderSuggestionDto',
   'CreateMedicineRequest', 'MedicineRequest', 'CreateBatchRequest', 'CreateAdjustmentRequest'
 ];

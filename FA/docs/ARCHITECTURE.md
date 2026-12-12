@@ -27,7 +27,7 @@ FFS.slnx
 src/
   FFS.Api            one host (:1645): controllers, middleware, filters, OpenAPI, auth wiring
   FFS.Implementation services, persistence ports, EF adapters, DTOs, validators
-  FFS.Infrastructure EF Core context, configurations, entity models, migrations, seeding, storage
+  FFS.Infrastructure EF Core context, configurations, entity models, migrations, storage
   FFS.Shared         API contracts, exceptions, security, constants, money math
 tests/
   FFS.UnitTests
@@ -40,7 +40,7 @@ Every module occupies one slice in each layer:
 | --- | --- |
 | Api | `Controllers/V1/<Module>/<Name>Controller.cs`, `Extensions/`, `Filters/`, `Middleware/`, `OpenApi/`, `Authorization/`, `Services/` |
 | Implementation | `DTOs/<Module>/`, `Interfaces/<Module>/` (ports and read models), `Services/<Module>/` (application service and EF adapters), `Validators/<Module>/` |
-| Infrastructure | `Models/<Module>/<Entity>.cs` (one class per file), `DataContexts/` (context, interceptors, `Configurations/`), `DataSeeding/`, `Enums/`, `Migrations/`, `Storage/` |
+| Infrastructure | `Models/<Module>/<Entity>.cs` (one class per file), `DataContexts/` (context, interceptors, `Configurations/`), `Enums/`, `Migrations/`, `Storage/` |
 
 Controller and service folders use the module's domain name — the Auth module's controllers
 live in `Controllers/V1/Identity/`, its ports in `Implementation/Interfaces/Auth/` and its
@@ -58,15 +58,15 @@ The full module map — ownership, schemas, seams and the future-service mapping
 
 | Module | Owns | Main service(s) | Schema |
 | --- | --- | --- | --- |
-| Auth | Identity and access: users/staff accounts, credentials, tokens, 2FA, roles/permissions | `AuthService`, `StaffService`, `RoleService` | `identity` |
+| Auth | Identity and access: users/staff accounts, credentials, tokens, 2FA, roles/permissions | `AuthService`, `StaffService`, `RoleService`; password reset and activation in `FFS.Api/Services` | `identity` |
 | Core | Branch master data, shifts, settings, preferences, sequences | `BranchService`, `ShiftService`, `SettingsService` | `core` |
-| Inventory | Medicine catalog, batches, adjustments, reorder, KPIs | `InventoryService` | `inventory` |
+| Inventory | Medicine catalog, batches, adjustments, stock counts, reorder, KPIs | `InventoryService`, `StockCountService` | `inventory` |
 | Branches | Inter-branch transfers and requisitions | `BranchOperationsService` | `branch` |
 | Procurement | Suppliers, catalog links, purchase orders, goods receipts, returns | `ProcurementService` | `procurement` |
 | Dispensing | Doctors, patients, prescriptions, dispenses, returns, controlled register | `DispensingService` | `dispensing` |
-| Billing | Payers, policies, claims, invoices, payments, accounts, chronic refills | `BillingService` | `billing` |
+| Billing | Payers, policies, claims, invoices, payments, refunds, walk-in returns, accounts, chronic refills | `BillingService` | `billing` |
 | Finance | Expenses, supplier payments, payables, day close | `FinanceService` | `finance` |
-| Platform | Audit trail, notifications, reports, files, search, backup | `AuditService`, `NotificationService`, `ReportService`, `FileService`, `SearchService`, `BackupService` | `audit`, `storage` |
+| Platform | Audit trail, notifications, dashboard, reports, files, search, bulk import, backup/restore, background jobs | `AuditService`, `NotificationService`, `DashboardService`, `ReportService`, `FileService`, `SearchService`, `ImportService`, `BackupService`, `JobService` | `audit`, `storage`; alerts and job runs in `core` |
 
 Controllers mirror these modules and are versioned by URL (`api/v1/...`), not by header.
 
@@ -102,7 +102,7 @@ FFS.Api ──► FFS.Implementation ──► FFS.Infrastructure ──► FFS.
 | --- | --- | --- |
 | `FFS.Api` | Controllers, middleware, filters, auth/CORS/OpenAPI wiring, current-user adapter | Implementation, Infrastructure, Shared |
 | `FFS.Implementation` | Application services, persistence ports, EF adapters, DTOs, FluentValidation validators, document numbering, audit writer | Infrastructure, Shared |
-| `FFS.Infrastructure` | Entity models, `FFSDbContext`, EF configurations, interceptors, migrations, seeding, file storage | Shared |
+| `FFS.Infrastructure` | Entity models, `FFSDbContext`, EF configurations, interceptors, migrations, file storage | Shared |
 | `FFS.Shared` | API contracts, exception hierarchy, security primitives, constants, money math, clock/file abstractions | — |
 
 Rules:
@@ -122,13 +122,13 @@ file (`Invoice.cs`, `PurchaseOrderLine.cs`, …):
 | --- | --- | --- |
 | Auth | 5 | `AppUser`, `RefreshToken`, `TwoFactorRecoveryCode`, `RegistrationRequest`, `RolePermissionOverride` |
 | Core | 6 | `Branch`, `StaffShift`, `OrganizationSettings`, `UserPreference`, `DocumentSequence` |
-| Inventory | 3 | `Medicine`, `Batch`, `StockAdjustment` |
+| Inventory | 5 | `Medicine`, `Batch`, `StockAdjustment`, `StockCount` (+ lines) |
 | Branches | 5 | `StockTransfer` (+ lines/allocations), `Requisition` (+ lines) |
 | Procurement | 7 | `Supplier`, `PurchaseOrder`, `GoodsReceipt`, `PurchaseReturn` |
 | Dispensing | 10 | `Prescription`, `Dispense`, `DispenseReturn`, `ControlledEntry` |
-| Billing | 10 | `Policy`, `Claim`, `Invoice`, `Payment`, `CustomerAccount`, `ChronicMedication` |
+| Billing | 11 | `Policy`, `Claim`, `Invoice`, `InvoiceReturn`, `Payment`, `CustomerAccount`, `ChronicMedication` |
 | Finance | 3 | `Expense`, `SupplierPayment`, `DayClose` |
-| Platform | 3 | `AuditEntry`, `LoginEvent`, `StoredFile` |
+| Platform | 5 | `AuditEntry`, `LoginEvent`, `StoredFile`, `Notification`, `JobRun` |
 
 - Aggregates own their invariants and throw `DomainRuleException`,
   `DomainValidationException` or `DomainConflictException`
@@ -149,14 +149,13 @@ file (`Invoice.cs`, `PurchaseOrderLine.cs`, …):
 
 - Single `FFSDbContext`; one schema per module: `identity`, `core`, `inventory`, `branch`,
   `procurement`, `dispensing`, `billing`, `finance`, `audit`, `storage`. Platform uses
-  `audit` and `storage`.
+  `audit` and `storage`, and keeps `Notifications` and `JobRuns` in `core`.
 - Identity and finance own their tables: `Infrastructure/Models/Auth` +
   `Infrastructure/Models/Finance`, matching ports in `Implementation/Interfaces/Auth` and
   `Implementation/Interfaces/Finance`, configurations in
   `Infrastructure/DataContexts/Configurations/{Auth,Finance}Configurations.cs`, and adapters in
-  `Implementation/Services/{Auth,Finance}`. Migration
-  `SplitIdentityAndFinanceSchemas` transferred the eight tables from `core`/`billing` to
-  `identity`/`finance` with `ALTER SCHEMA … TRANSFER` (data and foreign keys preserved).
+  `Implementation/Services/{Auth,Finance}`. The first migration, `InitialCreate`, creates their
+  tables in the `identity` and `finance` schemas.
   See [MODULE-MAPPING.md](MODULE-MAPPING.md).
 - Entity classes live one-per-file in `Infrastructure/Models/{Module}`; EF configuration lives
   in `Infrastructure/DataContexts/Configurations/*` and is applied by assembly scan.
@@ -170,8 +169,8 @@ file (`Invoice.cs`, `PurchaseOrderLine.cs`, …):
 - `AuditFieldsInterceptor` stamps audit fields and increments `Version` on add/update.
 - `Version` is configured as an EF concurrency token for every entity that implements
   `IVersioned`, so concurrent edits surface as `409 Conflict` instead of silent overwrites.
-- `SessionContextInterceptor` sets `sp_set_session_context` (`UserId`, `BranchId`, `Role`)
-  when a SQL Server connection opens; this is available for database-side policies/auditing.
+- Branch scoping is enforced in the services (`ServiceHelpers.BranchFilter`/`ResolveBranch`). There is
+  no SQL Server row-level security, so anything that queries the database directly sees every branch.
 - Archival is soft where supported (`IsArchived` on catalog/branch entities). Financial and
   clinical records are never deleted.
 - One context means cross-module writes share a transaction (dispense → invoice → stock,
@@ -218,15 +217,18 @@ Each layer exposes one registration entry point:
 ## Request pipeline
 
 ```
-ExceptionHandlingMiddleware
+Forwarded headers (when configured)
   → Serilog request logging
+  → ExceptionHandlingMiddleware
   → HTTPS redirection (non-development)
   → CORS
+  → Rate limiter
   → Authentication (JWT Bearer)
   → Authorization (permission / role policies)
   → ValidationFilter → controller → service → repository port → EF adapter
 ```
 
+- Request logging wraps the exception handler, so it logs the status the client really received.
 - `ExceptionHandlingMiddleware` converts every unhandled exception to `ApiResponse.Fail` with a
   status code, curated message, optional field errors and a trace id.
 - `JwtBearerEvents.OnChallenge` and `OnForbidden` also return the same envelope for 401/403.
@@ -292,9 +294,13 @@ message (exception type/details are appended only in Development).
   access/challenge tokens, validators, role matrix, branch scoping, and aggregate transitions
   (invoice coverage/payment/void/stock FIFO, claim workflow, prescription dispense,
   shift close, purchase-order receipts, policy renewal).
-- Integration tests boot the real pipeline with `WebApplicationFactory<Program>` against an
-  in-memory SQLite connection, then exercise auth, bootstrap, envelopes, permissions, routes
-  and the full 2FA flow.
+- Integration tests boot the real pipeline with `WebApplicationFactory<Program>` and call it over HTTP.
+  They cover auth, bootstrap, envelopes, permissions and 2FA, and the business workflows of every module
+  (`ModuleWorkflowTests`: transfers, claims, recall, receipts and supplier returns, day close, stock
+  counts, search scope, roles, password reset). They run on in-memory SQLite by default and on a
+  migrated SQL Server database when `FFS_TEST_SQL_SERVER` is set; CI runs both.
+- Playwright tests in `FU/e2e` run the real UI, API and SQL Server together: the counter workflow, and
+  purchase order → goods receipt → branch transfer.
 - The Angular client layer has unit tests for envelope unwrapping, error copy, session storage
   and interceptors (refresh-and-retry, anonymous requests, error normalization).
 - Unit tests are grouped by concern (access control, domain invariants, security, money,

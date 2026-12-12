@@ -46,8 +46,18 @@ public sealed record TransferSignal(Guid Id, string Number, string Status, strin
 
 public sealed record SalesDigestSignal(long Units, decimal GrossMargin, int Dispenses);
 
+/// <summary>A licence nearing or past its expiry. Subject is one of LicenceSubjects.</summary>
+public sealed record LicenceSignal(
+    string Subject, Guid Id, string Name, string Number, DateOnly Expires, Guid? BranchId);
+
 public interface INotificationFeedQuery
 {
+    /// <summary>Licences expiring by the horizon; the pharmacy's own licence is in every scope.</summary>
+    Task<IReadOnlyList<LicenceSignal>> LicencesAsync(
+        Guid? branchId,
+        DateOnly horizon,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<LowStockSignal>> LowStockAsync(
         Guid? branchId,
         CancellationToken cancellationToken = default);

@@ -16,6 +16,9 @@ namespace FFS.Infrastructure.DataContexts;
 public sealed class FFSDbContext(DbContextOptions<FFSDbContext> options)
     : DbContext(options)
 {
+    /// <summary>Saves records exactly as given, without stamping audit fields or versions. For restoring a backup.</summary>
+    public bool PreserveAuditFields { get; set; }
+
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<TwoFactorRecoveryCode> RecoveryCodes => Set<TwoFactorRecoveryCode>();
@@ -77,6 +80,8 @@ public sealed class FFSDbContext(DbContextOptions<FFSDbContext> options)
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<LoginEvent> LoginEvents => Set<LoginEvent>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

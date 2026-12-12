@@ -5,12 +5,14 @@ using FFS.Api.OpenApi;
 using FFS.Api.Services;
 using FFS.Implementation;
 using FFS.Implementation.DTOs.Core;
+using FFS.Implementation.Interfaces.Jobs;
 using FFS.Implementation.Services.Dispensing;
 using FFS.Infrastructure;
 using FFS.Infrastructure.DataContexts;
 using FFS.Shared.Api;
 using FFS.Shared.Authentication;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
@@ -34,23 +36,33 @@ builder.Services.AddSingleton<ICurrentUserService, HttpContextCurrentUserService
 builder.Services.AddFFSInfrastructure(builder.Configuration);
 builder.Services.AddFFSApplication();
 builder.Services.Configure<SupportContactDto>(builder.Configuration.GetSection("Support"));
-builder.Services.AddSingleton(new DrugInteractionCatalog(builder.Configuration["DrugInteractions:CatalogPath"]));
+builder.Services.AddSingleton(new DrugInteractionCatalog(
+    builder.Configuration["DrugInteractions:CatalogPath"] is { Length: > 0 } catalogPath
+        ? Path.Combine(builder.Environment.ContentRootPath, catalogPath)
+        : null));
 builder.Services.AddFFSSecurity(builder.Configuration);
 var protection = builder.Services.AddDataProtection().SetApplicationName("FFS");
 if (builder.Configuration["DataProtection:KeyDirectory"] is { Length: > 0 } keyDirectory)
 {
     protection.PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 }
-builder.Services.AddOptions<PasswordResetOptions>().BindConfiguration("PasswordReset").Validate(
+// "PasswordReset" is the section's original name; existing deployments keep working and "Email" wins.
+builder.Services.AddOptions<EmailOptions>().BindConfiguration("PasswordReset").BindConfiguration("Email").Validate(
     settings => !settings.Enabled ||
         (Uri.TryCreate(settings.PublicOrigin, UriKind.Absolute, out var origin) &&
          (origin.Scheme == Uri.UriSchemeHttps || (builder.Environment.IsDevelopment() && origin.IsLoopback)) &&
          string.IsNullOrEmpty(origin.UserInfo) &&
          !string.IsNullOrWhiteSpace(settings.FromAddress) && settings.SmtpPort is > 0 and <= 65535),
-    "Configure an HTTPS public origin and SMTP sender for password recovery.").ValidateOnStart();
+    "Configure an HTTPS public origin and SMTP sender for email.").ValidateOnStart();
+builder.Services.AddOptions<JobOptions>().BindConfiguration(JobOptions.SectionName).Validate(
+    settings => settings.IsValid,
+    "Jobs:BackupKeep must be at least 1, and Jobs:AuditRetentionDays must be 0 or at least 365.").ValidateOnStart();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddHostedService<JobScheduler>();
 builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddSingleton<PasswordResetQueue>();
-builder.Services.AddSingleton<IPasswordResetMailer, SmtpPasswordResetMailer>();
+builder.Services.AddSingleton<IPasswordResetMailer, PasswordResetMailer>();
+builder.Services.AddSingleton<IStaffInvitationMailer, StaffInvitationMailer>();
 builder.Services.AddHostedService<PasswordResetDelivery>();
 builder.Services.AddRateLimiter(options =>
 {
@@ -98,7 +110,21 @@ builder.Services.AddControllers(options =>
 
 builder.Services.AddFFSOpenApi();
 
+var proxyNetworks = builder.Configuration.GetSection("ReverseProxy:Networks").Get<string[]>() ?? [];
+
 var app = builder.Build();
+
+// Off unless configured: trusting this header from anyone would let callers choose their own address.
+if (proxyNetworks.Length > 0)
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
+    foreach (var network in proxyNetworks)
+    {
+        forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+
+    app.UseForwardedHeaders(forwarded);
+}
 
 app.UseSerilogRequestLogging();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

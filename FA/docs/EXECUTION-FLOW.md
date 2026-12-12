@@ -7,9 +7,10 @@ All flows assume a clean database that was initialized once through bootstrap.
 
 ```
 HTTP request
-  → ExceptionHandlingMiddleware (catch-all)
   → Serilog request logging
+  → ExceptionHandlingMiddleware (catch-all)
   → CORS
+  → Rate limiter
   → JWT authentication (validate token, map claims)
   → Authorization policy (role or permission)
   → ValidationFilter (FluentValidation on the action's DTO)
@@ -17,7 +18,6 @@ HTTP request
       → Service method (branch scope, aggregate invariants, repository ports)
       → IUnitOfWork.SaveChangesAsync
           → AuditFieldsInterceptor (stamp audit, increment Version)
-          → SessionContextInterceptor (SQL session context on connect)
   → Envelope(ApiResponse<T>.Ok(data, …, traceId))
 ```
 
@@ -81,6 +81,11 @@ sequenceDiagram
 - Access tokens last 15 minutes. The client refreshes once on 401 and retries.
 - Refresh tokens rotate: the previous token is revoked when a new one is issued.
 - Logout revokes the refresh token even if the access token is already expired.
+- **Forgotten password:** `POST /auth/password-reset/request` gives the same answer whether or not the
+  account exists, and emails a one-time link to `/reset-password`.
+  `POST /auth/password-reset/confirm` sets the password and revokes every refresh token.
+- **Invited staff:** staff created without a temporary password get an emailed link to `/activate`.
+  Both flows need the email settings in [ENVIRONMENT.md](ENVIRONMENT.md).
 
 ## 4. Inter-branch transfer
 
@@ -126,16 +131,18 @@ Supplier: active ↔ on-hold
 Purchase order: draft → sent → partial → received
                           └────→ cancelled
 Purchase return: pending → credited
+                        └→ cancelled
 ```
 
 - A purchase order is created as `draft`, then `sent` to the supplier.
 - A goods receipt (`GRN`) records received quantities per line and creates or merges batches.
   The order becomes `received` when every line is fully received, otherwise `partial`.
 - A receipt can link to an existing order; quantities cannot exceed the outstanding amount.
-- Purchase returns reference a received supplier/batch and create a `pending` return; the stock
-  and supplier-credit effect is bookkeeping on the return, and crediting it records the supplier
-  credit-note number (`pending → credited`). A return cannot be credited twice.
-- Supplier payments (Finance) reduce payables but are independent of receipt posting.
+- Creating a purchase return takes the units off the batch at once and leaves the return `pending`.
+  Crediting it records the supplier's credit-note number and lowers what the pharmacy owes. Cancelling
+  a `pending` return puts the units back. A return cannot be credited twice.
+- Goods receipts raise the supplier credit in use; supplier payments (Finance) and credited returns
+  lower it.
 
 ## 7. Dispensing to cash
 
@@ -150,10 +157,8 @@ sequenceDiagram
     API->>DB: verify interaction/allergy warnings
     Desk->>API: POST /dispensing/dispenses
     API->>DB: allocate batches FEFO, decrement QuantityOnHand
-    API->>DB: dispense + controlled register entries
-    API-->>Desk: dispense (dispensed / partial)
-    Desk->>API: POST /billing/invoices (or POS flow)
-    API->>DB: invoice, stock allocations, optional claim
+    API->>DB: dispense + controlled register entries + invoice (one transaction)
+    API-->>Desk: dispense (dispensed / partial) with its invoice number
     Desk->>API: POST /billing/invoices/{id}/payments
     API->>DB: payment + allocation, shift totals
 ```
@@ -167,8 +172,14 @@ sequenceDiagram
 - Returns (`/dispensing/returns`) are disposition-aware: `Restock` adds the quantity back to the
   original batch (rejected if the batch is already expired), `Quarantine` flags that batch as
   quarantined so it cannot be dispensed, and `Destroy` records the loss without returning stock.
-- Invoices cannot be voided once a payment has been recorded; create a return or a credit
-  instead.
+- `POST /billing/invoices` is for walk-in sales. It rejects prescription-only and controlled medicines,
+  deducts stock itself, and opens a draft claim when a payer covers part of the total.
+- The `copay` of a payer or policy is the share the **payer** covers: 20 means the payer pays 20% of
+  the total, up to the policy's remaining annual limit, and the patient pays the rest. The UI labels it
+  "Payer coverage %".
+- A paid invoice must be refunded (`POST /billing/payments/{id}/refund`) before it can be voided.
+  Walk-in items come back through `POST /billing/invoices/{id}/returns`. Invoices created by a dispense
+  are never voided; use `/dispensing/returns`.
 - Payments allocate to invoices or customer accounts; account balances rise only for
   on-account invoices.
 
@@ -178,7 +189,8 @@ sequenceDiagram
 Draft → Submitted → In review → Approved / Partially approved / Rejected → Paid
 ```
 
-- Submission requires a verified policy.
+- Only `Draft` claims can be submitted. A sale without a verified policy still opens a claim, at the
+  payer's default coverage, with a note saying so.
 - Review and decision require `Submitted` or `In review`.
 - Settlement is allowed only for `Approved` or `Partially approved` and records a payment with
   method `Insurance settlement`.
@@ -205,19 +217,21 @@ A day cannot be closed twice for the same branch/date; the API returns `409`.
 
 ## 11. Search and reports
 
-- `GET /search?term=` returns deep-link targets (patients, medicines, invoices, staff) scoped to
-  the caller's branch, with the route and identifier needed by the UI.
+- `GET /search?query=` returns deep-link targets scoped to the caller's branch, with the route and
+  identifier needed by the UI. The groups depend on permissions: for example, medicines need a stock
+  permission and invoices need `reports.financial`.
 - Reports (`sales`, `movement`, `margins`, `expiry`, `controlled`, recall) are read-only and
   branch-filtered. Financial reports require `reports.financial`.
-- Backup preview scans table counts and storage references; export returns a JSON download and
-  requires the Super Admin role.
+- Backup preview counts the main tables; export returns a JSON download. Restore loads that file into a
+  new workspace in one transaction. All three require the Super Admin role.
 
 ## 12. Test execution
 
 - `dotnet test FFS.slnx` runs unit and integration tests.
-- Integration tests boot `Program` with a single in-memory SQLite connection, run
-  `EnsureCreated`, bootstrap an admin, create a branch-scoped staff user, and exercise real
-  HTTP calls. They never touch LocalDB.
-- The Angular suite (`npm test -- --watch=false`) covers the client contract layer plus the
-  existing demo UI logic.
-- Manual end-to-end verification uses the `.http` collection or the Scalar UI.
+- Integration tests boot `Program`, bootstrap an admin, create a branch-scoped staff user, and
+  exercise real HTTP calls. By default they use one in-memory SQLite connection and
+  `EnsureCreated`. With `FFS_TEST_SQL_SERVER` set they migrate a temporary `FFS_Test_` database instead;
+  see [MIGRATIONS.md](MIGRATIONS.md#test-database).
+- The Angular suite (`npm test -- --watch=false`) covers the client contract layer, stores and pages.
+- `npm run test:e2e` (in `FU`) drives the real UI against the API and SQL Server.
+- For manual checks, use the `.http` collection or the Scalar UI.

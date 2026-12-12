@@ -28,7 +28,7 @@ public sealed class AuditFieldsInterceptor(ICurrentUserService currentUser, IClo
 
     private void Apply(DbContext? context)
     {
-        if (context is null)
+        if (context is null or FFSDbContext { PreserveAuditFields: true })
         {
             return;
         }

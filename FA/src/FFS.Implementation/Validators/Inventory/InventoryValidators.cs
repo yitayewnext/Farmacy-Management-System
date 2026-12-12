@@ -23,7 +23,7 @@ public sealed class MedicineRequestValidator : AbstractValidator<MedicineRequest
         RuleFor(x => x.ControlledSchedule)
             .Must(value => string.IsNullOrWhiteSpace(value) || ControlledSchedules.IsValid(value))
             .WithMessage("Choose a valid controlled schedule or leave it empty.");
-        RuleFor(x => x.Sku).MaximumLength(80);
+        RuleFor(x => x.Sku).MaximumLength(40);
         RuleFor(x => x.Barcode).MaximumLength(80);
         RuleFor(x => x.ReorderMin).GreaterThanOrEqualTo(0);
         RuleFor(x => x.ReorderMax).GreaterThanOrEqualTo(0);
@@ -35,8 +35,8 @@ public sealed class MedicineRequestValidator : AbstractValidator<MedicineRequest
         RuleFor(x => x.UnitPrice).GreaterThanOrEqualTo(0m);
         RuleFor(x => x.CostPrice).GreaterThanOrEqualTo(0m);
         RuleFor(x => x.LeadTimeDays).GreaterThanOrEqualTo(0);
-        RuleFor(x => x.Shelf).MaximumLength(120);
-        RuleFor(x => x.Storage).MaximumLength(160);
+        RuleFor(x => x.Shelf).MaximumLength(40);
+        RuleFor(x => x.Storage).MaximumLength(80);
     }
 }
 
@@ -51,6 +51,7 @@ public sealed class CreateMedicineRequestValidator : AbstractValidator<CreateMed
             RuleFor(x => x.OpeningStock!.BatchNo).NotEmpty().MaximumLength(80);
             RuleFor(x => x.OpeningStock!.Quantity).GreaterThan(0);
             RuleFor(x => x.OpeningStock!.UnitCost).GreaterThanOrEqualTo(0m);
+            RuleFor(x => x.OpeningStock!.Location).MaximumLength(40);
         });
     }
 }
@@ -63,7 +64,7 @@ public sealed class CreateBatchRequestValidator : AbstractValidator<CreateBatchR
         RuleFor(x => x.BatchNo).NotEmpty().MaximumLength(80);
         RuleFor(x => x.Quantity).GreaterThan(0);
         RuleFor(x => x.UnitCost).GreaterThanOrEqualTo(0m);
-        RuleFor(x => x.Location).MaximumLength(120);
+        RuleFor(x => x.Location).MaximumLength(40);
         RuleFor(x => x.Note).MaximumLength(500);
     }
 }

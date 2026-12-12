@@ -12,12 +12,15 @@ import { InputComponent } from '../../shared/components/input/input';
   selector: 'app-password-reset',
   imports: [FormsModule, AuthLayoutComponent, ButtonComponent, InputComponent],
   template: `
-    <app-auth-layout highlight="Account recovery" subtitle="Recover access to your pharmacy workspace."
+    <app-auth-layout [highlight]="activation ? 'Welcome to FFS' : 'Account recovery'"
+      [subtitle]="activation ? 'Choose a password to open your account.' : 'Recover access to your pharmacy workspace.'"
       footerText="Return to" footerLink="/login" footerLinkText="Log in">
       <form class="recovery" (ngSubmit)="submit()">
-        <h1>{{ token ? 'Set a new password' : 'Reset your password' }}</h1>
+        <h1>{{ activation ? 'Activate your account' : token ? 'Set a new password' : 'Reset your password' }}</h1>
         @if (message()) {
           <p role="status">{{ message() }}</p>
+        } @else if (activation && !token) {
+          <p role="alert">This link is incomplete. Open the full link from your invitation email, or ask an administrator for a new one.</p>
         } @else {
           @if (token) {
             <app-input label="New password" name="password" type="password" autocomplete="new-password"
@@ -30,7 +33,7 @@ import { InputComponent } from '../../shared/components/input/input';
           }
           @if (error()) { <p role="alert">{{ error() }}</p> }
           <app-button type="submit" [disabled]="busy()">
-            {{ token ? 'Save new password' : 'Email recovery link' }}
+            {{ activation ? 'Activate account' : token ? 'Save new password' : 'Email recovery link' }}
           </app-button>
         }
       </form>
@@ -43,7 +46,9 @@ import { InputComponent } from '../../shared/components/input/input';
 })
 export class PasswordResetComponent {
   private readonly api = inject(ApiClient);
-  readonly token = inject(ActivatedRoute).snapshot.fragment;
+  private readonly route = inject(ActivatedRoute).snapshot;
+  readonly token = this.route.fragment;
+  readonly activation = this.route.data['activation'] === true;
   readonly busy = signal(false);
   readonly message = signal('');
   readonly error = signal('');
@@ -67,18 +72,21 @@ export class PasswordResetComponent {
     try {
       const options = { skipAuth: true };
       if (this.token) {
-        await firstValueFrom(this.api.execute('auth/password-reset/confirm', {
+        await firstValueFrom(this.api.execute(this.activation ? 'auth/activation' : 'auth/password-reset/confirm', {
           token: this.token, newPassword: this.password
         }, options));
         this.password = '';
         this.confirmation = '';
-        this.message.set('Password reset. Log in with your new password.');
+        this.message.set(this.activation
+          ? 'Account activated. Log in with your email and new password.'
+          : 'Password reset. Log in with your new password.');
       } else {
         await firstValueFrom(this.api.execute('auth/password-reset/request', { email: this.email.trim() }, options));
         this.message.set('If an active account uses this address, a recovery link will be sent.');
       }
     } catch (error) {
-      this.error.set(error instanceof ApiProblem ? error.errors[0]?.message ?? error.message : 'Could not reset your password.');
+      this.error.set(error instanceof ApiProblem ? error.errors[0]?.message ?? error.message :
+        this.activation ? 'Could not activate your account.' : 'Could not reset your password.');
     } finally {
       this.busy.set(false);
     }

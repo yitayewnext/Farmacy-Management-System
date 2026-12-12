@@ -1,5 +1,6 @@
 using FFS.Implementation.Interfaces;
 using FFS.Implementation.Interfaces.Core;
+using FFS.Implementation.Interfaces.Jobs;
 using FFS.Implementation.Interfaces.Platform;
 using FFS.Infrastructure.Models.Core;
 using FFS.Implementation.Services.Common;
@@ -15,6 +16,7 @@ public sealed class NotificationService(
     INotificationFeedQuery feed,
     INotificationReadRepository readMarkers,
     IUserPreferenceRepository preferencesStore,
+    IJobLedger jobs,
     ICurrentUserService currentUser,
     IClock clock,
     IUnitOfWork unitOfWork) : INotificationService
@@ -26,12 +28,14 @@ public sealed class NotificationService(
     private static readonly IReadOnlyDictionary<string, int> KindOrder =
         new Dictionary<string, int>
         {
-            [NotificationKinds.Expiry] = 0,
-            [NotificationKinds.LowStock] = 1,
-            [NotificationKinds.Requisition] = 2,
-            [NotificationKinds.Claim] = 3,
-            [NotificationKinds.Transfer] = 4,
-            [NotificationKinds.Summary] = 5
+            [NotificationKinds.System] = 0,
+            [NotificationKinds.Licence] = 1,
+            [NotificationKinds.Expiry] = 2,
+            [NotificationKinds.LowStock] = 3,
+            [NotificationKinds.Requisition] = 4,
+            [NotificationKinds.Claim] = 5,
+            [NotificationKinds.Transfer] = 6,
+            [NotificationKinds.Summary] = 7
         };
 
     public async Task<NotificationInboxDto> InboxAsync(CancellationToken cancellationToken)
@@ -47,7 +51,9 @@ public sealed class NotificationService(
                 Claim = items.Count(x => x.Kind == NotificationKinds.Claim),
                 Requisition = items.Count(x => x.Kind == NotificationKinds.Requisition),
                 Transfer = items.Count(x => x.Kind == NotificationKinds.Transfer),
-                Summary = items.Count(x => x.Kind == NotificationKinds.Summary)
+                Summary = items.Count(x => x.Kind == NotificationKinds.Summary),
+                Licence = items.Count(x => x.Kind == NotificationKinds.Licence),
+                System = items.Count(x => x.Kind == NotificationKinds.System)
             },
             Total = items.Count,
             Unread = items.Count(x => !x.Read)
@@ -150,6 +156,13 @@ public sealed class NotificationService(
 
         var items = new List<NotificationDto>();
 
+        // Licence and system alerts have no off switch: both stop the pharmacy from operating safely.
+        items.AddRange(await LicencesAsync(userId, scope, cancellationToken));
+        if (currentUser.IsInRole(SystemRoles.SuperAdmin))
+        {
+            items.AddRange(await FailedJobsAsync(cancellationToken));
+        }
+
         if ((preferences?.LowStock ?? true) && CanAny(
                 SystemPermissions.AddDrugItems,
                 SystemPermissions.ApproveStockAdjustments,
@@ -249,63 +262,62 @@ public sealed class NotificationService(
             .ToList();
     }
 
+    private async Task<List<NotificationDto>> LicencesAsync(
+        Guid userId,
+        Guid? scope,
+        CancellationToken cancellationToken)
+    {
+        var signals = await feed.LicencesAsync(
+            scope, clock.Today.AddDays(AlertFactory.LicenceHorizonDays), cancellationToken);
+
+        return signals
+            .Where(signal => signal.Subject switch
+            {
+                LicenceSubjects.Staff => signal.Id == userId || Can(SystemPermissions.ManageStaff),
+                LicenceSubjects.Branch => Can(SystemPermissions.ManageBranches),
+                _ => Can(SystemPermissions.ManageSettings)
+            })
+            .Select(signal => AlertFactory.Licence(
+                signal, clock.Today, own: signal.Subject == LicenceSubjects.Staff && signal.Id == userId))
+            .ToList();
+    }
+
+    private async Task<List<NotificationDto>> FailedJobsAsync(CancellationToken cancellationToken)
+    {
+        var latest = await jobs.LatestAsync(JobNames.All, cancellationToken);
+
+        return latest
+            .Where(run => run.Status == JobStatuses.Failed)
+            .Select(run => new NotificationDto
+            {
+                Id = $"{NotificationKinds.System}:{run.Job}:{run.Period}",
+                Kind = NotificationKinds.System,
+                Title = $"Background job failed: {run.Job}",
+                Detail = run.Detail,
+                Meta = PlatformMapper.Date(DateOnly.FromDateTime(run.StartedAt.LocalDateTime)),
+                Severity = "danger",
+                Route = "/setting"
+            })
+            .ToList();
+    }
+
     private async Task<List<NotificationDto>> LowStockAsync(
         Guid? scope,
         CancellationToken cancellationToken)
     {
         var signals = await feed.LowStockAsync(scope, cancellationToken);
 
-        return signals.Select(signal =>
-        {
-            var suggested = Math.Max(signal.ReorderMax - signal.Units, 0);
-            var supplier = signal.SupplierName ?? "No preferred supplier";
-            var label = Label(signal.Brand, signal.Strength);
-
-            return new NotificationDto
-            {
-                Id = $"{NotificationKinds.LowStock}:{signal.MedicineId}",
-                Kind = NotificationKinds.LowStock,
-                Title = label,
-                Detail = signal.Units <= 0
-                    ? $"{signal.Generic} is out of stock — par level {signal.ReorderMin}."
-                    : $"{signal.Generic} is below par — {signal.Units} on hand, par {signal.ReorderMin}.",
-                Meta = $"Reorder {suggested} units · {supplier}",
-                Severity = signal.Units <= 0 ? "danger" : "warning",
-                Route = "/inventory/reorder"
-            };
-        }).ToList();
+        return signals.Select(AlertFactory.LowStock).ToList();
     }
 
     private async Task<List<NotificationDto>> ExpiryAsync(
         Guid? scope,
         CancellationToken cancellationToken)
     {
-        var horizon = clock.Today.AddDays(90);
-        var signals = await feed.ExpiringAsync(scope, horizon, cancellationToken);
+        var signals = await feed.ExpiringAsync(
+            scope, clock.Today.AddDays(AlertFactory.ExpiryHorizonDays), cancellationToken);
 
-        return signals.Select(signal =>
-        {
-            var days = signal.Expiry.DayNumber - clock.Today.DayNumber;
-            var brand = Label(signal.Brand, signal.Strength);
-            var title = $"{brand} · {signal.BatchNo}";
-
-            return new NotificationDto
-            {
-                Id = $"{NotificationKinds.Expiry}:{signal.BatchId}",
-                Kind = NotificationKinds.Expiry,
-                Title = title,
-                Detail = days < 0
-                    ? $"Expired {Math.Abs(days)} {(Math.Abs(days) == 1 ? "day" : "days")} ago — " +
-                      $"{signal.QuantityOnHand} units in {signal.Location}."
-                    : $"Expires in {days} {(days == 1 ? "day" : "days")} ({PlatformMapper.Date(signal.Expiry)}) — " +
-                      $"{signal.QuantityOnHand} units in {signal.Location}.",
-                Meta = signal.Quarantined
-                    ? "Quarantined batch"
-                    : $"{signal.Category} · {signal.QuantityOnHand} units",
-                Severity = days <= 30 ? "danger" : "warning",
-                Route = "/inventory/batches"
-            };
-        }).ToList();
+        return signals.Select(signal => AlertFactory.Expiry(signal, clock.Today)).ToList();
     }
 
     private async Task<List<NotificationDto>> ClaimsAsync(
@@ -361,9 +373,6 @@ public sealed class NotificationService(
     private bool CanAny(params string[] permissions) =>
         currentUser.IsInRole(SystemRoles.SuperAdmin) ||
         permissions.Any(currentUser.HasPermission);
-
-    private static string Label(string brand, string strength) =>
-        string.Join(' ', new[] { brand, strength }.Where(value => !string.IsNullOrWhiteSpace(value)));
 
     private static NotificationDto Copy(NotificationDto item, bool read) => new()
     {

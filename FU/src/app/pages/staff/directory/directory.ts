@@ -14,10 +14,12 @@ import {
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
+import { LoginHistoryComponent } from '../../../shared/components/login-history/login-history';
 import { expiryHint, formatDate, formatMoney, formatStamp } from '../../../core/inventory';
 import {
   CashShift,
   STAFF_ROLES,
+  StaffAccess,
   StaffDetailsDraft,
   StaffDraft,
   StaffMember,
@@ -42,6 +44,7 @@ const ROLE_SHORT: Record<StaffRole, string> = {
     BadgeComponent,
     ButtonComponent,
     DrawerComponent,
+    LoginHistoryComponent,
     LucideAlertTriangle,
     LucideBadgeCheck,
     LucideCheck,
@@ -247,6 +250,13 @@ export class StaffDirectoryComponent {
     if (updated) this.notice.set(`${updated.name} is now ${updated.status.toLowerCase()}.`);
   }
 
+  async invite(): Promise<void> {
+    const member = this.selectedMember;
+    if (!member) return;
+    const result = await this.store.invite(member.id);
+    if (result) this.showAccess(result, `New access issued for ${result.staff.name}.`);
+  }
+
   async renew(): Promise<void> {
     const member = this.selectedMember;
     if (!member) return;
@@ -287,11 +297,21 @@ export class StaffDirectoryComponent {
 
     this.addOpen = false;
     this.addSubmitted = false;
-    this.notice.set(`Account created for ${result.staff.name}.`);
-    if (result.temporaryPassword) {
-      this.credential.set({ name: result.staff.name, password: result.temporaryPassword });
-    } else {
-      this.select(result.staff);
+    this.showAccess(result, `Account created for ${result.staff.name}.`);
+    if (!result.temporaryPassword) this.select(result.staff);
+  }
+
+  private showAccess(access: StaffAccess, done: string): void {
+    const { staff, temporaryPassword, invitationSent } = access;
+    this.notice.set(
+      invitationSent === true ? `${done} An activation link was sent to ${staff.email}.`
+        : invitationSent === false ? `${done} The activation email could not be sent. Open the profile and send it again.`
+        : done
+    );
+    if (temporaryPassword) {
+      // One drawer at a time: the password is only shown once.
+      this.selectedId.set(null);
+      this.credential.set({ name: staff.name, password: temporaryPassword });
     }
   }
 

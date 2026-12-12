@@ -69,6 +69,38 @@ public sealed class ReportingTests(FFSApiFactory factory) : IClassFixture<FFSApi
     }
 
     [Fact]
+    public async Task Margins_separate_prescription_from_counter_sales()
+    {
+        await factory.PrepareAsync();
+        using var admin = factory.CreateAuthorizedClient(factory.AdminToken);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        async Task<Guid> Add(string path, object body) => (await Post(admin, path, body)).GetProperty("id").GetGuid();
+
+        var medicineId = await Add("inventory/medicines", new
+        {
+            generic = "Margin medicine", form = "Tablet", schedule = "Rx", sku = $"RXM-{suffix}", unitPrice = 10m, costPrice = 4m
+        });
+        await Add("inventory/batches", new
+        {
+            medicineId, branchId = factory.AdminBranchId, batchNo = $"RXM-{suffix}",
+            expiry = DateOnly.FromDateTime(DateTime.Today).AddYears(1), quantity = 10, unitCost = 4m
+        });
+        var lines = new[] { new { medicineId, quantity = 3 } };
+        var prescriptionId = await Add("dispensing/prescriptions", new
+        {
+            patientId = await Add("dispensing/patients", new { name = "Margin patient", age = 30, sex = "Female" }),
+            doctorId = await Add("dispensing/doctors", new { name = "Prescriber", specialty = "General", licence = $"M-{suffix}" }),
+            issuedAt = DateOnly.FromDateTime(DateTime.Today), lines
+        });
+        await Post(admin, $"dispensing/prescriptions/{prescriptionId}/verify", new { });
+        await Post(admin, "dispensing/dispenses", new { prescriptionId, lines });
+
+        (await Get(admin, "reports/margins?days=30")).GetProperty("segments").EnumerateArray()
+            .Single(x => x.GetProperty("label").GetString() == "Prescription (Rx)")
+            .GetProperty("units").GetInt32().Should().Be(3);
+    }
+
+    [Fact]
     public async Task Stock_reports_are_open_to_stock_auditors_but_money_reports_are_not()
     {
         await factory.PrepareAsync();

@@ -23,6 +23,22 @@ export type BackupPreviewDto = {
   "sections": Array<BackupSectionCountDto>;
 };
 
+export type RestoreResultDto = {
+  "backupTakenAt": string;
+  "totalRecords": number;
+  "staffToInvite": number;
+  "filesToCopy": number;
+};
+
+export type LoginEventDto = {
+  "id": string;
+  "occurredAt": string;
+  "succeeded": boolean;
+  "failureReason": string;
+  "ipAddress": null | string;
+  "userAgent": null | string;
+};
+
 export type BackupSectionCountDto = {
   "label": string;
   "count": number;
@@ -45,6 +61,20 @@ export type BatchDto = {
   "quarantined": boolean;
   "supplierId": null | string;
   "supplierName": null | string;
+};
+
+export type BatchImportRequest = {
+  "branchId": null | string;
+  "rows": Array<BatchImportRow>;
+};
+
+export type BatchImportRow = {
+  "sku": string;
+  "batchNo": string;
+  "expiry": string;
+  "quantity": number;
+  "unitCost": number;
+  "location": string;
 };
 
 export type BatchMatchDto = {
@@ -665,6 +695,10 @@ export type InteractionWarningDto = {
   "detail": string;
 };
 
+export type ImportResultDto = {
+  "imported": number;
+};
+
 export type InventoryKpiDto = {
   "totalSkus": number;
   "totalUnits": number;
@@ -731,6 +765,12 @@ export type MarginReportDto = {
   "segments": Array<SegmentMarginRowDto>;
 };
 
+export type MedicineDetailDto = {
+  "medicine": MedicineDto;
+  "batches": Array<BatchDto>;
+  "recentAdjustments": Array<StockAdjustmentDto>;
+};
+
 export type MedicineDto = {
   "id": string;
   "generic": string;
@@ -759,6 +799,10 @@ export type MedicineDto = {
   "earliestExpiry": null | string;
   "stockState": string;
   "isArchived": boolean;
+};
+
+export type MedicineImportRequest = {
+  "rows": Array<MedicineRequest>;
 };
 
 export type MedicineMarginRowDto = {
@@ -848,6 +892,24 @@ export type NotificationCountsDto = {
   "requisition": number;
   "transfer": number;
   "summary": number;
+  "licence": number;
+  "system": number;
+};
+export type JobDto = {
+  "name": string;
+  "title": string;
+  "description": string;
+  "enabled": boolean;
+  "dueAt": string;
+  "lastStatus": null | string;
+  "lastStartedAt": null | string;
+  "lastFinishedAt": null | string;
+  "lastDetail": string;
+};
+export type JobBoardDto = {
+  "schedulerEnabled": boolean;
+  "emailEnabled": boolean;
+  "jobs": Array<JobDto>;
 };
 
 export type NotificationDto = {
@@ -918,6 +980,10 @@ export type PatientRefDto = {
   "code": string;
   "name": string;
   "phone": string;
+};
+
+export type PatientImportRequest = {
+  "rows": Array<PatientRequest>;
 };
 
 export type PatientRequest = {
@@ -1365,6 +1431,7 @@ export type ShiftDto = {
 export type StaffCreatedDto = {
   "staff": StaffDto;
   "temporaryPassword": null | string;
+  "invitationSent": boolean | null;
 };
 
 export type StaffDto = {
@@ -1465,6 +1532,7 @@ export type StoredFileDto = {
   "sha256": string;
   "uploadedAt": string;
   "uploadedByName": string;
+  "prescriptionNumbers": Array<string>;
 };
 
 export type UpdateBatchRequest = {

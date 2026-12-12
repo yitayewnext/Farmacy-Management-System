@@ -20,6 +20,8 @@ public sealed class NotificationCountsDto
     public int Requisition { get; init; }
     public int Transfer { get; init; }
     public int Summary { get; init; }
+    public int Licence { get; init; }
+    public int System { get; init; }
 }
 
 public sealed class NotificationInboxDto

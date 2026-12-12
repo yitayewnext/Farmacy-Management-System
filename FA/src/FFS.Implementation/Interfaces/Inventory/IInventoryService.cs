@@ -17,6 +17,9 @@ public interface IInventoryService
 
     Task<MedicineDetailDto> GetMedicineAsync(Guid id, Guid? branchId, CancellationToken cancellationToken);
 
+    /// <summary>Finds a medicine by a scanned barcode, a 2D pack code or a typed SKU.</summary>
+    Task<MedicineDetailDto> GetMedicineByCodeAsync(string code, Guid? branchId, CancellationToken cancellationToken);
+
     Task<MedicineDto> CreateMedicineAsync(
         CreateMedicineRequest request,
         CancellationToken cancellationToken);

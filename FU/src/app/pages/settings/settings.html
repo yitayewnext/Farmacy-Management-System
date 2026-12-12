@@ -161,6 +161,17 @@
             </span>
             <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
           </button>
+
+          <button type="button" class="set-row" (click)="openJobs()">
+            <span class="set-row__icon" aria-hidden="true">
+              <svg lucideCalendarClock [size]="17"></svg>
+            </span>
+            <span class="set-row__text">
+              <strong>Scheduled jobs</strong>
+              <small>Alert scans, backups, clean-up and summary emails</small>
+            </span>
+            <svg lucideChevronRight [size]="16" class="set-row__chevron" aria-hidden="true"></svg>
+          </button>
         }
       </section>
     }
@@ -604,6 +615,13 @@
       </div>
     </dl>
   </section>
+
+  @if (drawer() === 'security') {
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Recent sign-ins</h3></div>
+      <app-login-history path="auth/me/login-events" />
+    </section>
+  }
 </app-drawer>
 
 <app-drawer
@@ -945,6 +963,20 @@
   (closed)="closeDrawer()"
 >
   <ng-container [ngTemplateOutlet]="requestStatus" />
+  @if (restoreResult(); as result) {
+  <div role="status">
+    <p>{{ result.totalRecords }} records were restored from the backup taken {{ formatDate(result.backupTakenAt) }}.</p>
+    @if (result.staffToInvite > 0) {
+      <p class="set-note">{{ result.staffToInvite }} staff need a new invitation, because backups do not contain passwords. Send them from Staff.</p>
+    }
+    @if (result.filesToCopy > 0) {
+      <p class="set-note">{{ result.filesToCopy }} uploaded files are not in the backup. Copy the old server's upload folder to this one.</p>
+    }
+  </div>
+  <div class="inv-drawer-actions">
+    <app-button size="sm" (click)="closeDrawer()">Sign in again</app-button>
+  </div>
+  } @else {
   @if (backupPreview(); as preview) {
   <div class="inv-detail-head">
     <span class="inv-detail-head__icon">
@@ -978,6 +1010,75 @@
       Download backup
     </app-button>
     <app-button variant="outline" size="sm" (click)="closeDrawer()">Cancel</app-button>
+  </div>
+
+  <section class="inv-section">
+    <div class="inv-section__head"><h3>Restore a backup</h3></div>
+    <p class="set-note">
+      Only a new workspace accepts a backup, right after first-time setup. Set it up with the email of a
+      Super Admin who is in the file. You keep the password you use now.
+    </p>
+    <div class="inv-field">
+      <label for="set-restore-file">Backup file</label>
+      <input id="set-restore-file" type="file" accept=".json,application/json" [disabled]="busy()" (change)="chooseRestoreFile($event)" />
+    </div>
+    <div class="inv-drawer-actions">
+      <app-button variant="outline" size="sm" [disabled]="!restoreFile()" [loading]="busy()" (click)="restoreBackup()">
+        Restore backup
+      </app-button>
+    </div>
+  </section>
+  }
+</app-drawer>
+
+<app-drawer
+  eyebrow="Data"
+  title="Scheduled jobs"
+  subtitle="Work the server does on its own, and how the last run went."
+  size="md"
+  [open]="drawer() === 'jobs'"
+  (closed)="closeDrawer()"
+>
+  <ng-container [ngTemplateOutlet]="requestStatus" />
+  @if (jobBoard(); as board) {
+    @if (!board.schedulerEnabled) {
+      <p class="set-note">The schedule is turned off on this server. Jobs run only when you start them here.</p>
+    }
+    <ul class="set-jobs">
+      @for (job of board.jobs; track job.name) {
+        <li class="set-job">
+          <div class="set-job__body">
+            <div class="set-job__head">
+              <strong>{{ job.title }}</strong>
+              <app-badge size="sm" [variant]="jobTone(job)">{{ jobLabel(job) }}</app-badge>
+            </div>
+            <p>{{ job.description }}</p>
+            @if (job.lastStartedAt) {
+              <small>{{ jobTime(job.lastStartedAt) }} · {{ job.lastDetail || 'In progress' }}</small>
+            } @else if (job.enabled && board.schedulerEnabled) {
+              <small>Runs after {{ job.dueAt }}, server time</small>
+            }
+          </div>
+          <app-button
+            variant="outline"
+            size="sm"
+            [disabled]="!job.enabled || busy()"
+            [loading]="runningJob() === job.name"
+            (click)="runJob(job)"
+          >
+            Run now
+          </app-button>
+        </li>
+      }
+    </ul>
+    @if (!board.emailEnabled) {
+      <p class="set-note">Email is not set up on this server, so summary emails cannot be sent.</p>
+    }
+  } @else if (busy()) {
+    <p role="status">Loading jobs…</p>
+  }
+  <div class="inv-drawer-actions">
+    <app-button variant="outline" size="sm" (click)="closeDrawer()">Close</app-button>
   </div>
 </app-drawer>
 

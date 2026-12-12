@@ -248,7 +248,17 @@ public static class NotificationKinds
     public const string Requisition = "requisition";
     public const string Transfer = "transfer";
     public const string Summary = "summary";
-    public static readonly IReadOnlyList<string> All = [LowStock, Expiry, Claim, Requisition, Transfer, Summary];
+    public const string Licence = "licence";
+    public const string System = "system";
+    public static readonly IReadOnlyList<string> All =
+        [LowStock, Expiry, Claim, Requisition, Transfer, Summary, Licence, System];
+}
+
+public static class LicenceSubjects
+{
+    public const string Staff = "staff";
+    public const string Branch = "branch";
+    public const string Pharmacy = "pharmacy";
 }
 
 public static class AuditCategories

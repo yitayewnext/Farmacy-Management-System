@@ -19,7 +19,7 @@ organization settings are created through the one-time bootstrap endpoint.
 | Auth | JWT Bearer (access + refresh), PBKDF2 passwords, TOTP 2FA |
 | Docs | OpenAPI + Scalar at `/scalar/v1` |
 | Logging | Serilog (console + rolling file) |
-| Tests | xUnit, FluentAssertions, SQLite-backed `WebApplicationFactory` |
+| Tests | xUnit, FluentAssertions, `WebApplicationFactory` on SQLite or SQL Server; Playwright in `../FU` |
 
 ## Solution layout
 
@@ -160,6 +160,10 @@ cd ../FU && npm test -- --watch=false
 Integration tests use in-memory SQLite by default and do not touch
 LocalDB. Configure and migrate a development database separately.
 
+Set `FFS_TEST_SQL_SERVER` to a SQL Server connection string to run the integration suite against SQL Server instead. The test factory replaces the catalog with a unique `FFS_Test_` database, applies the EF migrations, and removes that test database when the fixture finishes. Use an isolated development SQL Server instance with permission to create test databases.
+
+Browser tests are described in [FU/README.md](../FU/README.md).
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
@@ -178,5 +182,3 @@ LocalDB. Configure and migrate a development database separately.
   environment variables or a secret store, never committed. See `docs/ENVIRONMENT.md`.
 - The API never shows raw transport errors to users; all failures use the shared envelope
   with a curated message and trace id.
-
-Set `FFS_TEST_SQL_SERVER` to a SQL Server connection string to also run the integration suite against SQL Server. The test factory replaces the catalog with a unique `FFS_Test_` database, applies the EF migrations, and removes that test database when the fixture finishes. Use an isolated development SQL Server instance with permission to create test databases.

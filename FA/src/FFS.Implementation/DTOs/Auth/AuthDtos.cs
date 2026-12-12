@@ -123,6 +123,16 @@ public sealed class RegistrationSubmittedDto
     public string Status { get; init; } = string.Empty;
 }
 
+public sealed class LoginEventDto
+{
+    public Guid Id { get; init; }
+    public DateTimeOffset OccurredAt { get; init; }
+    public bool Succeeded { get; init; }
+    public string FailureReason { get; init; } = string.Empty;
+    public string? IpAddress { get; init; }
+    public string? UserAgent { get; init; }
+}
+
 public sealed class RegistrationDecisionRequest
 {
     public bool Approve { get; set; }

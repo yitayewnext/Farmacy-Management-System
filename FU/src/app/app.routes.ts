@@ -27,6 +27,13 @@ export const routes: Routes = [
       import('./pages/login/password-reset').then((m) => m.PasswordResetComponent)
   },
   {
+    path: 'activate',
+    canActivate: [guestGuard],
+    data: { activation: true },
+    loadComponent: () =>
+      import('./pages/login/password-reset').then((m) => m.PasswordResetComponent)
+  },
+  {
     path: 'setup',
     canActivate: [setupGuard],
     loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupComponent)

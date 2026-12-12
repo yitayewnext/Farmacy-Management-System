@@ -30,6 +30,11 @@ public interface IMedicineRepository
         bool tracking = false,
         CancellationToken cancellationToken = default);
 
+    Task<Medicine?> FindBySkuAsync(string sku, CancellationToken cancellationToken = default);
+
+    /// <summary>The active medicine a scanned or typed code belongs to. A barcode match wins over a SKU.</summary>
+    Task<Medicine?> FindByCodeAsync(string code, CancellationToken cancellationToken = default);
+
     Task<bool> SkuExistsAsync(
         string sku,
         Guid? excludeMedicineId = null,

@@ -667,6 +667,7 @@
         <h3>Items</h3>
         <button type="button" class="inv-link-btn" (click)="addLine()">Add line</button>
       </div>
+      @if (newOpen) { <app-scan-input fieldId="invoice-scan" [use]="addScanned" /> }
       <div class="bill-item-list">
         @for (line of draft.lines; track $index) {
           <div class="bill-item">

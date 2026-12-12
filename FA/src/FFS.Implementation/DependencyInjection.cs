@@ -8,6 +8,7 @@ using FFS.Implementation.Interfaces.Core;
 using FFS.Implementation.Interfaces.Dispensing;
 using FFS.Implementation.Interfaces.Finance;
 using FFS.Implementation.Interfaces.Inventory;
+using FFS.Implementation.Interfaces.Jobs;
 using FFS.Implementation.Interfaces.Platform;
 using FFS.Implementation.Interfaces.Procurement;
 using FFS.Implementation.Services.Auth;
@@ -17,6 +18,7 @@ using FFS.Implementation.Services.Core;
 using FFS.Implementation.Services.Dispensing;
 using FFS.Implementation.Services.Finance;
 using FFS.Implementation.Services.Inventory;
+using FFS.Implementation.Services.Jobs;
 using FFS.Implementation.Services.Platform;
 using FFS.Implementation.Services.Procurement;
 using FFS.Implementation.Validators.Auth;
@@ -56,6 +58,17 @@ public static class DependencyInjection
         services.AddScoped<IFileService, FileService>();
         services.AddScoped<ISearchService, SearchService>();
         services.AddScoped<IBackupService, BackupService>();
+        services.AddScoped<IImportService, ImportService>();
+
+        services.AddSingleton<IJobLedger, JobLedger>();
+        services.AddSingleton<ISmsSender, DisabledSmsSender>();
+        services.AddScoped<IJobStore, JobStore>();
+        services.AddScoped<IJobService, JobService>();
+        services.AddScoped<IScheduledJob, AlertScanJob>();
+        services.AddScoped<IScheduledJob, BackupJob>();
+        services.AddScoped<IScheduledJob, RetentionJob>();
+        services.AddScoped<IScheduledJob, DailySummaryJob>();
+        services.AddScoped<IScheduledJob, WeeklyReportJob>();
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
@@ -74,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<ISearchQuery, SearchQuery>();
         services.AddScoped<IReportQuery, ReportQuery>();
         services.AddScoped<IWorkspaceBackupQuery, WorkspaceBackupQuery>();
+        services.AddScoped<IWorkspaceRestore, WorkspaceRestore>();
 
         services.AddScoped<IMedicineRepository, MedicineRepository>();
         services.AddScoped<IBatchRepository, BatchRepository>();

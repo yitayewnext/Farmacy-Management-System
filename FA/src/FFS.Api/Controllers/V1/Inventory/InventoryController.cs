@@ -31,6 +31,14 @@ public sealed class InventoryController(IInventoryService inventory) : ApiContro
         CancellationToken cancellationToken) =>
         Envelope(await inventory.GetMedicineAsync(id, branchId, cancellationToken));
 
+    /// <summary>The code is a query value because SKUs and pack codes may contain slashes.</summary>
+    [HttpGet("medicines/by-barcode")]
+    public async Task<ActionResult<ApiResponse<MedicineDetailDto>>> GetMedicineByCode(
+        [FromQuery] string code,
+        [FromQuery] Guid? branchId,
+        CancellationToken cancellationToken) =>
+        Envelope(await inventory.GetMedicineByCodeAsync(code, branchId, cancellationToken));
+
     [HttpPost("medicines")]
     [Authorize(Policy = ApiPolicies.PermissionPrefix + SystemPermissions.AddDrugItems)]
     public async Task<ActionResult<ApiResponse<MedicineDto>>> CreateMedicine(

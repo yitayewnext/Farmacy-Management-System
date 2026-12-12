@@ -22,6 +22,12 @@ public interface IStaffService
     Task<StaffDto> SetStatusAsync(Guid id, SetStaffStatusRequest request, CancellationToken cancellationToken);
 
     Task<StaffDto> RenewLicenseAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Gives an account that has no password yet a new way in. Earlier links stop working.</summary>
+    Task<StaffCreatedDto> InviteAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Accepts an activation link: sets the first password and opens the account.</summary>
+    Task ActivateAsync(string token, string password, CancellationToken cancellationToken);
 }
 
 public interface IRoleService

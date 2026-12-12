@@ -180,6 +180,8 @@ the password for clients that collect both on one screen.
 | `POST /auth/two-factor/setup` | — | `{ secret, otpAuthUri }` |
 | `POST /auth/two-factor/enable` | `{ code }` | `{ recoveryCodes: string[] }` (returned once) |
 | `POST /auth/two-factor/disable` | `{ password, code }` | acknowledgement |
+| `GET /auth/me/login-events` | `?page=&pageSize=` | paged `{ occurredAt, succeeded, failureReason, ipAddress, userAgent }`, newest first |
+| `POST /auth/activation` | `{ token, newPassword }` | acknowledgement; opens an invited account (no sign-in needed) |
 | `POST /auth/change-password` | `{ currentPassword, newPassword }` | acknowledgement |
 
 Password policy minimum is 8 characters (enforced by the API).
@@ -211,9 +213,10 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 
 | Controller | Endpoints |
 | --- | --- |
-| `/staff` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/status`, POST `{id}/renew-license` |
+| `/staff` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/status`, POST `{id}/renew-license`, POST `{id}/invitation`, GET `{id}/login-events` |
 | `/roles` | GET list, GET `/permissions`, PUT `{roleCode}/permissions` |
 | `/shifts` | GET list, POST open, POST `{id}/close` |
+| | Creating staff without `temporaryPassword` emails an activation link and returns `invitationSent` (`false` when sending failed; use `{id}/invitation` to try again). Without email it returns a `temporaryPassword` instead |
 | `/branches` | GET list, GET `{id}`, POST create, PUT `{id}`, POST `{id}/state`, POST `{id}/archive` (refused while the location holds stock, staff, open shifts, orders, transfers or requisitions) |
 | `/settings` | GET, GET `/support`, PUT `/pharmacy`, PUT `/finance`, GET/PUT `/preferences`, PUT `/profile` |
 
@@ -223,6 +226,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | --- | --- |
 | GET/POST | `/inventory/medicines` |
 | GET/PUT/DELETE | `/inventory/medicines/{id}` (DELETE archives) |
+| GET | `/inventory/medicines/by-barcode?code=&branchId=` (an active medicine by barcode, GS1 pack code or SKU; same body as `{id}`; 404 when nothing matches) |
 | POST | `/inventory/medicines/{id}/restore` (un-archives; list archived with `?includeArchived=true`) |
 | GET/POST | `/inventory/batches` |
 | GET/PUT | `/inventory/batches/{id}` (PUT corrects expiry, unit cost and location with a required `reason`; needs `adjustments.approve`; a past expiry quarantines the batch) |
@@ -233,6 +237,19 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | GET | `/inventory/stock-counts/{id}` |
 | PUT | `/inventory/stock-counts/{id}/lines` (saves partial progress while Open; `counted` may be null) |
 | POST | `/inventory/stock-counts/{id}/submit`, `/approve`, `/cancel` |
+
+### Import
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| POST | `/import/medicines` | `drugs.add` |
+| POST | `/import/batches` (rows name the medicine by `sku`; optional `branchId`) | `grn.receive` |
+| POST | `/import/patients` | `prescriptions.verify` |
+
+Send `{ "rows": [...] }` with 1 to 500 rows. Either every row is saved or none is. A refusal is a 400 whose
+`errors` name each bad row, counting from zero: `rows[3].sku`, or `rows[3]` when no single field is at fault.
+Sending a saved file again is safe: existing SKUs, batch numbers and patients (same name, phone and age) are
+refused.
 
 ### Branch operations (transfers and requisitions)
 
@@ -346,7 +363,8 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | POST | `/reports/recall/{batchNo}/quarantine` |
 | POST | `/files` (multipart), `GET /files`, `GET /files/{id}/content`, `DELETE /files/{id}` |
 | GET | `/search?term=` |
-| GET | `/backup/preview`, `GET /backup/export` (super admin) |
+| GET | `/jobs`: background jobs and their last run; POST `/jobs/{name}/run` starts one and waits for it (super admin) |
+| GET | `/backup/preview`, `GET /backup/export`; POST `/backup/restore` (multipart `file`, new workspaces only) (super admin) |
 
 ### Report windows and access
 
@@ -393,6 +411,11 @@ types return 415. Result: `StoredFileDto` including `id`, `fileName`, `contentTy
 
 `GET /files/{id}/content` returns the raw bytes with `Content-Disposition`.
 
+People see the files they uploaded and the files attached to prescriptions at their own branch; a super
+admin sees all of them. Any other file returns 404, and cannot be attached to a prescription either. A
+file attached to a prescription cannot be deleted. `prescriptionNumbers` in the list shows where a file
+is used.
+
 ```ts
 api.download('files/' + id + '/content', file.fileName).subscribe();
 ```
@@ -402,12 +425,13 @@ CSV exports (audit, backup) are downloads, not envelopes.
 
 ## Permissions
 
-Permission codes (claim `permission`):
+The 16 permission codes (claim `permission`):
 
 ```
 settings.manage, staff.manage, branches.manage, reports.financial, audit.export,
 prescriptions.verify, controlled.oversee, drugs.add, adjustments.approve,
-grn.receive, orders.raise, stock.audit, pos.sales, drawer.manage, refunds.record
+grn.receive, orders.raise, stock.audit, pos.sales, billing.discount, drawer.manage,
+refunds.record
 ```
 
 Role defaults:
@@ -418,6 +442,8 @@ Role defaults:
 | `ChiefPharmacist` | financial reports, audit export, verify prescriptions, controlled, add drugs, approve adjustments, GRN, orders, stock audit, refunds |
 | `DispensingPharmacist` | verify prescriptions, POS sales, drawer, refunds |
 | `StoreManager` | GRN, orders, stock audit |
+
+Only `SuperAdmin` has `billing.discount` by default; grant it to other roles on the Roles page.
 
 The UI should still handle `403` gracefully; permission overrides can change at any time and
 are reflected in the next access token.

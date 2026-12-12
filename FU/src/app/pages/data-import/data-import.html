@@ -11,9 +11,11 @@
     <app-button variant="outline" [disabled]="busy()" (click)="download()">Download CSV template</app-button>
     <label for="import-input">CSV file</label>
     <input id="import-input" type="file" accept=".csv,text/csv" [disabled]="busy()" (change)="inspect($event)" />
+    @if (kind() === 'stock') { <p>Write expiry dates like 2027-01-31. Stock is added to your own branch.</p> }
     @if (kind() === 'patients') { <p>Use a vertical bar between allergies or conditions.</p> }
   }
   @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (done()) { <p role="status">{{ done() }}</p> }
   @if (rows().length) {
     <p role="status">{{ ready() }} of {{ rows().length }} records ready</p>
     <div class="inv-table-wrap">

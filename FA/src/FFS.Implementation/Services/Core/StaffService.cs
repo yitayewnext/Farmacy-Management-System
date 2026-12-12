@@ -1,6 +1,10 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using System.Text;
 using FFS.Implementation.Interfaces;
 using FFS.Implementation.Interfaces.Auth;
 using FFS.Implementation.Interfaces.Core;
+using FFS.Implementation.Interfaces.Jobs;
 using FFS.Infrastructure.Models.Auth;
 using FFS.Infrastructure.Models.Core;
 using FFS.Implementation.Services.Common;
@@ -11,6 +15,7 @@ using FFS.Shared.Constants;
 using FFS.Shared.Exceptions;
 using FFS.Shared.Security;
 using FFS.Shared.Time;
+using Microsoft.Extensions.Logging;
 
 namespace FFS.Implementation.Services.Core;
 
@@ -23,6 +28,8 @@ public sealed class StaffService(
     IDocumentNumberGenerator numbers,
     IAuditWriter audit,
     IClock clock,
+    IStaffInvitationMailer invitations,
+    ILogger<StaffService> logger,
     IUnitOfWork unitOfWork) : IStaffService
 {
     public async Task<PagedResult<StaffDto>> ListAsync(
@@ -78,12 +85,11 @@ public sealed class StaffService(
             throw new ConflictAppException("Another staff account already uses this email.");
         }
 
-        var generatedPassword = string.IsNullOrWhiteSpace(request.TemporaryPassword);
-        var temporaryPassword = generatedPassword
-            ? ServiceHelpers.GenerateTemporaryPassword()
-            : request.TemporaryPassword!;
+        var chosenPassword = string.IsNullOrWhiteSpace(request.TemporaryPassword)
+            ? null
+            : request.TemporaryPassword;
 
-        if (!PasswordPolicy.IsAcceptable(temporaryPassword))
+        if (chosenPassword is not null && !PasswordPolicy.IsAcceptable(chosenPassword))
         {
             throw new ValidationAppException(
                 "temporaryPassword",
@@ -98,15 +104,23 @@ public sealed class StaffService(
             Phone = request.Phone.Trim(),
             RoleCode = roleCode,
             BranchId = request.BranchId,
-            Status = StaffStatuses.Active,
+            Status = StaffStatuses.Invited,
             LicenseNumber = request.LicenseNumber?.Trim() ?? string.Empty,
             LicenseExpiresAt = request.LicenseExpiresAt,
             LicenseVerifiedAt = request.LicenseExpiresAt is null ? null : clock.UtcNow,
             StartedAt = clock.Today,
-            Note = request.Note?.Trim() ?? string.Empty,
-            PasswordHash = passwordHasher.Hash(temporaryPassword),
-            PasswordChangedAt = clock.Today
+            Note = request.Note?.Trim() ?? string.Empty
         };
+
+        Credential? credential = null;
+        if (chosenPassword is null)
+        {
+            credential = IssueCredential(user);
+        }
+        else
+        {
+            SetPassword(user, chosenPassword);
+        }
 
         users.Add(user);
         audit.Write("Staff added", "User", user.Id.ToString(),
@@ -119,8 +133,63 @@ public sealed class StaffService(
         return new StaffCreatedDto
         {
             Staff = Map(user, permissions.GetValueOrDefault(roleCode) ?? []),
-            TemporaryPassword = generatedPassword ? temporaryPassword : null
+            TemporaryPassword = credential?.TemporaryPassword,
+            InvitationSent = await SendInvitationAsync(user, credential?.Token, cancellationToken)
         };
+    }
+
+    public async Task<StaffCreatedDto> InviteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await users.FindByIdAsync(id, withBranch: true, tracking: true, cancellationToken);
+        if (user is null || user.IsArchived)
+        {
+            throw new AppNotFoundException("The staff account was not found.");
+        }
+
+        if (user.Status != StaffStatuses.Invited)
+        {
+            throw new BusinessRuleAppException("Only an account that is waiting for activation can be invited.");
+        }
+
+        var credential = IssueCredential(user);
+        audit.Write("Staff invitation renewed", "User", user.Id.ToString(),
+            credential.Token is null
+                ? $"{user.Name} was given a temporary password because email is not configured."
+                : $"A new activation link was issued for {user.Name}.",
+            AuditCategories.Staff, AuditSeverities.Warning);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var permissions = await PermissionsByRoleAsync([user.RoleCode], cancellationToken);
+        return new StaffCreatedDto
+        {
+            Staff = Map(user, permissions.GetValueOrDefault(user.RoleCode) ?? []),
+            TemporaryPassword = credential.TemporaryPassword,
+            InvitationSent = await SendInvitationAsync(user, credential.Token, cancellationToken)
+        };
+    }
+
+    public async Task ActivateAsync(string token, string password, CancellationToken cancellationToken)
+    {
+        if (!PasswordPolicy.IsAcceptable(password))
+        {
+            throw new ValidationAppException("newPassword",
+                $"Use a password of at least {PasswordPolicy.MinimumLength} characters.");
+        }
+
+        var user = await users.FindByActivationTokenAsync(HashToken(token), cancellationToken);
+        if (user is null || user.IsArchived || user.Status != StaffStatuses.Invited ||
+            user.ActivationTokenExpiresAt is not { } expiresAt || expiresAt <= clock.UtcNow)
+        {
+            throw new ValidationAppException("token",
+                "This activation link has expired or already been used. Ask an administrator for a new one.");
+        }
+
+        SetPassword(user, password);
+        audit.Write("Account activated", "User", user.Id.ToString(),
+            $"{user.Name} accepted the invitation and chose a password.",
+            AuditCategories.Access, AuditSeverities.Info,
+            actorUserId: user.Id, actorName: user.Name, actorRole: user.RoleCode);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<StaffDto> UpdateAsync(
@@ -152,6 +221,13 @@ public sealed class StaffService(
         if (await users.EmailExistsAsync(email, id, cancellationToken))
         {
             throw new ConflictAppException("Another staff account already uses this email.");
+        }
+
+        if (user.Email != email)
+        {
+            // The link went to the old address, which must not be able to open this account.
+            user.ActivationTokenHash = null;
+            user.ActivationTokenExpiresAt = null;
         }
 
         var previousRole = user.RoleCode;
@@ -206,9 +282,29 @@ public sealed class StaffService(
             await EnsureAnotherSuperAdminAsync(user.Id, cancellationToken);
         }
 
-        user.Status = StaffStatuses.IsValid(request.Status)
-            ? request.Status
-            : user.Status;
+        if (StaffStatuses.Invited.Equals(request.Status, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationAppException("status", "Choose Active or Suspended. Invitations set their own status.");
+        }
+
+        var hasPassword = user.PasswordHash.Length > 0;
+        if (StaffStatuses.Active.Equals(request.Status, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!hasPassword && user.Status == StaffStatuses.Invited)
+            {
+                throw new BusinessRuleAppException(
+                    "This person has not chosen a password yet. Send the invitation again instead.");
+            }
+
+            // Lifting a suspension cannot open an account nobody has a password for.
+            user.Status = hasPassword ? StaffStatuses.Active : StaffStatuses.Invited;
+        }
+        else
+        {
+            user.Status = StaffStatuses.Suspended;
+            user.ActivationTokenHash = null;
+            user.ActivationTokenExpiresAt = null;
+        }
 
         if (!string.Equals(user.Status, StaffStatuses.Active, StringComparison.OrdinalIgnoreCase))
         {
@@ -264,6 +360,61 @@ public sealed class StaffService(
         var permissions = await PermissionsByRoleAsync([user.RoleCode], cancellationToken);
         return Map(user, permissions.GetValueOrDefault(user.RoleCode) ?? []);
     }
+
+    private sealed record Credential(string? Token, string? TemporaryPassword);
+
+    private Credential IssueCredential(AppUser user)
+    {
+        if (!invitations.Enabled)
+        {
+            var temporaryPassword = ServiceHelpers.GenerateTemporaryPassword();
+            SetPassword(user, temporaryPassword);
+            return new Credential(null, temporaryPassword);
+        }
+
+        var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        user.ActivationTokenHash = HashToken(token);
+        user.ActivationTokenExpiresAt = clock.UtcNow.AddDays(AppDefaults.ActivationLinkDays);
+        return new Credential(token, null);
+    }
+
+    private void SetPassword(AppUser user, string password)
+    {
+        user.PasswordHash = passwordHasher.Hash(password);
+        user.PasswordChangedAt = clock.Today;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.ActivationTokenHash = null;
+        user.ActivationTokenExpiresAt = null;
+        user.FailedLoginCount = 0;
+        user.LockoutEnd = null;
+        user.Status = StaffStatuses.Active;
+    }
+
+    private async Task<bool?> SendInvitationAsync(
+        AppUser user,
+        string? token,
+        CancellationToken cancellationToken)
+    {
+        if (token is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            await invitations.SendAsync(user.Email, user.Name, token, cancellationToken);
+            return true;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The account is saved either way; the administrator is told and can send it again.
+            logger.LogWarning("Staff invitation delivery failed ({FailureType}).", exception.GetType().Name);
+            return false;
+        }
+    }
+
+    private static string HashToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     private async Task ValidateBranchAsync(
         string roleCode,

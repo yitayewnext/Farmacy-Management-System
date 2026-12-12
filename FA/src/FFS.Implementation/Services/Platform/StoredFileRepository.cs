@@ -21,13 +21,42 @@ public sealed class StoredFileRepository(FFSDbContext db) : IStoredFileRepositor
         return await query.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
     }
 
+    public Task<StoredFile?> FindVisibleAsync(
+        Guid id,
+        FileScope? scope,
+        CancellationToken cancellationToken = default) =>
+        Visible(scope).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<ILookup<Guid, string>> PrescriptionNumbersAsync(
+        IReadOnlyCollection<Guid> fileIds,
+        CancellationToken cancellationToken = default)
+    {
+        var links = await db.Prescriptions.AsNoTracking()
+            .Where(x => x.AttachmentId != null && fileIds.Contains(x.AttachmentId.Value))
+            .OrderBy(x => x.Number)
+            .Select(x => new { FileId = x.AttachmentId!.Value, x.Number })
+            .ToListAsync(cancellationToken);
+
+        return links.ToLookup(x => x.FileId, x => x.Number);
+    }
+
+    private IQueryable<StoredFile> Visible(FileScope? scope)
+    {
+        var files = db.StoredFiles.AsNoTracking();
+        return scope is null
+            ? files
+            : files.Where(file => file.UploadedByUserId == scope.UserId ||
+                db.Prescriptions.Any(x => x.AttachmentId == file.Id && x.BranchId == scope.BranchId));
+    }
+
     public async Task<(IReadOnlyList<StoredFile> Items, int Total)> ListAsync(
+        FileScope? scope,
         string? search,
         int skip,
         int take,
         CancellationToken cancellationToken = default)
     {
-        var query = db.StoredFiles.AsNoTracking().AsQueryable();
+        var query = Visible(scope);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

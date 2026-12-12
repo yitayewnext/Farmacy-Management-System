@@ -357,7 +357,7 @@ public sealed class DispensingService(
         }
 
         if (request.AttachmentId is { } attachmentId &&
-            await fileStore.FindAsync(attachmentId, cancellationToken: cancellationToken) is null)
+            await fileStore.FindVisibleAsync(attachmentId, FileScope.For(currentUser), cancellationToken) is null)
         {
             throw new ValidationAppException("attachmentId", "The attached file was not found. Upload it again.");
         }
@@ -485,7 +485,8 @@ public sealed class DispensingService(
         }
 
         warnings.AddRange(interactionCatalog.Check(prescription.Lines
-            .Where(line => line.Medicine is not null).Select(line => line.Medicine!.Sku)));
+            .Where(line => line.Medicine is not null)
+            .Select(line => new PrescribedDrug(line.Medicine!.Sku, line.Medicine.Generic))));
         return warnings;
     }
 

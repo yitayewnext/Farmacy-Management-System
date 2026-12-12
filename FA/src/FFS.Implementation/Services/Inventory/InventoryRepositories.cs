@@ -1,5 +1,6 @@
 using FFS.Implementation.Interfaces.Inventory;
 using FFS.Infrastructure.Models.Inventory;
+using FFS.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 using FFS.Infrastructure.DataContexts;
 
@@ -64,6 +65,25 @@ public sealed class MedicineRepository(FFSDbContext db) : IMedicineRepository
         }
 
         return await query.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+    }
+
+    public Task<Medicine?> FindBySkuAsync(string sku, CancellationToken cancellationToken = default)
+    {
+        var lowered = sku.ToLowerInvariant();
+        return db.Medicines.AsNoTracking()
+            .Where(x => !x.IsArchived && x.Sku.ToLower() == lowered)
+            .OrderBy(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<Medicine?> FindByCodeAsync(string code, CancellationToken cancellationToken = default)
+    {
+        var spellings = ProductCode.Spellings(code);
+        return await db.Medicines.AsNoTracking()
+            .Where(x => !x.IsArchived && x.Barcode != "" && spellings.Contains(x.Barcode))
+            .OrderByDescending(x => x.Barcode == spellings[0])
+            .ThenBy(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken) ?? await FindBySkuAsync(code.Trim(), cancellationToken);
     }
 
     public Task<bool> SkuExistsAsync(
