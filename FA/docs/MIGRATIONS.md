@@ -32,6 +32,10 @@ Server=(localdb)\MSSQLLocalDB;Database=FFS;Trusted_Connection=True;TrustServerCe
 | `20261205125606_DispenseInvoices` | Links dispensing records to invoices |
 | `20261205130052_MedicinePackaging` | Base-unit pack and box conversion factors |
 | `20261205131347_InvoiceDiscounts` | Invoice discount amounts and reasons |
+| `20261211070312_PaymentRefunds` | Payment refunds |
+| `20261211072308_InvoiceReturns` | Returned invoice lines |
+| `20261211073334_BranchScopedOrdersAndDayCloses` | Branch ownership for purchase orders and day closes |
+| `20261212031725_JobsAndNotifications` | Background job runs and alert history |
 
 Snapshot: `src/FFS.Infrastructure/Migrations/FFSDbContextModelSnapshot.cs`.
 

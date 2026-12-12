@@ -98,5 +98,6 @@ public static class AppDefaults
     public const int DefaultLeadTimeDays = 7;
     public const int MaxFailedLogins = 5;
     public const int LockoutMinutes = 15;
+    public const int ActivationLinkDays = 7;
     public const int TwoFactorRecoveryCodeCount = 8;
 }

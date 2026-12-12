@@ -39,9 +39,17 @@ describe('StaffStore', () => {
       roleCode: 'DispensingPharmacist', branchId: 'branch-1', licenseExpiresAt: null
     });
     expect(store.staff()).toHaveLength(0);
-    request.flush({ success: true, data: { staff, temporaryPassword: 'test-password' } });
+    request.flush({ success: true, data: { staff, temporaryPassword: 'test-password', invitationSent: null } });
     expect(await pending).toMatchObject({ temporaryPassword: 'test-password' });
     expect(store.activeStaff()[0]).toMatchObject({ code: staff.code, branch: 'Central' });
+
+    const invite = store.invite(staff.id);
+    http.expectOne(`/api/v1/staff/${staff.id}/invitation`).flush({
+      success: true,
+      data: { staff: { ...staff, status: 'Invited' }, temporaryPassword: null, invitationSent: false }
+    });
+    expect(await invite).toMatchObject({ temporaryPassword: null, invitationSent: false });
+    expect(store.invitedStaff()).toHaveLength(1);
   });
 
   it('sends decimal counted cash and maps the server variance', async () => {

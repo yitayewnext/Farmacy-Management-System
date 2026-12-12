@@ -39,7 +39,10 @@ public sealed class CreateStaffRequest
 public sealed class StaffCreatedDto
 {
     public StaffDto Staff { get; init; } = new();
+    /// <summary>Set only when the server generated a password, which happens when email is not configured.</summary>
     public string? TemporaryPassword { get; init; }
+    /// <summary>True when the activation email left the server, false when sending failed, null when none was due.</summary>
+    public bool? InvitationSent { get; init; }
 }
 
 public sealed class UpdateStaffRequest

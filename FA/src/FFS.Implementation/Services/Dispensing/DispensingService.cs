@@ -357,7 +357,7 @@ public sealed class DispensingService(
         }
 
         if (request.AttachmentId is { } attachmentId &&
-            await fileStore.FindAsync(attachmentId, cancellationToken: cancellationToken) is null)
+            await fileStore.FindVisibleAsync(attachmentId, FileScope.For(currentUser), cancellationToken) is null)
         {
             throw new ValidationAppException("attachmentId", "The attached file was not found. Upload it again.");
         }

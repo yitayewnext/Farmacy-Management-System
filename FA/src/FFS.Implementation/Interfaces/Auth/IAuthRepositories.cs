@@ -65,6 +65,18 @@ public interface IUserAccountRepository
     void RemoveRecoveryCodes(IEnumerable<TwoFactorRecoveryCode> codes);
 
     void AddLoginEvent(LoginEvent loginEvent);
+
+    /// <summary>Sign-in attempts for one account, newest first. Older failures carry only the email.</summary>
+    Task<(IReadOnlyList<LoginEvent> Items, int Total)> ListLoginEventsAsync(
+        Guid userId,
+        string email,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    Task<AppUser?> FindByActivationTokenAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IRolePermissionRepository

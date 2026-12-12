@@ -1,9 +1,8 @@
-using System.Net;
-using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using FFS.Implementation.Interfaces;
 using FFS.Implementation.Interfaces.Auth;
+using FFS.Implementation.Interfaces.Jobs;
 using FFS.Implementation.Services.Common;
 using FFS.Shared.Constants;
 using FFS.Shared.Exceptions;
@@ -13,17 +12,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 
 namespace FFS.Api.Services;
-
-public sealed class PasswordResetOptions
-{
-    public string PublicOrigin { get; set; } = string.Empty;
-    public string SmtpHost { get; set; } = string.Empty;
-    public int SmtpPort { get; set; } = 587;
-    public string FromAddress { get; set; } = string.Empty;
-    public string UserName { get; set; } = string.Empty;
-    public string Password { get; set; } = string.Empty;
-    public bool Enabled => !string.IsNullOrWhiteSpace(SmtpHost);
-}
 
 public sealed class PasswordResetService(
     IDataProtectionProvider dataProtection,
@@ -102,21 +90,30 @@ public interface IPasswordResetMailer
     Task SendAsync(string email, string token, CancellationToken cancellationToken);
 }
 
-public sealed class SmtpPasswordResetMailer(IOptions<PasswordResetOptions> options) : IPasswordResetMailer
+public sealed class PasswordResetMailer(IEmailSender email, IOptions<EmailOptions> options) : IPasswordResetMailer
 {
-    public async Task SendAsync(string email, string token, CancellationToken cancellationToken)
+    public Task SendAsync(string address, string token, CancellationToken cancellationToken)
     {
-        var config = options.Value;
-        var link = new Uri(new Uri(config.PublicOrigin), "/reset-password#" + Uri.EscapeDataString(token));
-        using var client = new SmtpClient(config.SmtpHost, config.SmtpPort) { EnableSsl = true };
-        if (config.UserName.Length > 0)
-        {
-            client.Credentials = new NetworkCredential(config.UserName, config.Password);
-        }
-        using var message = new MailMessage(config.FromAddress, email, "Reset your FFS password",
+        var link = new Uri(new Uri(options.Value.PublicOrigin), "/reset-password#" + Uri.EscapeDataString(token));
+        return email.SendAsync(new EmailMessage(address, "Reset your FFS password",
             $"Open this link within 30 minutes to reset your FFS password:\n\n{link}\n\n" +
-            "If you did not request this, you can ignore this email.");
-        await client.SendMailAsync(message, cancellationToken);
+            "If you did not request this, you can ignore this email."), cancellationToken);
+    }
+}
+
+public sealed class StaffInvitationMailer(IEmailSender email, IOptions<EmailOptions> options) : IStaffInvitationMailer
+{
+    public bool Enabled => email.Enabled;
+
+    public async Task SendAsync(string address, string name, string token, CancellationToken cancellationToken)
+    {
+        var link = new Uri(new Uri(options.Value.PublicOrigin), "/activate#" + Uri.EscapeDataString(token));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        await email.SendAsync(new EmailMessage(address, "Activate your FFS account",
+            $"Hello {name},\n\nAn FFS account was created for you. Open this link within " +
+            $"{AppDefaults.ActivationLinkDays} days to choose your password:\n\n{link}\n\n" +
+            "If you were not expecting this, you can ignore this email."), timeout.Token);
     }
 }
 

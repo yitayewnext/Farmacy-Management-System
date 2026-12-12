@@ -169,6 +169,27 @@ public sealed class UserAccountRepository(FFSDbContext db) : IUserAccountReposit
         db.RecoveryCodes.RemoveRange(codes);
 
     public void AddLoginEvent(LoginEvent loginEvent) => db.LoginEvents.Add(loginEvent);
+
+    public async Task<(IReadOnlyList<LoginEvent> Items, int Total)> ListLoginEventsAsync(
+        Guid userId,
+        string email,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var query = db.LoginEvents.AsNoTracking()
+            .Where(x => x.UserId == userId || (x.UserId == null && x.Email == email));
+
+        return (
+            await query.OrderByDescending(x => x.OccurredAt).ThenBy(x => x.Id)
+                .Skip(skip).Take(take).ToListAsync(cancellationToken),
+            await query.CountAsync(cancellationToken));
+    }
+
+    public Task<AppUser?> FindByActivationTokenAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default) =>
+        db.Users.FirstOrDefaultAsync(x => x.ActivationTokenHash == tokenHash, cancellationToken);
 }
 
 public sealed class RolePermissionRepository(FFSDbContext db) : IRolePermissionRepository

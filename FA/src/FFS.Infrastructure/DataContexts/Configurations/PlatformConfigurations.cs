@@ -53,3 +53,32 @@ public sealed class StoredFileConfiguration : IEntityTypeConfiguration<StoredFil
         builder.HasIndex(x => x.UploadedAt);
     }
 }
+
+public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notification>
+{
+    public void Configure(EntityTypeBuilder<Notification> builder)
+    {
+        builder.ToTable("Notifications", DbSchemas.Core);
+        builder.Property(x => x.Key).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Kind).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.Title).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.Detail).HasMaxLength(1000);
+        builder.Property(x => x.Severity).HasMaxLength(20).IsRequired();
+        builder.HasIndex(x => x.Key).IsUnique();
+        builder.HasIndex(x => new { x.ResolvedAt, x.RaisedAt });
+    }
+}
+
+public sealed class JobRunConfiguration : IEntityTypeConfiguration<JobRun>
+{
+    public void Configure(EntityTypeBuilder<JobRun> builder)
+    {
+        builder.ToTable("JobRuns", DbSchemas.Core);
+        builder.Property(x => x.Job).HasMaxLength(60).IsRequired();
+        builder.Property(x => x.Period).HasMaxLength(80).IsRequired();
+        builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Detail).HasMaxLength(500);
+        builder.HasIndex(x => new { x.Job, x.Period }).IsUnique();
+        builder.HasIndex(x => x.StartedAt);
+    }
+}

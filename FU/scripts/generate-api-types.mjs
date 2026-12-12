@@ -85,7 +85,7 @@ const roots = [
   'SaveStockCountLinesRequest',
   'UpdateBatchRequest',
   'CancelPurchaseReturnRequest',
-  'BackupPreviewDto', 'OrganizationSettingsDto', 'SupportContactDto', 'NotificationPreferencesDto',
+  'BackupPreviewDto', 'RestoreResultDto', 'LoginEventDto', 'JobBoardDto', 'OrganizationSettingsDto', 'SupportContactDto', 'NotificationPreferencesDto',
   'UpdatePharmacyRequest', 'UpdateFinanceRequest', 'UpdatePreferencesRequest',
   'UpdateMyProfileRequest', 'UserProfileDto', 'BranchDto', 'BranchRequest',
   'SetBranchStateRequest', 'RoleDto', 'SetRolePermissionsRequest', 'StaffDto',

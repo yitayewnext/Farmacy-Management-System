@@ -54,9 +54,7 @@ public sealed class FFSApiFactory : WebApplicationFactory<Program>
                     options.UseSqlite(_connection);
                 }
 
-                options.AddInterceptors(
-                    provider.GetRequiredService<AuditFieldsInterceptor>(),
-                    provider.GetRequiredService<SessionContextInterceptor>());
+                options.AddInterceptors(provider.GetRequiredService<AuditFieldsInterceptor>());
             });
         });
     }

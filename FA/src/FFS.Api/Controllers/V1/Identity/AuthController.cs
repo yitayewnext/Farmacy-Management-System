@@ -63,6 +63,13 @@ public sealed class AuthController(
     public async Task<ActionResult<ApiResponse<UserProfileDto>>> Me(CancellationToken cancellationToken) =>
         Envelope(await auth.GetProfileAsync(currentUser.RequireUserId(), cancellationToken));
 
+    [HttpGet("me/login-events")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<PagedResult<LoginEventDto>>>> MyLoginEvents(
+        [FromQuery] PageRequest page,
+        CancellationToken cancellationToken) =>
+        Envelope(await auth.LoginHistoryAsync(currentUser.RequireUserId(), page, cancellationToken));
+
     [HttpPost("change-password")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<object?>>> ChangePassword(

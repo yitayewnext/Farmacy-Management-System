@@ -1,3 +1,4 @@
+using System.Reflection;
 using FFS.Implementation.Interfaces.Platform;
 using FFS.Shared.Constants;
 using Microsoft.EntityFrameworkCore;
@@ -44,137 +45,30 @@ public sealed class WorkspaceBackupQuery(FFSDbContext db) : IWorkspaceBackupQuer
     public async Task<IReadOnlyList<WorkspaceBackupSection>> SectionsAsync(
         CancellationToken cancellationToken = default)
     {
-        var sections = new List<WorkspaceBackupSection>
+        // Dependents are read before the records they point to. Without locking the counter out, that keeps
+        // every reference in the file resolvable when something is saved while the export runs.
+        var sections = new List<WorkspaceBackupSection>();
+        foreach (var type in BackupTables.PrincipalsFirst(db.Model).Reverse())
         {
-            Section("Medicines",
-                await db.Medicines.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Batches",
-                await db.Batches.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Stock adjustments",
-                await db.StockAdjustments.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Branches",
-                await db.Branches.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Stock transfers",
-                await db.StockTransfers
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .ThenInclude(x => x.Allocations)
-                    .ToListAsync(cancellationToken)),
-            Section("Requisitions",
-                await db.Requisitions
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .ToListAsync(cancellationToken)),
-            Section("Suppliers",
-                await db.Suppliers
-                    .AsNoTracking()
-                    .Include(x => x.Catalog)
-                    .ToListAsync(cancellationToken)),
-            Section("Purchase orders",
-                await db.PurchaseOrders
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .ToListAsync(cancellationToken)),
-            Section("Goods receipts",
-                await db.GoodsReceipts
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .ToListAsync(cancellationToken)),
-            Section("Purchase returns",
-                await db.PurchaseReturns.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Payers",
-                await db.Payers.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Policies",
-                await db.Policies.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Claims",
-                await db.Claims.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Invoices",
-                await db.Invoices
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .Include(x => x.StockAllocations)
-                    .ToListAsync(cancellationToken)),
-            Section("Payments",
-                await db.Payments
-                    .AsNoTracking()
-                    .Include(x => x.Allocations)
-                    .ToListAsync(cancellationToken)),
-            Section("Customer accounts",
-                await db.CustomerAccounts.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Chronic medications",
-                await db.ChronicMedications.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Expenses",
-                await db.Expenses.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Supplier payments",
-                await db.SupplierPayments.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Day closes",
-                await db.DayCloses.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Doctors",
-                await db.Doctors.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Patients",
-                await db.Patients
-                    .AsNoTracking()
-                    .Include(x => x.Allergies)
-                    .Include(x => x.Conditions)
-                    .ToListAsync(cancellationToken)),
-            Section("Prescriptions",
-                await db.Prescriptions
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .ToListAsync(cancellationToken)),
-            Section("Dispense records",
-                await db.Dispenses
-                    .AsNoTracking()
-                    .Include(x => x.Lines)
-                    .ToListAsync(cancellationToken)),
-            Section("Controlled register",
-                await db.ControlledRegister.AsNoTracking().ToListAsync(cancellationToken)),
-            Section("Dispense returns",
-                await db.DispenseReturns.AsNoTracking().ToListAsync(cancellationToken))
-        };
-
-        var staff = await db.Users
-            .AsNoTracking()
-            .Select(user => new
-            {
-                user.Id,
-                user.Code,
-                user.Name,
-                user.Email,
-                user.Phone,
-                user.RoleCode,
-                user.BranchId,
-                user.Status,
-                user.LicenseNumber,
-                user.LicenseExpiresAt,
-                user.StartedAt,
-                user.Note,
-                user.TwoFactorEnabled,
-                user.LastActiveAt,
-                user.CreatedAt
-            })
-            .ToListAsync(cancellationToken);
-        sections.Add(Section("Staff", staff));
-
-        var roles = SystemRoles.All
-            .Select(role => new
-            {
-                role.Code,
-                role.Name,
-                role.Rank,
-                role.Scope,
-                role.Description,
-                Permissions = RolePermissionMatrix.For(role.Code)
-            })
-            .ToList();
-        sections.Add(Section("Roles", roles));
-
-        sections.Add(Section("Cash shifts",
-            await db.Shifts.AsNoTracking().ToListAsync(cancellationToken)));
+            sections.Add(new WorkspaceBackupSection(
+                type.ClrType.Name,
+                await (Task<IReadOnlyList<object>>)RowsMethod
+                    .MakeGenericMethod(type.ClrType)
+                    .Invoke(null, [db, BackupTables.Columns(type), cancellationToken])!));
+        }
 
         return sections;
     }
 
-    private static WorkspaceBackupSection Section<T>(string label, IReadOnlyList<T> records) =>
-        new(label, records.Cast<object>().ToList());
+    private static readonly MethodInfo RowsMethod =
+        typeof(WorkspaceBackupQuery).GetMethod(nameof(RowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static async Task<IReadOnlyList<object>> RowsAsync<T>(
+        FFSDbContext db,
+        IReadOnlyList<PropertyInfo> columns,
+        CancellationToken cancellationToken) where T : class
+    {
+        var rows = await db.Set<T>().AsNoTracking().ToListAsync(cancellationToken);
+        return rows.Select(object (row) => columns.ToDictionary(x => x.Name, x => x.GetValue(row))).ToList();
+    }
 }

@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using FFS.Implementation.Interfaces;
 using FFS.Implementation.Interfaces.Core;
 using FFS.Implementation.Interfaces.Platform;
@@ -15,6 +14,7 @@ namespace FFS.Implementation.Services.Platform;
 
 public sealed class BackupService(
     IWorkspaceBackupQuery backup,
+    IWorkspaceRestore restore,
     ISettingsRepository settingsStore,
     ISettingsService organizationSettings,
     IUnitOfWork unitOfWork,
@@ -22,11 +22,7 @@ public sealed class BackupService(
     IAuditWriter audit,
     IClock clock) : IBackupService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        ReferenceHandler = ReferenceHandler.IgnoreCycles
-    };
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public async Task<BackupPreviewDto> PreviewAsync(CancellationToken cancellationToken)
     {
@@ -48,10 +44,14 @@ public sealed class BackupService(
         };
     }
 
-    public async Task<BackupExportDto> ExportAsync(CancellationToken cancellationToken)
+    public Task<BackupExportDto> ExportAsync(CancellationToken cancellationToken)
     {
         EnsureSuperAdmin();
+        return CreateAsync(cancellationToken);
+    }
 
+    public async Task<BackupExportDto> CreateAsync(CancellationToken cancellationToken)
+    {
         var settings = await settingsStore.FindAsync(tracking: true, cancellationToken)
             ?? throw new AppNotFoundException(
                 "The workspace has not been initialised. Run the first-time setup first.");
@@ -104,12 +104,31 @@ public sealed class BackupService(
         };
     }
 
+    public async Task<RestoreResultDto> RestoreAsync(Stream content, CancellationToken cancellationToken)
+    {
+        EnsureSuperAdmin();
+
+        JsonDocument document;
+        try
+        {
+            document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
+        }
+        catch (JsonException)
+        {
+            throw new ValidationAppException("file", "This is not a backup file, or it is damaged.");
+        }
+
+        using (document)
+        {
+            return await restore.RestoreAsync(document.RootElement, cancellationToken);
+        }
+    }
+
     private void EnsureSuperAdmin()
     {
         if (!currentUser.IsInRole(SystemRoles.SuperAdmin))
         {
-            throw new ForbiddenAppException("Only a super admin can export a full workspace backup.");
+            throw new ForbiddenAppException("Only a super admin can export or restore a workspace backup.");
         }
     }
-
 }

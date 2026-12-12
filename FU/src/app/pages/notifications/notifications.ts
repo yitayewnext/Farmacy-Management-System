@@ -7,7 +7,9 @@ import {
   LucideFileScan,
   LucidePackageSearch,
   LucideTruck,
-  LucideChartColumn
+  LucideChartColumn,
+  LucideIdCard,
+  LucideServerCrash
 } from '@lucide/angular';
 import { BadgeComponent } from '../../shared/components/badge/badge';
 import { ButtonComponent } from '../../shared/components/button/button';
@@ -33,7 +35,9 @@ type InboxFilter = 'all' | 'unread' | NotificationKind;
     LucideFileScan,
     LucidePackageSearch,
     LucideTruck,
-    LucideChartColumn
+    LucideChartColumn,
+    LucideIdCard,
+    LucideServerCrash
   ],
   templateUrl: './notifications.html',
   styleUrl: './notifications.scss'

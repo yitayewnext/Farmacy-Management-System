@@ -277,10 +277,15 @@
             <svg lucideShieldAlert [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
             Suspend access
           </app-button>
+        } @else if (member.status === 'Invited') {
+          <app-button size="sm" variant="outline" [loading]="store.busy()" (click)="invite()">
+            <svg lucideRefreshCw [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
+            Send invitation again
+          </app-button>
         } @else {
           <app-button size="sm" variant="outline" (click)="toggleStatus()">
             <svg lucideRefreshCw [size]="14" [strokeWidth]="2.2" aria-hidden="true"></svg>
-            {{ member.status === 'Invited' ? 'Activate account' : 'Reactivate' }}
+            Reactivate
           </app-button>
         }
       </div>
@@ -360,6 +365,11 @@
         </ul>
       </section>
     }
+
+    <section class="inv-section">
+      <div class="inv-section__head"><h3>Recent sign-ins</h3></div>
+      <app-login-history [path]="'staff/' + member.id + '/login-events'" />
+    </section>
 
     <div class="inv-drawer-actions">
       <app-button size="md" variant="outline" (click)="close()">Close</app-button>

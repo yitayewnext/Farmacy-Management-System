@@ -8,6 +8,10 @@ services:
       # Only use startup migrations with the new, empty FFS database.
       Database__ApplyMigrationsOnStartup: "true"
       Storage__RootPath: /app/App_Data/uploads
+      # Background jobs write to the database above on their own. Turn them on for one real deployment.
+      Jobs__Enabled: ${JOBS_ENABLED:-false}
+      # Job times are server-local; containers run on UTC unless this is set.
+      TZ: ${TZ:-Africa/Addis_Ababa}
       Support__Email: ${SUPPORT_EMAIL:-}
       Support__Phone: ${SUPPORT_PHONE:-}
       Support__Hours: ${SUPPORT_HOURS:-}

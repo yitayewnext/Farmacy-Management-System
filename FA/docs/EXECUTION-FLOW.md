@@ -17,7 +17,6 @@ HTTP request
       → Service method (branch scope, aggregate invariants, repository ports)
       → IUnitOfWork.SaveChangesAsync
           → AuditFieldsInterceptor (stamp audit, increment Version)
-          → SessionContextInterceptor (SQL session context on connect)
   → Envelope(ApiResponse<T>.Ok(data, …, traceId))
 ```
 
@@ -209,8 +208,8 @@ A day cannot be closed twice for the same branch/date; the API returns `409`.
   the caller's branch, with the route and identifier needed by the UI.
 - Reports (`sales`, `movement`, `margins`, `expiry`, `controlled`, recall) are read-only and
   branch-filtered. Financial reports require `reports.financial`.
-- Backup preview scans table counts and storage references; export returns a JSON download and
-  requires the Super Admin role.
+- Backup preview counts the main tables; export returns a JSON download. Restore loads that file into a
+  new workspace in one transaction. All three require the Super Admin role.
 
 ## 12. Test execution
 

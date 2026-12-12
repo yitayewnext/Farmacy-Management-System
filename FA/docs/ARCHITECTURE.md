@@ -170,8 +170,8 @@ file (`Invoice.cs`, `PurchaseOrderLine.cs`, …):
 - `AuditFieldsInterceptor` stamps audit fields and increments `Version` on add/update.
 - `Version` is configured as an EF concurrency token for every entity that implements
   `IVersioned`, so concurrent edits surface as `409 Conflict` instead of silent overwrites.
-- `SessionContextInterceptor` sets `sp_set_session_context` (`UserId`, `BranchId`, `Role`)
-  when a SQL Server connection opens; this is available for database-side policies/auditing.
+- Branch scoping is enforced in the services (`ServiceHelpers.BranchFilter`/`ResolveBranch`). There is
+  no SQL Server row-level security, so anything that queries the database directly sees every branch.
 - Archival is soft where supported (`IsArchived` on catalog/branch entities). Financial and
   clinical records are never deleted.
 - One context means cross-module writes share a transaction (dispense → invoice → stock,

@@ -39,15 +39,12 @@ public static class DependencyInjection
         services.AddSingleton<IFileStorage, LocalFileStorage>();
 
         services.AddScoped<AuditFieldsInterceptor>();
-        services.AddScoped<SessionContextInterceptor>();
 
         services.AddDbContext<FFSDbContext>((provider, options) =>
         {
             options.UseSqlServer(connectionString, sql =>
                 sql.MigrationsAssembly(typeof(FFSDbContext).Assembly.FullName));
-            options.AddInterceptors(
-                provider.GetRequiredService<AuditFieldsInterceptor>(),
-                provider.GetRequiredService<SessionContextInterceptor>());
+            options.AddInterceptors(provider.GetRequiredService<AuditFieldsInterceptor>());
         });
 
         return services;

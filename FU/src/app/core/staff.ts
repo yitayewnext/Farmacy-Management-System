@@ -168,6 +168,13 @@ export interface CashShift {
   note: string;
 }
 
+export interface StaffAccess {
+  staff: StaffMember;
+  temporaryPassword: string | null;
+  /** True when the activation email was sent, false when sending failed, null when none was due. */
+  invitationSent: boolean | null;
+}
+
 export interface StaffDraft {
   name: string;
   role: StaffRole;
@@ -388,7 +395,7 @@ export class StaffStore {
     );
   }
 
-  addStaff(draft: StaffDraft): Promise<{ staff: StaffMember; temporaryPassword: string | null } | null> {
+  addStaff(draft: StaffDraft): Promise<StaffAccess | null> {
     const request: CreateStaffRequest = {
       name: draft.name.trim(),
       email: draft.email.trim(),
@@ -400,10 +407,13 @@ export class StaffStore {
       note: draft.note.trim() || null,
       temporaryPassword: null
     };
-    return this.mutate(this.api.post<StaffCreatedDto>('staff', request), (created) => ({
-      staff: this.saveStaff(created.staff),
-      temporaryPassword: created.temporaryPassword
-    }));
+    return this.mutate(this.api.post<StaffCreatedDto>('staff', request), (created) => this.saveAccess(created));
+  }
+
+  /** Sends a new activation link, or returns a temporary password when the server has no email. */
+  invite(staffId: string): Promise<StaffAccess | null> {
+    return this.mutate(
+      this.api.post<StaffCreatedDto>(`staff/${staffId}/invitation`), (created) => this.saveAccess(created));
   }
 
   updateRole(member: StaffMember, role: StaffRole, branchId: string | null): Promise<StaffMember | null> {
@@ -478,6 +488,14 @@ export class StaffStore {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private saveAccess(created: StaffCreatedDto): StaffAccess {
+    return {
+      staff: this.saveStaff(created.staff),
+      temporaryPassword: created.temporaryPassword,
+      invitationSent: created.invitationSent
+    };
   }
 
   private saveStaff(dto: StaffDto): StaffMember {
