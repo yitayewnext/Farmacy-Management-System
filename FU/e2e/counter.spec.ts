@@ -1,32 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-
-const admin = { email: 'admin@example.test', password: 'TestAdmin!2026' };
-const cashier = { email: 'cashier@example.test', password: 'TestCashier!2026' };
-const today = new Date().toISOString().slice(0, 10);
-
-async function login(page: Page, credentials: typeof admin) {
-  await page.goto('/login');
-  await page.locator('input[name=email]').fill(credentials.email);
-  await page.locator('input[name=password]').fill(credentials.password);
-  await page.getByRole('button', { name: 'Log in', exact: true }).click();
-  await expect(page).toHaveURL(/\/home$/);
-}
-
-async function signOut(page: Page) {
-  await page.locator('button[aria-haspopup=menu]').click();
-  await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Sign out of this device?' })
-    .getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-}
-
-async function post(request: APIRequestContext, route: string, data: unknown, token?: string) {
-  const response = await request.post('/api/v1/' + route, {
-    data, headers: token ? { Authorization: 'Bearer ' + token } : {}
-  });
-  expect(response.ok(), route + ' returned ' + response.status()).toBe(true);
-  return (await response.json()).data;
-}
+import { expect, test } from '@playwright/test';
+import { admin, cashier, login, post, signOut } from './support';
 
 test('sets up the pharmacy, receives a batch, dispenses, takes payment, and closes the day', async ({ page, request }) => {
   const status = await request.get('/api/v1/auth/bootstrap/status');
@@ -75,13 +48,17 @@ test('sets up the pharmacy, receives a batch, dispenses, takes payment, and clos
   const patient = await post(request, 'dispensing/patients', {
     name: 'Counter Patient', age: 35, sex: 'Female'
   }, token);
-  const rx = await post(request, 'dispensing/prescriptions', {
-    patientId: patient.id, doctorId: doctor.id, issuedAt: today,
-    lines: [{ medicineId: medicine.id, quantity: 3, instruction: 'Test directions' }]
-  }, token);
 
   await page.goto('/dispensing/prescriptions');
-  await page.getByRole('row', { name: new RegExp(rx.number) }).getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('button', { name: 'New prescription', exact: true }).click();
+  await page.locator('#rx-patient').selectOption(patient.id);
+  await page.locator('#rx-doctor').selectOption(doctor.id);
+  await page.getByRole('button', { name: 'Add item', exact: true }).click();
+  await page.locator('#rx-line-med-0').selectOption(medicine.id);
+  await page.locator('#rx-line-qty-0').fill('3');
+  await page.locator('#rx-line-dose-0').fill('Test directions');
+  await page.getByRole('button', { name: 'Log prescription', exact: true }).click();
+  await page.getByRole('row', { name: /Counter Patient/ }).getByRole('button', { name: 'View', exact: true }).click();
   await page.getByRole('button', { name: 'Verify prescription', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Verify prescription', exact: true })).toHaveCount(0);
   await page.getByRole('dialog').getByRole('button', { name: 'Dispense', exact: true }).click();

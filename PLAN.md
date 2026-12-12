@@ -1,81 +1,60 @@
-# FFS – Plan to a Fully Functional Pharmacy Management System
+# FFS: project status and open decisions
 
-_.NET 10 API (`FA`) + Angular 22 admin UI (`FU`). Reviewed 2026-12-05 from the uploaded source. I read code, docs and logs; I did not build or run tests._
+_.NET 10 API (`FA`) + Angular 22 admin UI (`FU`). Last reviewed 2026-12-12._
 
-**Goal:** a complete, production-ready pharmacy management system. That needs two kinds of work: (A) connect the finished UI to the finished API, and (B) add the functions a real pharmacy still needs that neither side has.
+The earlier version of this file was the plan for connecting the UI to the API and filling the functional gaps. That work is done. This file records where the project stands and what still needs a decision or a check before go-live.
 
 ## 1. Where the project stands
 
 | Area | State |
 | --- | --- |
-| **Backend (FA)** | Well built. 9 modules, 18 controllers, ~158 endpoints. JWT + refresh + TOTP 2FA, role permissions, branch scoping, optimistic concurrency, audit, atomic dispense → invoice → stock. No TODO/stub markers. |
-| **Frontend (FU)** | ~30 pages built, but **only login, setup and staff registrations call the API.** Billing, inventory, dispensing, procurement, branches and staff/roles/shifts run on hard-coded sample data. Reports, home and analytics are computed from those fake stores. Audit, day-close, settings and notification-read state sit in `localStorage`. |
-| **Tests** | Backend ~69 unit + 11 integration (SQLite only). Frontend 23 specs, 1 page-level, no E2E. |
+| **Backend (FA)** | 9 modules, 23 controllers, about 200 endpoints, 57 tables, 9 migrations. JWT with refresh tokens and 2FA, 16 permissions over 4 roles, branch scoping, optimistic concurrency, audit trail, background jobs. |
+| **Frontend (FU)** | Every page reads and writes through the API. No sample data. Reports and the dashboard are calculated on the server. |
+| **Tests** | Backend unit and integration tests (SQLite and SQL Server), Angular tests, and two Playwright workflows. CI runs all of them. |
 
-## 2. Problems to fix first
+**What was added since the first review**
 
-1. **Sample data ships in the app** (fake patients, medicines, invoices).
-2. **False `500` log errors.** Wrong-password logins return a correct 401 but log as `[ERR] responded 500` with a stack trace. `UseSerilogRequestLogging` sits inside `ExceptionHandlingMiddleware` in `Program.cs`.
-3. **Docs drift.** README lists a non-existent `FFS.Domain` project; `MODULE-MAPPING.md` cites a migration that isn't there; three different DB names (`AddisPharma`, `DAFTechPME`, `FMS`); FU README is the default Angular template.
-4. **SQL Server untested.** Integration tests use SQLite. A 27 Nov log shows `Invalid object name 'identity.Users'`, the kind of failure they can't catch.
+- **Accounts:** password reset, staff invitations, sign-in history.
+- **Money:** refunds, walk-in returns, invoice discounts, insurance annual limits, supplier credit, day close per branch.
+- **Stock:** stock counts, pack and unit conversion, batch editing, barcode scanning, purchase orders per branch.
+- **Clinical:** drug-interaction list, prescription-only checks at the counter, controlled-drug oversight permission.
+- **Platform:** server-side reports and dashboard, nightly alerts, summary emails, scheduled backups, restore into an empty workspace, bulk CSV import, files limited to the people who may see them.
 
-## 3. Functional gaps for a complete system
+How it works is described in [FA/docs](FA/docs/ARCHITECTURE.md).
 
-**Verified missing in the code (build these):**
+## 2. Before go-live
 
-| Gap | What I saw | Why it matters |
+1. **A pharmacist must review the drug-interaction list** (`FA/src/FFS.Api/Data/drug-interactions.json`). It is a starter list, not a vetted clinical source, and the app shows a notice until someone approves it.
+2. **Set up email** and send a real password reset and a real invitation. Delivery has only been tested with a stand-in mail sender. See `FA/docs/ENVIRONMENT.md`.
+3. **Back up the database, then apply the migrations.** They are tested on new databases, not on a copy of your data.
+4. **Try the Docker setup** on the target server; it has not been tested.
+5. **Try the barcode scanners you will buy.** Scanning is built for keyboard-style scanners and has only been tested with typed input.
+6. **Practise a restore** from a real backup into an empty workspace.
+7. **Load the real medicines, opening stock and patients** through Data import, then have a pharmacist and a cashier run a trial day.
+
+## 3. Decisions still open
+
+None of these is built. Each depends on your market or hardware.
+
+| Topic | Today | Decide |
 | --- | --- | --- |
-| Password reset | "Forgot password?" link is dead; no backend flow | Staff lock-outs need an admin each time |
-| Outbound email / SMS | None in the backend; notifications are in-app only | Needed for reset, alerts, refill reminders |
-| Physical stock count | Only a `stock.audit` permission and a "Count correction" adjustment | Core pharmacy control: count sessions, variance, approval |
-| Pack / unit conversion | `Medicine` has one `UnitPrice`, no box/strip/tablet conversion | Selling and receiving in different units |
-| Real drug–drug interactions | Server checks allergy, duplicate therapy and controlled medicines only; the drug-pair list is hard-coded in FU | Patient-safety feature; needs a vetted data source and pharmacist review |
-| Discounts / price lists | None in backend or UI | Manual discounts with permission and audit at minimum |
-| Restore and scheduled backup | Backup is preview/export JSON only; no restore; no background jobs at all | Also blocks automatic expiry and low-stock alerts |
-| Bulk data import | No CSV import (only audit CSV export) | Needed to load a real catalog, opening stock and patients |
+| Fiscal receipts and e-invoicing | VAT (15%) and TIN fields only | Ask an accountant and the tax authority which rules apply, including withholding tax |
+| Payment gateways | Card, mobile money and Telebirr are recorded as labels | Keep typing the reference, or integrate a provider |
+| SMS | No provider; alerts are in-app and by email | Whether patients or staff need text messages, and which provider |
+| Receipt printers | Browser printing | Whether you need thermal printers, and which models |
+| Offline use | None | Only if power or internet is unreliable; this is a large effort |
+| Amharic UI | English, with some Amharic error messages | Whether staff need it |
+| Custom roles | 4 fixed roles with adjustable permissions | Whether these are enough |
 
-**Decide first (depends on your market and hardware; I have not verified local rules):**
+## 4. Known technical debt
 
-- **Fiscal and regulatory:** the system has VAT (15%) and TIN fields only. Check with an accountant and the authorities whether fiscal receipts / e-invoicing, withholding tax, or controlled-drug and recall reporting apply to you.
-- **Payments:** Card, Mobile money and Telebirr are recorded as labels only, with no gateway. Choose manual reference entry or a real integration.
-- **Receipts and hardware:** printing is browser-print only. Decide on thermal printers and barcode scanners (keyboard-style scanners work with the existing inputs).
-- **Offline mode:** none (no PWA). Needed only if power or internet is unreliable; it is a large effort.
-- **UI localization:** no i18n framework in the UI. Confirm whether Amharic is required.
+- The first page download is about 633 kB, above the 500 kB budget set in `FU/angular.json`. The build passes with a warning.
+- Extracting modules into separate services is not planned. The options are in [MODULE-MAPPING.md](FA/docs/MODULE-MAPPING.md).
 
-## 4. Approach
+## 5. Rules for new work
 
-**Wire one module at a time, keeping each store's public API (signals, method names) unchanged** so pages change little. Per store:
-1. `load()` via the existing `ApiClient`; mutations call the API, then update the signal from the response.
-2. Mappers between DTOs and view models; generate TS types from `/openapi/v1.json` so they cannot drift.
-3. Loading, error and empty states; move seed arrays into spec fixtures and delete them from the app.
-
-**Rules:** the UI calls the dispensing endpoint (not billing + inventory separately) because that chain is one backend transaction; the server owns totals, VAT, rounding and document numbers; keep `access.ts` permissions in sync with `SystemAccess.cs` (15 each today, matching).
-
-## 5. Phases
-
-| # | Phase | Scope | Size |
-| --- | --- | --- | --- |
-| 0 | Baseline | Build/run both apps, fresh DB + migration + bootstrap, run tests, fix log order, unify DB name, fix docs | S |
-| 1 | Reference data | Settings, branches, staff, roles, shifts | M |
-| 2 | Inventory | Catalog, batches, adjustments, reorder, KPIs | M |
-| 3 | Procurement | Suppliers → POs → receiving → returns | M |
-| 4 | Branch operations | Transfers, requisitions | S–M |
-| 5 | Dispensing + Billing | Patients, prescriptions, dispenses, returns, controlled register; invoices, payments, claims, accounts, chronic refills | L |
-| 6 | Finance + Platform | Expenses, payables, day close; audit, notifications, search, reports, backup, files from the server instead of `localStorage` | M |
-| 7 | Core gaps | Pack/unit conversion (do it **before** phases 2/3/5 if you can, since it changes stock and pricing), stock count, discounts, password reset + email/SMS, background jobs, restore, bulk import | L |
-| 8 | Safety and compliance | Real interaction data source, fiscal/regulatory items you confirmed in section 3, payment and printer integrations you chose | M–L |
-| 9 | Go-live | SQL Server integration tests in CI, Playwright E2E (bootstrap → login → receive stock → dispense → invoice → pay → day close), production config and secrets, load real data, pharmacist UAT and staff training | M |
-
-**Recommended order:** 0 → pack/unit decision → 1 → 2 → 5 gives a usable sales core early; then 3, 4, 6, then 7–9.
-
-## 6. Done means (per module)
-
-- No seed data or `localStorage` business data left.
-- Create/edit/void flows work end to end on SQL Server with a non-admin role; permission-denied and branch-scoped cases checked.
-- One store spec with a mocked `ApiClient` and one E2E path.
-
-## 7. Questions that would sharpen this plan
-
-- Single pharmacy or multi-branch at launch, and the target go-live date?
-- Which section 3 "decide" items apply to you (fiscal receipts, mobile payments, printers, offline, Amharic)?
-- Do you already have real data to import (medicine list, stock, patients)?
+- A medicine sale that needs a prescription goes through the dispensing endpoint, which handles stock, register and invoice in one transaction.
+- The server owns totals, VAT, rounding and document numbers.
+- A new permission goes into `SystemAccess.cs`, `FU/src/app/core/access.ts` and the roles page together.
+- A new workflow needs an integration test. If it spans several pages, add it to a Playwright spec too.
+- Run the integration tests on SQL Server before merging a migration.

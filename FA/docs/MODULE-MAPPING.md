@@ -21,7 +21,7 @@ FFS.slnx
 src/
 ├── FFS.Api/             one host (:1645): controllers, middleware, filters, auth wiring
 ├── FFS.Implementation/  services, ports, EF adapters, DTOs, validators, audit writer, numbering
-├── FFS.Infrastructure/  entity models, FFSDbContext, configurations, migrations, seeding, storage
+├── FFS.Infrastructure/  entity models, FFSDbContext, configurations, migrations, storage
 └── FFS.Shared/          API contracts, exceptions, security primitives, constants, money math
 tests/
 ├── FFS.UnitTests
@@ -42,15 +42,15 @@ interfaces and schemas rather than as projects.
 
 | Module | Responsibility | API surface | Application code | Schema | Future service |
 | --- | --- | --- | --- | --- | --- |
-| Auth | Identity and access: users/staff accounts, credentials, refresh tokens, 2FA recovery, registration requests, roles/permissions | `AuthController`, `StaffController`, `RolesController` | `AuthService`, `StaffService`, `RoleService` | `identity` | `identity-service` |
+| Auth | Identity and access: users/staff accounts, credentials, refresh tokens, 2FA recovery, registration requests, roles/permissions | `AuthController`, `PasswordResetController`, `StaffController`, `RolesController` | `AuthService`, `StaffService`, `RoleService` | `identity` | `identity-service` |
 | Core | Branch master data, shifts, organization settings, preferences, notification reads, document sequences | `BranchesController`, `ShiftsController`, `SettingsController` | `BranchService`, `ShiftService`, `SettingsService` | `core` | `core-service` |
-| Inventory | Medicine catalog, batches, stock adjustments, reorder, KPIs | `InventoryController` | `InventoryService` | `inventory` | `inventory-service` |
+| Inventory | Medicine catalog, batches, stock adjustments, stock counts, reorder, KPIs | `InventoryController`, `StockCountsController` | `InventoryService`, `StockCountService` | `inventory` | `inventory-service` |
 | Branches | Inter-branch stock transfers and requisitions | `BranchOperationsController` | `BranchOperationsService` | `branch` | `branch-service` (or inside `inventory-service`) |
 | Procurement | Suppliers, catalog links, purchase orders, goods receipts, purchase returns | `ProcurementController` | `ProcurementService` | `procurement` | `procurement-service` |
 | Dispensing | Doctors, patients, prescriptions, dispenses, returns, controlled register | `DispensingController` | `DispensingService` | `dispensing` | `dispensing-service` |
-| Billing | Payers, policies, claims, invoices, payments, customer accounts, chronic refills | `BillingController` | `BillingService` | `billing` | `billing-service` |
+| Billing | Payers, policies, claims, invoices, walk-in returns, payments and refunds, customer accounts, chronic refills | `BillingController` | `BillingService` | `billing` | `billing-service` |
 | Finance | Expenses, supplier payments, payables, day close | `FinanceController` | `FinanceService` | `finance` | `finance-service` |
-| Platform | Audit trail, notifications, reports, files, search, backup preview/export | `AuditController`, `NotificationsController`, `ReportsController`, `FilesController`, `SearchController`, `BackupController` | 6 services | `audit`, `storage` | `platform-service` / reporting BFF |
+| Platform | Audit trail, notifications, dashboard, reports, files, search, bulk import, backup and restore, background jobs | `AuditController`, `NotificationsController`, `DashboardController`, `ReportsController`, `FilesController`, `SearchController`, `ImportController`, `BackupController`, `JobsController` | One service per controller, plus the jobs in `Services/Jobs` | `audit`, `storage`, two tables in `core` | `platform-service` / reporting BFF |
 
 Notes that matter for extraction:
 
@@ -62,8 +62,8 @@ Notes that matter for extraction:
   that read stays in-process today and becomes a report/BFF call after a split.
 - **Core keeps organization data**: branches, shifts, settings, preferences, notification
   reads and document sequences.
-- **Platform spans two schemas** (`audit` for `AuditEntries`/`LoginEvents`, `storage` for
-  `Files`) and also has in-process ports (`INotificationPorts`, `IReportPorts`,
+- **Platform spans schemas** (`audit` for `AuditEntries`/`LoginEvents`, `storage` for
+  `Files`, and `Notifications`/`JobRuns` in `core`) and also has in-process ports (`INotificationPorts`, `IReportPorts`,
   `ISearchPorts`, `IWorkspaceBackupPorts`).
 - Consequence: nine modules map to **nine services**. Identity is called by every module, so
   it is extracted last, not first.
@@ -73,12 +73,12 @@ Notes that matter for extraction:
 | Schema | Tables | Entity count | Owning module(s) |
 | --- | --- | --- | --- |
 | `identity` | users, refresh tokens, 2FA recovery codes, registration requests, role permission overrides | 5 | Auth |
-| `core` | branches, shifts, settings, user preferences, notification reads, document sequences | 6 | Core |
-| `inventory` | medicines, batches, stock adjustments | 3 | Inventory |
+| `core` | branches, shifts, settings, user preferences, notification reads, document sequences; notifications, job runs | 6 + 2 | Core; Platform owns the last two |
+| `inventory` | medicines, batches, stock adjustments, stock counts, stock count lines | 5 | Inventory |
 | `branch` | stock transfers, transfer lines, transfer allocations, requisitions, requisition lines | 5 | Branches |
 | `procurement` | suppliers, supplier catalog, purchase orders, PO lines, goods receipts, receipt lines, purchase returns | 7 | Procurement |
 | `dispensing` | doctors, patients, allergies, conditions, prescriptions, prescription lines, dispenses, dispense lines, controlled register, dispense returns | 10 | Dispensing |
-| `billing` | payers, policies, claims, invoices, invoice lines, stock allocations, payments, payment allocations, customer accounts, chronic medications | 10 | Billing |
+| `billing` | payers, policies, claims, invoices, invoice lines, invoice returns, stock allocations, payments, payment allocations, customer accounts, chronic medications | 11 | Billing |
 | `finance` | expenses, supplier payments, day closes | 3 | Finance |
 | `audit` | audit entries, login events | 2 | Platform |
 | `storage` | files | 1 | Platform |
@@ -106,7 +106,7 @@ today:
 
 1. **Dispense → invoice → stock movement** (Dispensing + Billing + Inventory)
 2. **Purchase-order receipt → batch creation → stock** (Procurement + Inventory)
-3. **Stock transfer approval → allocations → stock** (Branches + Inventory)
+3. **Stock transfer dispatch → allocations → stock** (Branches + Inventory)
 4. **Supplier payment → expense/payable** (Finance)
 5. **Day close** (Billing/Finance reading Dispensing and Inventory figures)
 

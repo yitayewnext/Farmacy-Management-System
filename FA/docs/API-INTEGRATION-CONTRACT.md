@@ -425,12 +425,13 @@ CSV exports (audit, backup) are downloads, not envelopes.
 
 ## Permissions
 
-Permission codes (claim `permission`):
+The 16 permission codes (claim `permission`):
 
 ```
 settings.manage, staff.manage, branches.manage, reports.financial, audit.export,
 prescriptions.verify, controlled.oversee, drugs.add, adjustments.approve,
-grn.receive, orders.raise, stock.audit, pos.sales, drawer.manage, refunds.record
+grn.receive, orders.raise, stock.audit, pos.sales, billing.discount, drawer.manage,
+refunds.record
 ```
 
 Role defaults:
@@ -441,6 +442,8 @@ Role defaults:
 | `ChiefPharmacist` | financial reports, audit export, verify prescriptions, controlled, add drugs, approve adjustments, GRN, orders, stock audit, refunds |
 | `DispensingPharmacist` | verify prescriptions, POS sales, drawer, refunds |
 | `StoreManager` | GRN, orders, stock audit |
+
+Only `SuperAdmin` has `billing.discount` by default; grant it to other roles on the Roles page.
 
 The UI should still handle `403` gracefully; permission overrides can change at any time and
 are reflected in the next access token.

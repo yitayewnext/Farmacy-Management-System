@@ -105,6 +105,7 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken)
     {
+        batchNo = DecodeSlashes(batchNo);
         var result = await reports.GetRecallAsync(batchNo, branchId, cancellationToken);
         return result is null
             ? throw new AppNotFoundException($"Batch '{batchNo}' was not found.")
@@ -117,5 +118,11 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
         string batchNo,
         [FromQuery] Guid? branchId,
         CancellationToken cancellationToken) =>
-        Envelope(await reports.QuarantineBatchAsync(batchNo, branchId, cancellationToken), "Batch quarantined.");
+        Envelope(
+            await reports.QuarantineBatchAsync(DecodeSlashes(batchNo), branchId, cancellationToken),
+            "Batch quarantined.");
+
+    /// <summary>ASP.NET Core leaves %2F encoded in route values, but manufacturers do print "/" in batch numbers.</summary>
+    private static string DecodeSlashes(string batchNo) =>
+        batchNo.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
 }

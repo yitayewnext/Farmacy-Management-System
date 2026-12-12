@@ -18,7 +18,7 @@ npm run build
 npm run generate:api
 ```
 
-For browser tests, install Chromium with `npx playwright install chromium`, configure `FFS_E2E_SQL_SERVER` for a fresh disposable SQL Server database whose name begins with `FFS_E2E_`, and run `npm run test:e2e`. Use a new database name for each run. The test starts the UI and API and runs EF migrations. Keep ports 1644 and 1645 free. Set `FFS_E2E_BROWSER` to a Chromium executable path when using an installed browser.
+For browser tests, install Chromium with `npx playwright install chromium`, configure `FFS_E2E_SQL_SERVER` for a fresh disposable SQL Server database whose name begins with `FFS_E2E_`, and run `npm run test:e2e`. Use a new database name for each run. There are two specs: `counter` (setup → receive → dispense → payment → day close) and `supply` (purchase order → goods receipt → branch transfer). They share the database and run in that order. Playwright starts the UI and API and runs EF migrations. Keep ports 1644 and 1645 free. Set `FFS_E2E_BROWSER` to a Chromium executable path when using an installed browser.
 
 ## Import data
 

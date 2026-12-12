@@ -117,16 +117,31 @@ dotnet ef migrations script --idempotent \
 
 ## Test database
 
-Integration tests do **not** use migrations or LocalDB. `FFSApiFactory` opens one
+The integration tests run in two modes.
+
+**SQLite (default).** No migrations and no SQL Server. `FFSApiFactory` opens one
 in-memory SQLite connection and calls `EnsureCreated()`, then swaps the `DbContext` registration
 to SQLite. Consequences:
 
-- SQL Server-specific behavior (schemas, computed filters, `DateTimeOffset` ordering) is not
-  covered by these tests.
+- SQL Server-specific behavior (schemas, computed filters, `DateTimeOffset` ordering) and the
+  migrations themselves are not covered in this mode.
 - Avoid explicit SQL Server-only column types in configurations (for example
   `HasColumnType("nvarchar(max)")`), because SQLite DDL rejects them.
 - The connection must stay open for the lifetime of the factory; closing it destroys the
   in-memory database.
+
+**SQL Server.** Set `FFS_TEST_SQL_SERVER` to a connection string for a development instance, such as
+LocalDB. The factory ignores the catalog in that string, creates a uniquely named `FFS_Test_` database,
+applies every migration and drops the database when the fixture finishes. Run this mode before merging
+a migration; CI runs both.
+
+```bash
+FFS_TEST_SQL_SERVER='Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=True' \
+  dotnet test tests/FFS.Api.IntegrationTests
+```
+
+The Playwright tests also migrate a real SQL Server database, named in `FFS_E2E_SQL_SERVER`; its name
+must start with `FFS_E2E_`. See `FU/README.md`.
 
 ## Conventions
 
