@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<IFileService, FileService>();
         services.AddScoped<ISearchService, SearchService>();
         services.AddScoped<IBackupService, BackupService>();
+        services.AddScoped<IImportService, ImportService>();
 
         services.AddSingleton<IJobLedger, JobLedger>();
         services.AddSingleton<ISmsSender, DisabledSmsSender>();

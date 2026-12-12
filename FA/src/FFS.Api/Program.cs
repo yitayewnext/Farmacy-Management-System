@@ -36,7 +36,10 @@ builder.Services.AddSingleton<ICurrentUserService, HttpContextCurrentUserService
 builder.Services.AddFFSInfrastructure(builder.Configuration);
 builder.Services.AddFFSApplication();
 builder.Services.Configure<SupportContactDto>(builder.Configuration.GetSection("Support"));
-builder.Services.AddSingleton(new DrugInteractionCatalog(builder.Configuration["DrugInteractions:CatalogPath"]));
+builder.Services.AddSingleton(new DrugInteractionCatalog(
+    builder.Configuration["DrugInteractions:CatalogPath"] is { Length: > 0 } catalogPath
+        ? Path.Combine(builder.Environment.ContentRootPath, catalogPath)
+        : null));
 builder.Services.AddFFSSecurity(builder.Configuration);
 var protection = builder.Services.AddDataProtection().SetApplicationName("FFS");
 if (builder.Configuration["DataProtection:KeyDirectory"] is { Length: > 0 } keyDirectory)

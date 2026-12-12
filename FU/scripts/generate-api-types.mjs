@@ -90,7 +90,8 @@ const roots = [
   'UpdateMyProfileRequest', 'UserProfileDto', 'BranchDto', 'BranchRequest',
   'SetBranchStateRequest', 'RoleDto', 'SetRolePermissionsRequest', 'StaffDto',
   'StaffCreatedDto', 'CreateStaffRequest', 'UpdateStaffRequest', 'SetStaffStatusRequest',
-  'ShiftDto', 'OpenShiftRequest', 'CloseShiftRequest', 'MedicineDto', 'BatchDto',
+  'ShiftDto', 'OpenShiftRequest', 'CloseShiftRequest', 'MedicineDto', 'MedicineDetailDto', 'BatchDto',
+  'MedicineImportRequest', 'BatchImportRequest', 'PatientImportRequest', 'ImportResultDto',
   'StockAdjustmentDto', 'InventoryKpiDto', 'ReorderSuggestionDto',
   'CreateMedicineRequest', 'MedicineRequest', 'CreateBatchRequest', 'CreateAdjustmentRequest'
 ];

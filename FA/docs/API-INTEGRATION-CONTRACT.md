@@ -226,6 +226,7 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | --- | --- |
 | GET/POST | `/inventory/medicines` |
 | GET/PUT/DELETE | `/inventory/medicines/{id}` (DELETE archives) |
+| GET | `/inventory/medicines/by-barcode?code=&branchId=` (an active medicine by barcode, GS1 pack code or SKU; same body as `{id}`; 404 when nothing matches) |
 | POST | `/inventory/medicines/{id}/restore` (un-archives; list archived with `?includeArchived=true`) |
 | GET/POST | `/inventory/batches` |
 | GET/PUT | `/inventory/batches/{id}` (PUT corrects expiry, unit cost and location with a required `reason`; needs `adjustments.approve`; a past expiry quarantines the batch) |
@@ -236,6 +237,19 @@ All paths below are relative to `/api/v1`. `{id}` is a GUID unless noted.
 | GET | `/inventory/stock-counts/{id}` |
 | PUT | `/inventory/stock-counts/{id}/lines` (saves partial progress while Open; `counted` may be null) |
 | POST | `/inventory/stock-counts/{id}/submit`, `/approve`, `/cancel` |
+
+### Import
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| POST | `/import/medicines` | `drugs.add` |
+| POST | `/import/batches` (rows name the medicine by `sku`; optional `branchId`) | `grn.receive` |
+| POST | `/import/patients` | `prescriptions.verify` |
+
+Send `{ "rows": [...] }` with 1 to 500 rows. Either every row is saved or none is. A refusal is a 400 whose
+`errors` name each bad row, counting from zero: `rows[3].sku`, or `rows[3]` when no single field is at fault.
+Sending a saved file again is safe: existing SKUs, batch numbers and patients (same name, phone and age) are
+refused.
 
 ### Branch operations (transfers and requisitions)
 

@@ -1,9 +1,9 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { forkJoin, map } from 'rxjs';
+import { Observable, forkJoin, map, tap } from 'rxjs';
 import { ApiClient } from './api/api-client';
 import type {
   BatchDto, CreateAdjustmentRequest, CreateBatchRequest, CreateMedicineRequest, InventoryKpiDto,
-  MedicineDto, MedicineRequest, ReorderSuggestionDto, StockAdjustmentDto, UpdateBatchRequest
+  MedicineDetailDto, MedicineDto, MedicineRequest, ReorderSuggestionDto, StockAdjustmentDto, UpdateBatchRequest
 } from './api/generated.models';
 import { upsert, workspaceData } from './api/workspace-data';
 
@@ -325,6 +325,16 @@ export class InventoryStore {
     return this.medicines().find((medicine) => medicine.id === id);
   }
 
+  /** Looks up a scanned barcode, a 2D pack code or a typed SKU on the server. */
+  findByCode(code: string): Observable<Medicine> {
+    return this.api.get<MedicineDetailDto>('inventory/medicines/by-barcode', {
+      params: { code, branchId: this.state.user()?.branchId }
+    }).pipe(
+      map((found) => mapMedicine(found.medicine)),
+      tap((medicine) => this.state.update((state) => ({ ...state, medicines: upsert(state.medicines, medicine) })))
+    );
+  }
+
   batchesFor(medicineId: string): Batch[] {
     return this.batches()
       .filter((batch) => batch.medicineId === medicineId)
@@ -466,7 +476,9 @@ function medicineRequest(draft: MedicineDraft): MedicineRequest {
 
 function mapMedicine(dto: MedicineDto): Medicine {
   return {
-    ...dto, form: dto.form as DosageForm, schedule: dto.schedule as DrugSchedule,
+    ...dto, form: dto.form as DosageForm,
+    // The API stores "RX". Anything that is not clearly OTC counts as prescription only.
+    schedule: dto.schedule?.toUpperCase() === 'OTC' ? 'OTC' : 'Rx',
     supplier: dto.preferredSupplierName ?? '', supplierId: dto.preferredSupplierId
   };
 }

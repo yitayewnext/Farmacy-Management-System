@@ -650,7 +650,7 @@ public sealed class ReportService(
         string label,
         string detail)
     {
-        var totals = Totals(lines.Where(x => x.Schedule == schedule));
+        var totals = Totals(lines.Where(x => string.Equals(x.Schedule, schedule, StringComparison.OrdinalIgnoreCase)));
         target.Add(new SegmentMarginRowDto
         {
             Label = label,

@@ -39,6 +39,8 @@ public interface IPatientRepository
         bool tracking = false,
         CancellationToken cancellationToken = default);
 
+    Task<bool> ExistsAsync(string name, string phone, int age, CancellationToken cancellationToken = default);
+
     void Add(Patient patient);
 
     void AddAllergy(PatientAllergy allergy);

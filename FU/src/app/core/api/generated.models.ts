@@ -63,6 +63,20 @@ export type BatchDto = {
   "supplierName": null | string;
 };
 
+export type BatchImportRequest = {
+  "branchId": null | string;
+  "rows": Array<BatchImportRow>;
+};
+
+export type BatchImportRow = {
+  "sku": string;
+  "batchNo": string;
+  "expiry": string;
+  "quantity": number;
+  "unitCost": number;
+  "location": string;
+};
+
 export type BatchMatchDto = {
   "batchNo": string;
   "medicine": null | MedicineRefDto;
@@ -681,6 +695,10 @@ export type InteractionWarningDto = {
   "detail": string;
 };
 
+export type ImportResultDto = {
+  "imported": number;
+};
+
 export type InventoryKpiDto = {
   "totalSkus": number;
   "totalUnits": number;
@@ -747,6 +765,12 @@ export type MarginReportDto = {
   "segments": Array<SegmentMarginRowDto>;
 };
 
+export type MedicineDetailDto = {
+  "medicine": MedicineDto;
+  "batches": Array<BatchDto>;
+  "recentAdjustments": Array<StockAdjustmentDto>;
+};
+
 export type MedicineDto = {
   "id": string;
   "generic": string;
@@ -775,6 +799,10 @@ export type MedicineDto = {
   "earliestExpiry": null | string;
   "stockState": string;
   "isArchived": boolean;
+};
+
+export type MedicineImportRequest = {
+  "rows": Array<MedicineRequest>;
 };
 
 export type MedicineMarginRowDto = {
@@ -952,6 +980,10 @@ export type PatientRefDto = {
   "code": string;
   "name": string;
   "phone": string;
+};
+
+export type PatientImportRequest = {
+  "rows": Array<PatientRequest>;
 };
 
 export type PatientRequest = {

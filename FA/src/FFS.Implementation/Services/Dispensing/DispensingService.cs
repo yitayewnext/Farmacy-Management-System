@@ -485,7 +485,8 @@ public sealed class DispensingService(
         }
 
         warnings.AddRange(interactionCatalog.Check(prescription.Lines
-            .Where(line => line.Medicine is not null).Select(line => line.Medicine!.Sku)));
+            .Where(line => line.Medicine is not null)
+            .Select(line => new PrescribedDrug(line.Medicine!.Sku, line.Medicine.Generic))));
         return warnings;
     }
 

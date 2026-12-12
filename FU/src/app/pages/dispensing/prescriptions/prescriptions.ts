@@ -11,11 +11,13 @@ import {
   LucideFileText,
   LucideSearch,
   LucideShieldAlert,
-  LucideUpload
+  LucideUpload,
+  LucideX
 } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge';
 import { ButtonComponent } from '../../../shared/components/button/button';
 import { DrawerComponent } from '../../../shared/components/drawer/drawer';
+import { ScanInputComponent, type ScanResult } from '../../../shared/components/scan-input/scan-input';
 import {
   InteractionWarning,
   Prescription,
@@ -27,7 +29,8 @@ import {
   formatDate,
   formatMoney,
   formatPrice,
-  isoDaysFromNow
+  isoDaysFromNow,
+  type Medicine
 } from '../../../core/inventory';
 
 type StatusFilter = 'all' | PrescriptionStatus;
@@ -48,7 +51,9 @@ type StatusFilter = 'all' | PrescriptionStatus;
     LucideFileText,
     LucideSearch,
     LucideShieldAlert,
-    LucideUpload
+    LucideUpload,
+    LucideX,
+    ScanInputComponent
   ],
   templateUrl: './prescriptions.html',
   styleUrl: './prescriptions.scss'
@@ -287,14 +292,34 @@ export class DispensingPrescriptionsComponent {
   }
 
   addLine(): void {
-    const used = new Set(this.draft.lines.map((line) => line.medicineId));
-    const next = this.store.inventory.medicines().find((medicine) => !used.has(medicine.id));
-    this.draft.lines.push({
-      medicineId: next?.id ?? '',
-      qty: 1,
-      instruction: ''
-    });
+    this.draft.lines.push({ medicineId: '', qty: 1, instruction: '' });
   }
+
+  readonly addScanned = (medicine: Medicine): ScanResult => {
+    const name = medicine.brand || medicine.generic;
+    if (this.draft.lines.some((line) => line.medicineId === medicine.id)) {
+      return { ok: false, message: `${name} is already on this prescription. Change its quantity below.` };
+    }
+    const blank = this.draft.lines.find((line) => !line.medicineId);
+    if (blank) blank.medicineId = medicine.id;
+    else this.draft.lines.push({ medicineId: medicine.id, qty: 1, instruction: '' });
+    return { ok: true, message: `${name} ${medicine.strength} added. Enter the prescribed quantity and dose.` };
+  };
+
+  /** Medicines whose pack was scanned while preparing this release. */
+  readonly scanned = signal<ReadonlySet<string>>(new Set());
+
+  readonly matchScanned = (medicine: Medicine): ScanResult => {
+    const name = `${medicine.brand || medicine.generic} ${medicine.strength}`.trim();
+    const due = this.dispenseTarget()?.lines.some(
+      (line) => line.medicineId === medicine.id && this.store.outstandingQty(line) > 0
+    );
+    if (!due) {
+      return { ok: false, message: `${name} is not due on this prescription. Do not release it.` };
+    }
+    this.scanned.update((ids) => new Set(ids).add(medicine.id));
+    return { ok: true, message: `${name} matches the prescription.` };
+  };
 
   removeLine(index: number): void {
     this.draft.lines.splice(index, 1);
@@ -340,6 +365,7 @@ export class DispensingPrescriptionsComponent {
   async openDispense(rx: Prescription): Promise<void> {
     this.dispenseSubmitted = false;
     this.safetyChecked = false;
+    this.scanned.set(new Set());
     this.selected.set(null);
     this.dispenseTarget.set(rx);
     this.safetyChecked = await this.store.loadWarnings(rx.id);

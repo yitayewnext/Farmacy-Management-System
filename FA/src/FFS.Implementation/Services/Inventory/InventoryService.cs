@@ -119,6 +119,20 @@ public sealed class InventoryService(
         };
     }
 
+    public async Task<MedicineDetailDto> GetMedicineByCodeAsync(
+        string code,
+        Guid? branchId,
+        CancellationToken cancellationToken)
+    {
+        var medicine = string.IsNullOrWhiteSpace(code)
+            ? null
+            : await medicines.FindByCodeAsync(code, cancellationToken);
+
+        return medicine is null
+            ? throw new AppNotFoundException("No active medicine has this barcode or SKU.")
+            : await GetMedicineAsync(medicine.Id, branchId, cancellationToken);
+    }
+
     public async Task<MedicineDto> CreateMedicineAsync(
         CreateMedicineRequest request,
         CancellationToken cancellationToken)

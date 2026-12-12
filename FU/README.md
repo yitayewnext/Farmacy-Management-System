@@ -22,4 +22,8 @@ For browser tests, install Chromium with `npx playwright install chromium`, conf
 
 ## Import data
 
-Use **Import CSV** from inventory or dispensing. Download the template for each data type. Import the medicine catalog before opening stock and identify medicines in the stock file by SKU. For patients, separate allergies and conditions with a vertical bar. The import screen shows a result for each row. If the result asks you to verify a row, check the live records before resubmitting it.
+Use **Import CSV** from inventory or dispensing. Download the template for each data type. Import the medicine catalog before opening stock and identify medicines in the stock file by SKU. For patients, separate allergies and conditions with a vertical bar. Write dates like `2027-01-31`. The ready rows are saved together: if the server refuses any of them, nothing is imported and the screen shows why for each rejected row. If the connection is lost, import again; rows that were already saved are reported as duplicates.
+
+## Barcode scanners
+
+Use a scanner that types the code and then presses Enter. Click **Scan barcode** in a new invoice, a new prescription or the dispensing check, then scan. In an invoice, one scan adds one base unit; change the packaging on the line to sell a whole pack or box.

@@ -156,7 +156,35 @@ Provision a persistent key ring through `DataProtection__KeyDirectory` when runn
 
 ## Drug interaction data
 
-Set `DrugInteractions__CatalogPath` to a pharmacy-approved JSON file mounted read-only for the API. The document must provide `source`, `version`, and a `pairs` array. Each entry has `firstSku`, `secondSku`, `severity` (`warning` or `danger`), and `detail`. Map the source’s drug identifiers to the local medicine SKUs before deployment. The API loads and validates the file at startup. This check covers pairs within the current prescription. The pharmacist still reviews the patient’s other medicines and the full interaction reference.
+The API ships with a starter list, `src/FFS.Api/Data/drug-interactions.json`, and uses it by default. The
+list holds common, well-known interactions written from general knowledge. **A pharmacist must review it
+before anyone relies on it.** Until then its `notice` appears on every prescription with two or more
+medicines, so that no alert is not read as "safe".
+
+To use another list, set `DrugInteractions__CatalogPath` to a JSON file. A relative path starts at the API's
+folder. An empty value turns the check off, and staff then see that no list is available. The API reads the
+file when it starts and does not start if the file is invalid.
+
+```json
+{
+  "source": "Approved reference",
+  "version": "2027-01",
+  "notice": "Optional. Shown with every check; leave it out once the list is approved.",
+  "groups": { "nitrates": ["glyceryl trinitrate", "isosorbide dinitrate"] },
+  "pairs": [
+    { "first": "sildenafil", "second": "@nitrates", "severity": "danger", "detail": "Do not use together." },
+    { "firstSku": "ABC-1", "secondSku": "XYZ-9", "severity": "warning", "detail": "Separate the doses." }
+  ]
+}
+```
+
+- `first` and `second` are ingredient names, or `@group`. They match whole words in the medicine's
+  **generic name**, so a medicine entered with only a brand name, or with a misspelled generic, is not checked.
+- Use `firstSku` and `secondSku` instead to tie an entry to exact products.
+- `severity` is `warning` or `danger`.
+
+The check covers medicines on the same prescription. The pharmacist still reviews the patient's other
+medicines.
 
 ## Staff invitations
 

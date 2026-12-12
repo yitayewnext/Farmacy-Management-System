@@ -86,6 +86,18 @@ public sealed class PatientRepository(FFSDbContext db) : IPatientRepository
         return (items, total);
     }
 
+    public Task<bool> ExistsAsync(
+        string name,
+        string phone,
+        int age,
+        CancellationToken cancellationToken = default)
+    {
+        var lowered = name.ToLowerInvariant();
+        return db.Patients.AnyAsync(
+            x => !x.IsArchived && x.Phone == phone && x.Age == age && x.Name.ToLower() == lowered,
+            cancellationToken);
+    }
+
     public async Task<Patient?> FindAsync(
         Guid id,
         bool includeArchived = false,
